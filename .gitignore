@@ -1,0 +1,38 @@
+# 构建产物
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.prof
+*.out
+
+# 依赖与工作区
+/vendor/
+go.work
+go.work.sum
+
+# 测试与覆盖率
+coverage.*
+*.coverprofile
+profile.cov
+
+# IDE
+.idea/
+.vscode/
+.cursor/
+*.swp
+*.swo
+*~
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 本地密钥/环境（可保留 .env.example）
+.env
+.env.*
+!.env.example
