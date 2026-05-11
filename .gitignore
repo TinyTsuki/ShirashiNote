@@ -9,6 +9,7 @@
 *.test
 *.prof
 *.out
+wails_windows_*.syso
 
 # 依赖与工作区
 /vendor/
@@ -36,3 +37,8 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+.cache/
+
+# 打包脚本中间产物
+/build/appicon.png
+/build/windows/icon.ico

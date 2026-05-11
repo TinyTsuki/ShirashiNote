@@ -1,5 +1,6 @@
 package model
 
+// WindowMode 控制任务浮窗层级语义（normal/topmost/desktop），不影响主窗口。
 type WindowMode string
 
 const (
@@ -8,16 +9,197 @@ const (
 	WindowModeDesktop WindowMode = "desktop"
 )
 
+// ThemeSeason 内置季节色（auto 按月份换季）
+type ThemeSeason string
+
+const (
+	ThemeSeasonAuto   ThemeSeason = "auto"
+	ThemeSeasonSpring ThemeSeason = "spring"
+	ThemeSeasonSummer ThemeSeason = "summer"
+	ThemeSeasonAutumn ThemeSeason = "autumn"
+	ThemeSeasonWinter ThemeSeason = "winter"
+)
+
+// ThemeVariantPref 浅色 / 深色 / 跟随系统
+type ThemeVariantPref string
+
+const (
+	ThemeVariantAuto  ThemeVariantPref = "auto"
+	ThemeVariantLight ThemeVariantPref = "light"
+	ThemeVariantDark  ThemeVariantPref = "dark"
+)
+
+// UILang 界面语言
+type UILang string
+
+const (
+	UILangAuto UILang = "auto"
+	UILangZh   UILang = "zh"
+	UILangEn   UILang = "en"
+)
+
+type CloseAction string
+
+const (
+	CloseActionAsk  CloseAction = "ask"
+	CloseActionTray CloseAction = "tray"
+	CloseActionQuit CloseAction = "quit"
+)
+
 type Settings struct {
+	// ThemePrimaryHex：自定义主色；若使用内置季节主题则可为空，由 themepack 解析
 	ThemePrimaryHex string
-	WindowMode      WindowMode
-	ClickThrough    bool
+	ThemeSeason     ThemeSeason      `json:"theme_season,omitempty"`
+	ThemeVariant    ThemeVariantPref `json:"theme_variant,omitempty"`
+	ThemeUserPreset string           `json:"theme_user_preset,omitempty"` // 引用 user_presets.json 中的 id
+	// ThemePackID：非空时优先使用 themes/packs/<id>.json 全套配色
+	ThemePackID string `json:"theme_pack_id,omitempty"`
+	UILanguage  UILang `json:"ui_language,omitempty"`
+	// WindowMode、ClickThrough：仅作用于「任务列表浮窗」，不作用主窗口
+	WindowMode   WindowMode
+	ClickThrough bool
+	// OverlayAlpha：浮窗不透明度 40–255，数值越大越不透明
+	OverlayAlpha int `json:"overlay_alpha,omitempty"`
+	// OverlayTextAlpha：浮窗文字不透明度 40–255，数值越大越不透明
+	OverlayTextAlpha int `json:"overlay_text_alpha,omitempty"`
+	// OverlayListLimit：0=浮窗列出全部未完成待办；1–500=最多展示条数（仍按优先级与时间排序后截取）
+	OverlayListLimit int `json:"overlay_list_limit,omitempty"`
+	// OverlayShowDetail：浮窗列表是否显示第二行描述（否时仅标题、更矮、标题略大）
+	OverlayShowDetail bool `json:"overlay_show_detail"`
+	// QuietHoursEnabled：若关闭则忽略 QuietStart/QuietEnd，不再用“留空”表示关闭
+	QuietHoursEnabled bool `json:"quiet_hours_enabled,omitempty"`
+	QuietStart        string
+	QuietEnd          string
+	NotifyDesktop     bool
+	NotifyDialog      bool
+	LogLevel          LogLevel    `json:"log_level,omitempty"`
+	Autostart         bool        `json:"autostart,omitempty"`
+	CloseAction       CloseAction `json:"close_action,omitempty"`
+	CloseRemember     bool        `json:"close_remember,omitempty"`
+	// OverlayOpen：退出前浮窗是否曾显示；OverlayHasGeom / OverlayX/Y/W/H：外框屏幕像素（恢复位置尺寸）
+	OverlayOpen    bool `json:"overlay_open,omitempty"`
+	OverlayHasGeom bool `json:"overlay_has_geom,omitempty"`
+	OverlayX       int  `json:"overlay_x,omitempty"`
+	OverlayY       int  `json:"overlay_y,omitempty"`
+	OverlayW       int  `json:"overlay_w,omitempty"`
+	OverlayH       int  `json:"overlay_h,omitempty"`
 }
 
+// DefaultSettings 构造内存中的出厂默认偏好（数据库空白时也以此为模板）。
 func DefaultSettings() Settings {
 	return Settings{
-		ThemePrimaryHex: "#5B8C5A",
-		WindowMode:      WindowModeNormal,
-		ClickThrough:    false,
+		ThemePrimaryHex:   "",
+		ThemeSeason:       ThemeSeasonAuto,
+		ThemeVariant:      ThemeVariantAuto,
+		UILanguage:        UILangAuto,
+		WindowMode:        WindowModeNormal,
+		ClickThrough:      false,
+		OverlayAlpha:      220,
+		OverlayTextAlpha:  255,
+		OverlayListLimit:  0,
+		OverlayShowDetail: true,
+		NotifyDesktop:     true,
+		NotifyDialog:      false,
+		LogLevel:          LogLevelAuto,
+		Autostart:         false,
+		CloseAction:       CloseActionAsk,
+		CloseRemember:     false,
+	}
+}
+
+// NormalizeOverlayAlpha 限制为合理区间 [40, 255]
+func NormalizeOverlayAlpha(n int) int {
+	if n < 40 {
+		return 40
+	}
+	if n > 255 {
+		return 255
+	}
+	return n
+}
+
+// NormalizeOverlayTextAlpha 将文字透明度钳制到 [40,255]，与主通道算法一致。
+func NormalizeOverlayTextAlpha(n int) int {
+	if n < 40 {
+		return 40
+	}
+	if n > 255 {
+		return 255
+	}
+	return n
+}
+
+// NormalizeWindowMode 过滤未知值为 normal。
+func NormalizeWindowMode(s string) WindowMode {
+	switch WindowMode(s) {
+	case WindowModeNormal, WindowModeTop, WindowModeDesktop:
+		return WindowMode(s)
+	default:
+		return WindowModeNormal
+	}
+}
+
+// NormalizeOverlayListLimit：0 表示不限制；1–500 为有效上限。
+func NormalizeOverlayListLimit(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	if n > 500 {
+		return 500
+	}
+	return n
+}
+
+// NormalizeThemeSeason 过滤未知季节主题为 auto。
+func NormalizeThemeSeason(s string) ThemeSeason {
+	switch ThemeSeason(s) {
+	case ThemeSeasonSpring, ThemeSeasonSummer, ThemeSeasonAutumn, ThemeSeasonWinter, ThemeSeasonAuto:
+		return ThemeSeason(s)
+	default:
+		return ThemeSeasonAuto
+	}
+}
+
+// NormalizeThemeVariant 过滤浅色/深色/auto 三元组之外的值。
+func NormalizeThemeVariant(s string) ThemeVariantPref {
+	switch ThemeVariantPref(s) {
+	case ThemeVariantLight, ThemeVariantDark, ThemeVariantAuto:
+		return ThemeVariantPref(s)
+	default:
+		return ThemeVariantAuto
+	}
+}
+
+// NormalizeUILang 将用户输入规范为 UI 语言标签；含非法符号时退回 auto。
+func NormalizeUILang(s string) UILang {
+	if s == "" {
+		return UILangAuto
+	}
+	out := ""
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z':
+			out += string(r)
+		case r >= 'A' && r <= 'Z':
+			out += string(r + 32)
+		case r >= '0' && r <= '9', r == '-', r == '_':
+			out += string(r)
+		default:
+			return UILangAuto
+		}
+	}
+	if out == "" {
+		return UILangAuto
+	}
+	return UILang(out)
+}
+
+// NormalizeCloseAction 将关窗行为限制在 ask/tray/quit 三态。
+func NormalizeCloseAction(s string) CloseAction {
+	switch CloseAction(s) {
+	case CloseActionTray, CloseActionQuit, CloseActionAsk:
+		return CloseAction(s)
+	default:
+		return CloseActionAsk
 	}
 }

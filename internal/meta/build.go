@@ -2,7 +2,7 @@
 package meta
 
 const (
-	GroupID      = "xin.vanilla"
+	GroupID      = "vanilla.xin"
 	ArtifactID   = "Shirashi"
 	Developer    = "Tsuki Maaii"
 	Organization = "Vanilla Xin"

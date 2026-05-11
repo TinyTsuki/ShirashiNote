@@ -1,3 +1,4 @@
+// Package model 承载 ShirashiNote 的核心数据结构：待办条目与领域常量（与 SQLite JSON 字段对齐）。
 // region 领域模型
 package model
 
@@ -9,10 +10,23 @@ type Todo struct {
 	Detail    string
 	Priority  int
 	Done      bool
-	DueAt     *time.Time
+	DueAt     *time.Time // 开始
+	EndAt     *time.Time `json:"end_at,omitempty"`
+	AllDay    bool       `json:"all_day,omitempty"`
 	ItemColor string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// ListBgColor：列表行/浮窗行背景，#RRGGBB 或空表示默认
+	ListBgColor        string       `json:"list_bg_color,omitempty"`
+	Recur              Recurrence   `json:"recurrence"`
+	RecurEnd           RecurEndMode `json:"recur_end,omitempty"`
+	RecurUntil         *time.Time   `json:"recur_until,omitempty"`
+	RecurTimesLeft     int          `json:"recur_times_left,omitempty"`
+	ReminderKind       ReminderKind `json:"reminder_kind,omitempty"`
+	ReminderOffsetMins int          `json:"reminder_offset_mins,omitempty"`
+	ReminderDesktop    bool         `json:"reminder_desktop,omitempty"`
+	ReminderDialog     bool         `json:"reminder_dialog,omitempty"`
+	NextReminderAt     *time.Time   `json:"next_reminder_at,omitempty"`
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // endregion 领域模型

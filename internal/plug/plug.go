@@ -1,3 +1,4 @@
+// Package plug 扫描用户数据 plugins/<name>/plugin.json 并拉起外部可执行骨架（独立于 Wails）。
 // region 外部插件（可执行文件）骨架
 package plug
 
@@ -17,6 +18,7 @@ type Manifest struct {
 	Args    []string `json:"args"`
 }
 
+// LoadDir 遍历子目录，解析 plugin.json（个别损坏文件静默跳过）。
 func LoadDir(dir string) ([]Manifest, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -39,6 +41,7 @@ func LoadDir(dir string) ([]Manifest, error) {
 	return out, nil
 }
 
+// readManifest 读取并校验必填字段 Name/Command。
 func readManifest(path string) (Manifest, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -54,6 +57,7 @@ func readManifest(path string) (Manifest, error) {
 	return m, nil
 }
 
+// StartDetached 非阻塞启动插件进程（工作目录设为可执行文件所在目录）。
 func StartDetached(m Manifest, dir string) (*exec.Cmd, error) {
 	cmdPath := m.Command
 	if !filepath.IsAbs(cmdPath) {
@@ -72,6 +76,7 @@ func StartDetached(m Manifest, dir string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
+// Summarize 为人类可读概要字符串（未发现插件时也返回提示）。
 func Summarize(dir string) (string, error) {
 	list, err := LoadDir(dir)
 	if err != nil {

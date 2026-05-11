@@ -1,0 +1,127 @@
+// Package wailsapp 将 ShirashiNote 挂到 Wails：run.go 负责进程外壳、嵌入资源与托盘；app.go 实现提供给前端的 App 服务绑定。
+package wailsapp
+
+import (
+	"embed"
+	"os"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"vanilla.xin/shirashi/internal/assets"
+	"vanilla.xin/shirashi/internal/loc"
+	"vanilla.xin/shirashi/internal/logx"
+	"vanilla.xin/shirashi/internal/meta"
+	"vanilla.xin/shirashi/internal/platform"
+)
+
+//go:embed all:frontend/dist
+var frontend embed.FS
+
+// Run 创建 App 服务、配置单实例与资源服务，打开主窗口并进入事件循环；阻塞直到应用退出。
+func Run() error {
+	disableExternalFrontendServer()
+	service, err := NewApp()
+	if err != nil {
+		return err
+	}
+	app := application.New(application.Options{
+		Name:        "Shirashi",
+		Description: "Shirashi",
+		Icon:        assets.AppIconBytes(),
+		ErrorHandler: func(err error) {
+			logx.L.Error("wails error", "err", err)
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "vanilla.xin.shirashi",
+			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+				service.OpenMain()
+			},
+			ExitCode: 0,
+		},
+		Services: []application.Service{
+			application.NewService(service),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.BundledAssetFileServer(frontend),
+		},
+	})
+	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                       "main",
+		Title:                      "Shirashi - " + meta.ArtifactID,
+		URL:                        "/",
+		Width:                      920,
+		Height:                     640,
+		MinWidth:                   760,
+		MinHeight:                  520,
+		Frameless:                  true,
+		BackgroundType:             application.BackgroundTypeSolid,
+		BackgroundColour:           application.NewRGB(209, 209, 214),
+		DevToolsEnabled:            false,
+		DefaultContextMenuDisabled: true,
+	})
+	mainWindow.SetMinSize(760, 520)
+	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())))
+	mainWindow.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
+		service.RefreshWindowHitArea("main")
+	})
+	setupTray(app, service)
+	return app.Run()
+}
+
+// disableExternalFrontendServer 在打包运行时清掉外部前端开发服务器地址，避免误连 dev server。
+func disableExternalFrontendServer() {
+	if os.Getenv("SHIRASHI_ALLOW_FRONTEND_DEVSERVER") == "1" {
+		return
+	}
+	if os.Getenv("FRONTEND_DEVSERVER_URL") != "" {
+		logx.L.Warn("ignore external frontend devserver in desktop runtime")
+		_ = os.Unsetenv("FRONTEND_DEVSERVER_URL")
+	}
+}
+
+// setupTray 注册托盘图标：左键打开主窗，右键弹出 Wails WebView 菜单窗（可随状态热更新文案）。
+func setupTray(app *application.App, service *App) {
+	trayMenuWin := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                       "traymenu",
+		Title:                      loc.T("app.title"),
+		URL:                        "/traymenu.html",
+		Width:                      220,
+		Height:                     184,
+		MinWidth:                   220,
+		MinHeight:                  184,
+		Frameless:                  true,
+		AlwaysOnTop:                true,
+		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
+		Hidden:                     true,
+		DisableResize:              true,
+		HideOnFocusLost:            true,
+		DevToolsEnabled:            false,
+		DefaultContextMenuDisabled: true,
+		Windows: application.WindowsWindow{
+			HiddenOnTaskbar:                   true,
+			DisableFramelessWindowDecorations: true,
+		},
+	})
+	trayMenuWin.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		trayMenuWin.Hide()
+		e.Cancel()
+	})
+	if hwnd := platform.RootWindowHandle(uintptr(trayMenuWin.NativeWindow())); hwnd != 0 {
+		_ = platform.ApplyDockBorderless(hwnd, nil)
+		platform.RefreshDockWindowFrame(hwnd)
+	}
+	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(trayMenuWin.NativeWindow())))
+
+	tray := app.SystemTray.New()
+	tray.SetIcon(assets.AppIconBytes())
+	tray.SetTooltip(loc.T("app.title"))
+
+	tray.OnClick(func() {
+		service.OpenMain()
+	})
+	tray.OnRightClick(func() {
+		go service.showTrayMenuPopup()
+	})
+}
