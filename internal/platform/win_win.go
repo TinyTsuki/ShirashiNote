@@ -273,6 +273,7 @@ func UpdateDockMouseTransparent(hwnd uintptr, st *OverlayHitState) bool {
 }
 
 func DockCursorShouldPass(hwnd uintptr, st *OverlayHitState) bool {
+	contentThrough := st.ContentThrough.Load()
 	var wr w32RectOV
 	if r, _, _ := procGetWindowRectOV.Call(hwnd, uintptr(unsafe.Pointer(&wr))); r == 0 {
 		return false
@@ -282,7 +283,7 @@ func DockCursorShouldPass(hwnd uintptr, st *OverlayHitState) bool {
 		return false
 	}
 	if pt.X < wr.Left || pt.X >= wr.Right || pt.Y < wr.Top || pt.Y >= wr.Bottom {
-		return false
+		return contentThrough
 	}
 	x := pt.X - wr.Left
 	y := pt.Y - wr.Top
@@ -299,8 +300,15 @@ func DockCursorShouldPass(hwnd uintptr, st *OverlayHitState) bool {
 	if st.AllowEdgeResize.Load() && isDockResizeBand(x, y, w, h, headerBottom, st.AllowHeightResize.Load()) {
 		return false
 	}
-	if y < headerBottom {
+	if !contentThrough {
 		return false
+	}
+	if y < headerBottom {
+		hot := st.ThroughButtonHotWidthPx.Load()
+		if hot > 0 && x >= w-hot {
+			return false
+		}
+		return true
 	}
 	return true
 }

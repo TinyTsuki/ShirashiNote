@@ -322,12 +322,22 @@ func dockWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		sx := int32(int16(lparam & 0xffff))
 		sy := int32(int16((lparam >> 16) & 0xffff))
 		cx, cy := screenToClient(data.rootHwnd, sx, sy)
-		if cy < 0 {
-			return callNext()
-		}
 		cw := clientWidth(data.rootHwnd)
 		ch := clientHeight(data.rootHwnd)
 		topPad, hdrBottom := dockHeaderClientRange(data.state)
+		if data.state.ContentThrough.Load() {
+			hot := data.state.ThroughButtonHotWidthPx.Load()
+			if hot > 0 && hot < 24 {
+				hot = 24
+			}
+			if hot > 0 && cy >= topPad && cy < hdrBottom && cx >= cw-hot && cx < cw {
+				return htClient
+			}
+			return ^uintptr(0)
+		}
+		if cy < 0 {
+			return callNext()
+		}
 
 		allowEdge := data.state.AllowEdgeResize.Load()
 		allowHeight := data.state.AllowHeightResize.Load()

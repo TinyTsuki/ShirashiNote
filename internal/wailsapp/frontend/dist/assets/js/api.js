@@ -292,6 +292,7 @@ const mockSettings = {
     OverlayTextAlpha: 255,
     OverlayListLimit: 0,
     OverlayShowDetail: true,
+    OverlayThroughButtonEnabled: true,
     CloseAction: "ask",
     CloseRemember: false,
 };

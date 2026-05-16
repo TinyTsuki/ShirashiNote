@@ -22,6 +22,7 @@ function render(options = {}) {
     const uiLanguage = settingValue(st, "UILanguage", "ui_language", "auto");
     const closeAction = settingValue(st, "CloseAction", "close_action", "ask");
     const logLevel = settingValue(st, "LogLevel", "log_level", "auto");
+    const overlayThroughButtonEnabled = Boolean(settingValue(st, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     const overlayListLimitVal = (() => {
         const v = Math.floor(Number(st.OverlayListLimit ?? st.overlay_list_limit ?? 0));
         if (!Number.isFinite(v) || v < 0) return 0;
@@ -72,6 +73,7 @@ function render(options = {}) {
               <option value="desktop" ${windowMode === "desktop" ? "selected" : ""}>${t("settings.mode.desktop", "Desktop")}</option>
             </select></div>
             <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
+            <div class="setting-line"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><label for="overlayThroughButtonEnabled">${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</label></div>
             <div class="setting-line muted-title" style="font-size:12px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks.")}</span></div>
           </div>
         </section>
@@ -96,6 +98,7 @@ function bindEvents() {
     document.querySelector("#logLevel").addEventListener("change", updateDraftFromForm);
     document.querySelector("#windowMode").addEventListener("change", updateDraftFromForm);
     document.querySelector("#overlayListLimit")?.addEventListener("change", updateDraftFromForm);
+    document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", updateDraftFromForm);
     document.querySelectorAll("[data-settings-action]").forEach((btn) => btn.addEventListener("click", handleSettingsAction));
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
         updateRangeLabel(event);
@@ -145,6 +148,8 @@ function visibleSettingsDefaults() {
         log_level: "auto",
         OverlayListLimit: 0,
         overlay_list_limit: 0,
+        OverlayThroughButtonEnabled: true,
+        overlay_through_button_enabled: true,
     };
 }
 
@@ -165,6 +170,7 @@ function updateDraftFromForm() {
     let overlayListLimit = Math.floor(Number(document.querySelector("#overlayListLimit")?.value ?? ""));
     if (!Number.isFinite(overlayListLimit) || overlayListLimit < 0) overlayListLimit = 0;
     overlayListLimit = Math.min(500, overlayListLimit);
+    const overlayThroughButtonEnabled = Boolean(document.querySelector("#overlayThroughButtonEnabled")?.checked);
     draft = {
         ...base,
         Autostart: document.querySelector("#autostart").checked,
@@ -185,6 +191,8 @@ function updateDraftFromForm() {
         log_level: logLevel,
         OverlayListLimit: overlayListLimit,
         overlay_list_limit: overlayListLimit,
+        OverlayThroughButtonEnabled: overlayThroughButtonEnabled,
+        overlay_through_button_enabled: overlayThroughButtonEnabled,
     };
     return draft;
 }

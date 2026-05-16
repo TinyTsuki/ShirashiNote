@@ -207,6 +207,8 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 			}
 		case "overlay_show_detail":
 			out.OverlayShowDetail = v == "1" || v == "true"
+		case "overlay_through_button_enabled":
+			out.OverlayThroughButtonEnabled = v == "1" || v == "true"
 		case "overlay_open":
 			out.OverlayOpen = v == "1" || v == "true"
 		case "overlay_has_geom":
@@ -358,6 +360,13 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 		osd = "true"
 	}
 	if err := upsert("overlay_show_detail", osd); err != nil {
+		return err
+	}
+	otbe := "false"
+	if st.OverlayThroughButtonEnabled {
+		otbe = "true"
+	}
+	if err := upsert("overlay_through_button_enabled", otbe); err != nil {
 		return err
 	}
 	oo := "false"
@@ -700,6 +709,13 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		osd = "true"
 	}
 	if err := upsert("overlay_show_detail", osd); err != nil {
+		return err
+	}
+	otbe := "false"
+	if st.OverlayThroughButtonEnabled {
+		otbe = "true"
+	}
+	if err := upsert("overlay_through_button_enabled", otbe); err != nil {
 		return err
 	}
 	oo := "false"

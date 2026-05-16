@@ -3,7 +3,10 @@ package wailsapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -29,11 +32,14 @@ import (
 
 // App 聚合 SQLite 存储、后台提醒循环，以及任务浮窗相关的窗口状态与 Win32 命中区域。
 type App struct {
-	store  *storage.Store
-	loop   *reminder.Loop
-	cancel context.CancelFunc
-	mu     sync.Mutex
-	dockMu sync.Mutex
+	store     *storage.Store
+	loop      *reminder.Loop
+	cancel    context.CancelFunc
+	mu        sync.Mutex
+	dockMu    sync.Mutex
+	traceMu   sync.Mutex
+	traceFile *os.File
+	traceSeq  atomic.Int64
 
 	floatingVisible      bool
 	floatingClickThrough bool
@@ -110,6 +116,59 @@ func (a *App) LogWebError(page, message, stack string) {
 		return
 	}
 	logx.L.Warn("web error", "page", page, "msg", message, "stack", stack)
+	a.traceLogf("web_error", "page=%q msg=%q stack=%q", page, message, stack)
+}
+
+func (a *App) ensureTraceFileLocked() {
+	if a.traceFile != nil {
+		return
+	}
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return
+	}
+	logDir := filepath.Join(dataDir, "logs")
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(logDir, "window-debug.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	a.traceFile = f
+}
+
+func (a *App) traceLogf(tag, format string, args ...any) {
+	line := fmt.Sprintf(format, args...)
+	text := fmt.Sprintf("%s [%s] %s\n", time.Now().Format(time.RFC3339Nano), tag, line)
+	a.traceMu.Lock()
+	defer a.traceMu.Unlock()
+	a.ensureTraceFileLocked()
+	if a.traceFile != nil {
+		_, _ = a.traceFile.WriteString(text)
+	}
+	logx.L.Debug("window-trace", "tag", tag, "line", line)
+}
+
+func (a *App) traceWindowOp(op string, fn func()) {
+	id := a.traceSeq.Add(1)
+	start := time.Now()
+	a.traceLogf(op, "id=%d stage=start", id)
+	timeout := time.AfterFunc(2*time.Second, func() {
+		buf := make([]byte, 1<<20)
+		n := runtime.Stack(buf, true)
+		a.traceLogf(op, "id=%d stage=timeout elapsed_ms=%d stacks=%q", id, time.Since(start).Milliseconds(), string(buf[:n]))
+	})
+	defer timeout.Stop()
+	defer func() {
+		elapsed := time.Since(start).Milliseconds()
+		if r := recover(); r != nil {
+			a.traceLogf(op, "id=%d stage=panic elapsed_ms=%d panic=%v stack=%q", id, elapsed, r, string(debug.Stack()))
+			panic(r)
+		}
+		a.traceLogf(op, "id=%d stage=end elapsed_ms=%d", id, elapsed)
+	}()
+	fn()
 }
 
 // ServiceStartup 在 Wails 启动服务时调用：加载设置、初始化 i18n、按配置启用日志并开始提醒循环 goroutine。
@@ -140,6 +199,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 
 // ServiceShutdown 取消提醒循环上下文并关闭数据库连接。
 func (a *App) ServiceShutdown() error {
+	a.traceLogf("ServiceShutdown", "stage=start")
 	if a.dockGeomFlushCancel != nil {
 		a.dockGeomFlushCancel()
 	}
@@ -149,6 +209,12 @@ func (a *App) ServiceShutdown() error {
 	if a.store != nil {
 		_ = a.store.Close()
 	}
+	a.traceMu.Lock()
+	if a.traceFile != nil {
+		_ = a.traceFile.Close()
+		a.traceFile = nil
+	}
+	a.traceMu.Unlock()
 	return nil
 }
 
@@ -163,10 +229,6 @@ func (a *App) State() (AppState, error) {
 	todos, err := a.store.ListTodos(ctx)
 	if err != nil {
 		return AppState{}, err
-	}
-	if dataDir, err := paths.DataDir(); err == nil {
-		_, _ = paths.LocaleDir()
-		loc.Init(dataDir, string(set.UILanguage))
 	}
 	a.mu.Lock()
 	pinned := a.effectiveDockTopLocked(set)
@@ -290,26 +352,46 @@ func (a *App) DeleteTodo(id int64) error {
 
 // OpenEditor 在独立子窗口打开编辑器页；id>0 时带查询参数以编辑已有待办。
 func (a *App) OpenEditor(id int64) {
-	invokeWindowAsync("OpenEditor", func() {
-		url := "/editor.html"
-		if id > 0 {
-			url += "?id=" + strconv.FormatInt(id, 10)
-		}
-		openSingletonWindow("editor", loc.T("editor.window_title"), url, 560, 620)
+	a.traceWindowOp("OpenEditor", func() {
+		go func() {
+			defer logx.RecoverPanic("OpenEditor")
+			a.traceWindowOp("OpenEditorDirect", func() {
+				a.traceLogf("OpenEditor", "stage=direct entered id=%d", id)
+				url := "/editor.html"
+				if id > 0 {
+					url += "?id=" + strconv.FormatInt(id, 10)
+				}
+				openSingletonWindow("editor", loc.T("editor.window_title"), url, 560, 620)
+				a.traceLogf("OpenEditor", "stage=direct done id=%d", id)
+			})
+		}()
 	})
 }
 
 // OpenSettings 打开设置子窗口（单例：同名窗口复用）。
 func (a *App) OpenSettings() {
-	invokeWindowAsync("OpenSettings", func() {
-		openSingletonWindow("settings", "设置", "/settings.html", 520, 520)
+	a.traceWindowOp("OpenSettings", func() {
+		go func() {
+			defer logx.RecoverPanic("OpenSettings")
+			a.traceWindowOp("OpenSettingsDirect", func() {
+				a.traceLogf("OpenSettings", "stage=direct entered")
+				openSingletonWindow("settings", "设置", "/settings.html", 520, 520)
+				a.traceLogf("OpenSettings", "stage=direct done")
+			})
+		}()
 	})
 }
 
 // OpenTaskDock 异步打开「任务浮窗」：避免从 WebView 线程直接调用会与消息泵互锁的 API。
 func (a *App) OpenTaskDock() {
-	invokeWindowAsync("OpenTaskDock", func() {
-		a.openTaskDockSync()
+	a.traceWindowOp("OpenTaskDock", func() {
+		invokeWindowAsync("OpenTaskDock", func() {
+			a.traceWindowOp("OpenTaskDockInvoke", func() {
+				a.traceLogf("OpenTaskDock", "stage=invoke entered")
+				a.openTaskDockSync()
+				a.traceLogf("OpenTaskDock", "stage=invoke done")
+			})
+		})
 	})
 }
 
@@ -377,33 +459,37 @@ func (a *App) openTaskDockSync() {
 // CloseTaskDock 异步关闭浮窗并持久化几何信息。
 func (a *App) CloseTaskDock() {
 	invokeWindowAsync("CloseTaskDock", func() {
+		a.traceLogf("CloseTaskDock", "stage=invoke entered")
 		a.closeTaskDockSync()
+		a.traceLogf("CloseTaskDock", "stage=invoke done")
 	})
 }
 
 // closeTaskDockSync 卸载命中子类、关闭窗口并清空浮窗可见状态。
 func (a *App) closeTaskDockSync() {
-	a.dockMu.Lock()
-	defer a.dockMu.Unlock()
-	a.saveTaskDockGeometry()
-	win, ok := application.Get().Window.GetByName("taskdock")
-	if ok {
-		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-			a.stopDockPassthroughLoop(hwnd)
+	a.traceWindowOp("closeTaskDockSync", func() {
+		a.dockMu.Lock()
+		defer a.dockMu.Unlock()
+		a.saveTaskDockGeometry()
+		win, ok := application.Get().Window.GetByName("taskdock")
+		if ok {
+			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+				a.stopDockPassthroughLoop(hwnd)
+			}
+			a.mu.Lock()
+			un := a.dockUninstall
+			a.dockUninstall = nil
+			a.mu.Unlock()
+			if un != nil {
+				un()
+			}
+			win.Close()
 		}
 		a.mu.Lock()
-		un := a.dockUninstall
-		a.dockUninstall = nil
+		a.floatingVisible = false
 		a.mu.Unlock()
-		if un != nil {
-			un()
-		}
-		win.Close()
-	}
-	a.mu.Lock()
-	a.floatingVisible = false
-	a.mu.Unlock()
-	a.notifyTrayMenuUI()
+		a.notifyTrayMenuUI()
+	})
 }
 
 // restoreTaskDockGeometry 若设置里记载了合法外框像素，则在显示前恢复到屏幕上的位置与大小。
@@ -473,8 +559,9 @@ func (a *App) SetTaskDockFolded(folded bool) {
 	}
 	a.mu.Lock()
 	a.dockFolded = folded
-	a.dockHit.AllowEdgeResize.Store(true)
-	a.dockHit.AllowHeightResize.Store(!folded)
+	clickThrough := a.floatingClickThrough
+	a.dockHit.AllowEdgeResize.Store(!clickThrough)
+	a.dockHit.AllowHeightResize.Store(!folded && !clickThrough)
 	if !folded && a.dockExpandedHeight < 110 {
 		a.dockExpandedHeight = 360
 	}
@@ -487,16 +574,7 @@ func (a *App) SetTaskDockFolded(folded bool) {
 		bounds.Height = a.dockExpandedHeight
 	}
 	a.mu.Unlock()
-	if folded {
-		win.SetMinSize(288, 40)
-		win.SetMaxSize(10000, 40)
-		win.SetResizable(true)
-	} else {
-		win.DisableSizeConstraints()
-		win.SetMinSize(288, 110)
-		win.SetMaxSize(10000, 10000)
-		win.SetResizable(true)
-	}
+	a.applyTaskDockResizeConstraints(win, folded, clickThrough)
 	win.SetBounds(bounds)
 	a.RefreshWindowHitArea("taskdock")
 }
@@ -537,6 +615,7 @@ func (a *App) ToggleFloatingMode() bool {
 
 // SetFloatingClickThrough 设置点击穿透并重算 Win32 透传与子类；返回值与参数一致便于链式前端绑定。
 func (a *App) SetFloatingClickThrough(enabled bool) bool {
+	a.traceLogf("SetFloatingClickThrough", "enabled=%v", enabled)
 	done := make(chan bool, 1)
 	go func() {
 		result := enabled
@@ -562,37 +641,43 @@ func (a *App) SetFloatingClickThrough(enabled bool) bool {
 
 // setFloatingClickThroughSync 在同一条逻辑路径内更新内存态、SQLite、窗口标志与周期性鼠标命中检测。
 func (a *App) setFloatingClickThroughSync(enabled bool) bool {
-	a.dockMu.Lock()
-	defer a.dockMu.Unlock()
-	a.mu.Lock()
-	a.floatingClickThrough = enabled
-	a.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if set, err := a.store.Settings(ctx); err == nil {
-		set.ClickThrough = enabled
-		_ = a.store.SaveSettings(ctx, set)
-		a.configureDockHit(set)
-	} else {
-		a.dockHit.ContentThrough.Store(enabled)
-	}
-	if win, ok := application.Get().Window.GetByName("taskdock"); ok {
-		win.SetIgnoreMouseEvents(false)
-		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+	a.traceWindowOp("setFloatingClickThroughSync", func() {
+		a.dockMu.Lock()
+		defer a.dockMu.Unlock()
+		a.mu.Lock()
+		a.floatingClickThrough = enabled
+		a.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if set, err := a.store.Settings(ctx); err == nil {
+			set.ClickThrough = enabled
+			_ = a.store.SaveSettings(ctx, set)
+			a.configureDockHit(set)
+		} else {
+			a.dockHit.ContentThrough.Store(enabled)
+		}
+		if win, ok := application.Get().Window.GetByName("taskdock"); ok {
+			a.mu.Lock()
+			folded := a.dockFolded
+			a.mu.Unlock()
+			a.applyTaskDockResizeConstraints(win, folded, enabled)
+			win.SetIgnoreMouseEvents(false)
+			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+				if enabled {
+					a.startDockPassthroughLoop(win, hwnd)
+				} else {
+					a.stopDockPassthroughLoop(hwnd)
+				}
+			}
+			a.installDockSubclass(win)
 			if enabled {
-				a.startDockPassthroughLoop(win, hwnd)
+				win.ExecJS("window.shirashiDockToast && window.shirashiDockToast(" + strconv.Quote(loc.T("dock.hint.through_on")) + ")")
 			} else {
-				a.stopDockPassthroughLoop(hwnd)
+				win.ExecJS("window.shirashiDockToast && window.shirashiDockToast(" + strconv.Quote(loc.T("dock.hint.through_off")) + ")")
 			}
 		}
-		a.installDockSubclass(win)
-		if enabled {
-			win.ExecJS("window.shirashiDockToast && window.shirashiDockToast(" + strconv.Quote(loc.T("dock.hint.through_on")) + ")")
-		} else {
-			win.ExecJS("window.shirashiDockToast && window.shirashiDockToast(" + strconv.Quote(loc.T("dock.hint.through_off")) + ")")
-		}
-	}
-	a.notifyTrayMenuUI()
+		a.notifyTrayMenuUI()
+	})
 	return enabled
 }
 
@@ -652,29 +737,41 @@ func (a *App) ToggleTaskDockPinned() bool {
 
 // OpenMain 显示并前置主窗口（从托盘二次启动时也走此路径）。
 func (a *App) OpenMain() {
-	invokeWindowAsync("OpenMain", func() {
-		if win, ok := application.Get().Window.GetByName("main"); ok {
-			win.SetIgnoreMouseEvents(false)
-			win.Show()
-			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-				platform.ShowWindow(hwnd)
-			}
-			win.Focus()
-		}
+	a.traceWindowOp("OpenMain", func() {
+		invokeWindowAsync("OpenMain", func() {
+			a.traceWindowOp("OpenMainInvoke", func() {
+				a.traceLogf("OpenMain", "stage=invoke entered")
+				if win, ok := application.Get().Window.GetByName("main"); ok {
+					win.SetIgnoreMouseEvents(false)
+					win.Show()
+					if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+						platform.ShowWindow(hwnd)
+					}
+					win.Focus()
+				}
+				a.traceLogf("OpenMain", "stage=invoke done")
+			})
+		})
 	})
 }
 
 // ActivateWindow 按窗口名前置指定 Webview 窗口（编辑器/设置等）。
 func (a *App) ActivateWindow(name string) {
-	invokeWindowAsync("ActivateWindow", func() {
-		if win, ok := application.Get().Window.GetByName(name); ok {
-			win.SetIgnoreMouseEvents(false)
-			win.Show()
-			win.Focus()
-			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-				platform.ActivateWindow(hwnd)
-			}
-		}
+	a.traceWindowOp("ActivateWindow", func() {
+		invokeWindowAsync("ActivateWindow", func() {
+			a.traceWindowOp("ActivateWindowInvoke", func() {
+				a.traceLogf("ActivateWindow", "stage=invoke entered name=%q", name)
+				if win, ok := application.Get().Window.GetByName(name); ok {
+					win.SetIgnoreMouseEvents(false)
+					win.Show()
+					win.Focus()
+					if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+						platform.ActivateWindow(hwnd)
+					}
+				}
+				a.traceLogf("ActivateWindow", "stage=invoke done name=%q", name)
+			})
+		})
 	})
 }
 
@@ -788,21 +885,15 @@ func (a *App) RefreshWindowHitArea(name string) {
 		if name == "taskdock" {
 			a.mu.Lock()
 			folded := a.dockFolded
+			clickThrough := a.floatingClickThrough
 			a.mu.Unlock()
+			a.applyTaskDockResizeConstraints(win, folded, clickThrough)
 			if folded {
-				win.SetMinSize(288, 40)
-				win.SetMaxSize(10000, 40)
-				win.SetResizable(true)
 				bounds := win.Bounds()
 				if bounds.Height != 40 {
 					bounds.Height = 40
 					win.SetBounds(bounds)
 				}
-			} else {
-				win.DisableSizeConstraints()
-				win.SetMinSize(288, 110)
-				win.SetMaxSize(10000, 10000)
-				win.SetResizable(true)
 			}
 		}
 		bounds := win.Bounds()
@@ -833,15 +924,32 @@ func (a *App) configureDockHit(set model.Settings) {
 	a.dockHit.StripTopPadPx.Store(0)
 	a.dockHit.StripHeightPx.Store(40)
 	a.dockHit.HeaderLeadPx.Store(160)
-	a.dockHit.HeaderTrailPx.Store(88)
+	a.dockHit.HeaderTrailPx.Store(128)
+	if set.OverlayThroughButtonEnabled {
+		a.dockHit.ThroughButtonHotWidthPx.Store(40)
+	} else {
+		a.dockHit.ThroughButtonHotWidthPx.Store(0)
+	}
 	a.dockHit.ContentThrough.Store(set.ClickThrough)
 	a.mu.Lock()
 	folded := a.dockFolded
 	mode := a.effectiveDockModeLocked(set)
 	a.mu.Unlock()
-	a.dockHit.AllowEdgeResize.Store(true)
-	a.dockHit.AllowHeightResize.Store(!folded)
+	a.dockHit.AllowEdgeResize.Store(!set.ClickThrough)
+	a.dockHit.AllowHeightResize.Store(!folded && !set.ClickThrough)
 	a.dockHit.DesktopNoActivate.Store(mode == model.WindowModeDesktop)
+}
+
+func (a *App) applyTaskDockResizeConstraints(win application.Window, folded bool, clickThrough bool) {
+	if folded {
+		win.SetMinSize(288, 40)
+		win.SetMaxSize(10000, 40)
+	} else {
+		win.DisableSizeConstraints()
+		win.SetMinSize(288, 110)
+		win.SetMaxSize(10000, 10000)
+	}
+	win.SetResizable(!clickThrough)
 }
 
 // applyTaskDockWindowOptions 把置顶、透明度、边框与穿透循环应用到浮窗 hwnd。
@@ -850,7 +958,9 @@ func (a *App) applyTaskDockWindowOptions(win application.Window, set model.Setti
 	a.mu.Lock()
 	top := a.effectiveDockTopLocked(set)
 	mode := a.effectiveDockModeLocked(set)
+	folded := a.dockFolded
 	a.mu.Unlock()
+	a.applyTaskDockResizeConstraints(win, folded, set.ClickThrough)
 	win.SetAlwaysOnTop(top)
 	win.SetBackgroundColour(application.NewRGBA(0, 0, 0, 0))
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
@@ -916,6 +1026,7 @@ func (a *App) startDockPassthroughLoop(win application.Window, hwnd uintptr) {
 				through := platform.DockCursorShouldPass(hwnd, &a.dockHit)
 				if through != last {
 					win.SetIgnoreMouseEvents(through)
+					platform.SetDockMouseTransparent(hwnd, through)
 					last = through
 				}
 			}
@@ -944,9 +1055,7 @@ func (a *App) installDockSubclass(win application.Window) {
 	if a.dockUninstall != nil {
 		a.dockUninstall()
 	}
-	a.dockUninstall = platform.InstallOverlayHitSubclass(hwnd, &a.dockHit, func() {
-		go a.ToggleFloatingClickThrough()
-	}, nil)
+	a.dockUninstall = platform.InstallOverlayHitSubclass(hwnd, &a.dockHit, nil, nil)
 	a.mu.Unlock()
 }
 

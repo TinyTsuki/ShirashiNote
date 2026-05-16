@@ -66,6 +66,8 @@ type Settings struct {
 	OverlayListLimit int `json:"overlay_list_limit,omitempty"`
 	// OverlayShowDetail：浮窗列表是否显示第二行描述（否时仅标题、更矮、标题略大）
 	OverlayShowDetail bool `json:"overlay_show_detail"`
+	// OverlayThroughButtonEnabled：是否在浮窗标题栏显示穿透切换按钮；关闭时仅可从托盘切换
+	OverlayThroughButtonEnabled bool `json:"overlay_through_button_enabled"`
 	// QuietHoursEnabled：若关闭则忽略 QuietStart/QuietEnd，不再用“留空”表示关闭
 	QuietHoursEnabled bool `json:"quiet_hours_enabled,omitempty"`
 	QuietStart        string
@@ -88,22 +90,23 @@ type Settings struct {
 // DefaultSettings 构造内存中的出厂默认偏好（数据库空白时也以此为模板）。
 func DefaultSettings() Settings {
 	return Settings{
-		ThemePrimaryHex:   "",
-		ThemeSeason:       ThemeSeasonAuto,
-		ThemeVariant:      ThemeVariantAuto,
-		UILanguage:        UILangAuto,
-		WindowMode:        WindowModeNormal,
-		ClickThrough:      false,
-		OverlayAlpha:      220,
-		OverlayTextAlpha:  255,
-		OverlayListLimit:  0,
-		OverlayShowDetail: true,
-		NotifyDesktop:     true,
-		NotifyDialog:      false,
-		LogLevel:          LogLevelAuto,
-		Autostart:         false,
-		CloseAction:       CloseActionAsk,
-		CloseRemember:     false,
+		ThemePrimaryHex:             "",
+		ThemeSeason:                 ThemeSeasonAuto,
+		ThemeVariant:                ThemeVariantAuto,
+		UILanguage:                  UILangAuto,
+		WindowMode:                  WindowModeNormal,
+		ClickThrough:                false,
+		OverlayAlpha:                220,
+		OverlayTextAlpha:            255,
+		OverlayListLimit:            0,
+		OverlayShowDetail:           true,
+		OverlayThroughButtonEnabled: true,
+		NotifyDesktop:               true,
+		NotifyDialog:                false,
+		LogLevel:                    LogLevelAuto,
+		Autostart:                   false,
+		CloseAction:                 CloseActionAsk,
+		CloseRemember:               false,
 	}
 }
 

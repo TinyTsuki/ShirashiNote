@@ -954,8 +954,17 @@ button:disabled {
     gap: 12px;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
     padding: 16px;
+}
+
+@supports (overflow: overlay) {
+    .dock-list {
+        overflow-y: overlay;
+        scrollbar-gutter: auto;
+    }
 }
 
 .dock-list .todo-card {
@@ -1187,6 +1196,12 @@ select {
     width: 11px;
 }
 
+.dock-list::-webkit-scrollbar,
+.dock-list:hover::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+}
+
 .scroll-area::-webkit-scrollbar-track,
 .sidebar-scroll::-webkit-scrollbar-track,
 .dock-list::-webkit-scrollbar-track,
@@ -1388,7 +1403,7 @@ button.deadline {
     align-content: start;
     flex: 1 1 auto;
     gap: 6px;
-    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 280px));
+    grid-template-columns: repeat(auto-fill, minmax(min(208px, 100%), 1fr));
     justify-content: start;
     min-height: 0;
     padding: 8px;

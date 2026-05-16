@@ -15,7 +15,7 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 4
+const FileSchema = 5
 
 // File JSON 磁盘格式：schema、导出时刻、嵌入设置与完整待办切片。
 type File struct {
@@ -74,6 +74,10 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 	if f.Schema < 4 {
 		// schema<4 的导出无 overlay_show_detail，Unmarshal 会为 false，按历史默认恢复为显示描述
 		f.Settings.OverlayShowDetail = model.DefaultSettings().OverlayShowDetail
+	}
+	if f.Schema < 5 {
+		// schema<5 的导出无 overlay_through_button_enabled，缺失时回退默认开启。
+		f.Settings.OverlayThroughButtonEnabled = model.DefaultSettings().OverlayThroughButtonEnabled
 	}
 	f.Settings = normalizeImportedSettings(f.Settings)
 	for i := range f.Todos {

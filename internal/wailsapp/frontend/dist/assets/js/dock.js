@@ -36,15 +36,18 @@ function render() {
     const sorted = [...openTodos].sort(compareDockTodos);
     const rows = limit > 0 ? sorted.slice(0, limit) : sorted;
     const pendingCount = openTodos.length;
+    const clickThrough = Boolean(settingValue(settings, "ClickThrough", "click_through", false));
+    const throughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     const alpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayAlpha", "overlay_alpha", 220)))) / 255;
     const textAlpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255)))) / 255;
     document.querySelector("#dockApp").innerHTML = `
     <section class="dock-window ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-text-alpha:${textAlpha};">
-      <header class="dock-title" title="${t("dock.hint.middle_toggle", "Middle-click to toggle click-through")}">
+      <header class="dock-title" title="${t("dock.float_title", "Shirashi · Overlay")}">
         <div class="brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.float_title", "Shirashi · Overlay"))} \u00B7 ${pendingCount}</span></div>
         <div class="window-controls">
-          <button class="control-btn" id="foldBtn" title="${folded ? t("dock.fold_expand_tip", "Expand") : t("dock.fold_collapse_tip", "Collapse")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
-          <button class="control-btn ${dockPinned ? "active" : ""}" id="pinBtn" title="${dockPinned ? t("dock.unpin", "Unpin") : t("dock.pin", "Pin on top")}">${icon(dockPinned ? "pinOff" : "pin", 12)}</button>
+          <button class="control-btn" id="foldBtn" ${clickThrough ? "disabled" : ""} title="${folded ? t("dock.fold_expand_tip", "Expand") : t("dock.fold_collapse_tip", "Collapse")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
+          <button class="control-btn ${dockPinned ? "active" : ""}" id="pinBtn" ${clickThrough ? "disabled" : ""} title="${dockPinned ? t("dock.unpin", "Unpin") : t("dock.pin", "Pin on top")}">${icon(dockPinned ? "pinOff" : "pin", 12)}</button>
+          ${throughButtonEnabled ? `<button class="control-btn ${clickThrough ? "active" : ""}" id="throughBtn" title="${clickThrough ? t("tray.through_disable", "Disable click-through") : t("tray.through_enable", "Enable click-through")}">${icon(clickThrough ? "pointerOff" : "pointer", 12)}</button>` : ""}
         </div>
       </header>
       ${folded ? "" : `<div class="dock-list">${rows.length ? rows.map(todoCard).join("") : `<div class="empty-state">${icon("archive", 42)}<strong>${t("dock.empty_open", "No open tasks")}</strong></div>`}</div>`}
@@ -62,14 +65,13 @@ function render() {
         dockPinned = await call("ToggleTaskDockPinned");
         render();
     });
-    document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
-    document.querySelector(".dock-title").addEventListener("mousedown", async (event) => {
-        if (event.button !== 1 || event.target.closest("button")) return;
-        event.preventDefault();
+    document.querySelector("#throughBtn")?.addEventListener("click", async () => {
         const enabled = await call("ToggleFloatingClickThrough");
         settings.ClickThrough = enabled;
         settings.click_through = enabled;
+        render();
     });
+    document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
 }
 
 function settingValue(source, pascalKey, snakeKey, fallback) {
