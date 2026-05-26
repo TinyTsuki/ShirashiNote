@@ -117,6 +117,7 @@ type TodoInput struct {
 	ReminderOffsetMins int
 	ReminderDesktop    bool
 	ReminderDialog     bool
+	ReminderRules      []model.ReminderRule `json:"reminder_rules"`
 }
 
 // AppState 是主界面初始化时一次性拉取的聚合状态：列表、设置、文案与浮窗置顶/可见/折叠标记。
@@ -1631,6 +1632,7 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 		ReminderOffsetMins: in.ReminderOffsetMins,
 		ReminderDesktop:    in.ReminderDesktop,
 		ReminderDialog:     in.ReminderDialog,
+		ReminderRules:      in.ReminderRules,
 	}
 	if td.Priority < 0 {
 		td.Priority = 0
@@ -1669,11 +1671,15 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 		td.RecurUntil = t
 	}
 	normalizeAllDayBounds(&td)
-	if td.ReminderKind != model.ReminderNone {
-		if (td.ReminderKind == model.ReminderBeforeStart || td.ReminderKind == model.ReminderAfterStart) && td.DueAt == nil {
+	model.SyncReminderRules(&td)
+	for _, rule := range td.ReminderRules {
+		if rule.Kind == model.ReminderNone {
+			continue
+		}
+		if (rule.Kind == model.ReminderBeforeStart || rule.Kind == model.ReminderAfterStart) && td.DueAt == nil {
 			return model.Todo{}, errors.New("start time is required for this reminder")
 		}
-		if (td.ReminderKind == model.ReminderBeforeEnd || td.ReminderKind == model.ReminderAfterEnd) && td.EndAt == nil {
+		if (rule.Kind == model.ReminderBeforeEnd || rule.Kind == model.ReminderAfterEnd) && td.EndAt == nil {
 			return model.Todo{}, errors.New("end time is required for this reminder")
 		}
 	}

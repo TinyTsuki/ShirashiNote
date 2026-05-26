@@ -6,6 +6,7 @@ import {
     inferAllDayFromSchedule,
     installFirstClickBridge,
     normalizeAllDaySchedule,
+    normalizeReminderRules,
     normalizeTodoFields,
     priorityDisplayLabel,
     scheduleFieldMarkup,
@@ -147,6 +148,43 @@ function reminderOffsetMins(value, unit) {
     return n;
 }
 
+function defaultReminderRule() {
+    return {
+        ID: 0,
+        TodoID: Number(todo.ID ?? todo.id ?? 0),
+        Kind: "before_start",
+        OffsetMins: 15,
+        Desktop: true,
+        Dialog: false,
+    };
+}
+
+function currentReminderRules() {
+    const rules = normalizeReminderRules(todo);
+    todo.ReminderRules = rules;
+    return rules;
+}
+
+function reminderRuleMarkup(rule, index) {
+    const offset = reminderOffsetParts(rule.OffsetMins);
+    return `<div class="notice-rule" data-reminder-index="${index}">
+      <select class="reminder-kind" aria-label="${t("editor.remind", "Reminder")}">
+        <option value="before_start" ${rule.Kind === "before_start" ? "selected" : ""}>${t("editor.remind.before_start", "Before start")}</option>
+        <option value="after_start" ${rule.Kind === "after_start" ? "selected" : ""}>${t("editor.remind.after_start", "After start")}</option>
+        <option value="before_end" ${rule.Kind === "before_end" ? "selected" : ""}>${t("editor.remind.before_end", "Before end")}</option>
+        <option value="after_end" ${rule.Kind === "after_end" ? "selected" : ""}>${t("editor.remind.after_end", "After end")}</option>
+      </select>
+      <input class="reminder-offset" type="number" min="0" max="10080" value="${offset.value || 0}" aria-label="${t("editor.remind_offset", "Offset")}"/>
+      <select class="reminder-unit" aria-label="${t("editor.remind_unit", "Unit")}">
+        <option value="mins" ${offset.unit === "mins" ? "selected" : ""}>${t("time.minutes", "minutes")}</option>
+        <option value="hours" ${offset.unit === "hours" ? "selected" : ""}>${t("time.hours", "hours")}</option>
+        <option value="days" ${offset.unit === "days" ? "selected" : ""}>${t("time.days", "days")}</option>
+      </select>
+      <span>${t("editor.remind_send", "send reminder")}</span>
+      <button type="button" class="notice-remove-btn" data-reminder-remove="${index}" title="${t("editor.remind_remove", "Remove")}">${icon("close", 12)}</button>
+    </div>`;
+}
+
 function panelMarkup(panel) {
     if (panel === "date") {
         const allDay = todoAllDay(todo);
@@ -165,15 +203,17 @@ function panelMarkup(panel) {
   </div>`;
     }
     if (panel === "notice") {
-        const offset = reminderOffsetParts(todo.ReminderOffsetMins);
+        const rules = currentReminderRules();
+        if (!rules.length) {
+            rules.push(defaultReminderRule());
+            todo.ReminderRules = rules;
+        }
         return `<div class="editor-panel">
-    <div class="panel-caption">${icon("bell", 12)} ${t("editor.remind", "Reminder")}</div>
-    <div class="notice-line">${t("editor.remind_at", "At")}<select id="reminderKind">
-      <option value="before_start">${t("editor.remind.before_start", "Before start")}</option>
-      <option value="after_start">${t("editor.remind.after_start", "After start")}</option>
-      <option value="before_end">${t("editor.remind.before_end", "Before end")}</option>
-      <option value="after_end">${t("editor.remind.after_end", "After end")}</option>
-    </select><input id="reminderOffset" type="number" min="0" max="10080" value="${offset.value || 0}"/><select id="reminderUnit"><option value="mins" ${offset.unit === "mins" ? "selected" : ""}>${t("time.minutes", "minutes")}</option><option value="hours" ${offset.unit === "hours" ? "selected" : ""}>${t("time.hours", "hours")}</option><option value="days" ${offset.unit === "days" ? "selected" : ""}>${t("time.days", "days")}</option></select><span>${t("editor.remind_send", "send reminder")}</span></div>
+    <div class="panel-caption panel-caption-row">
+      <span class="panel-caption-label">${icon("bell", 12)} ${t("editor.remind", "Reminder")}</span>
+      <button type="button" class="notice-add-btn" data-reminder-add>${icon("plus", 12)} ${t("editor.remind_add", "Add")}</button>
+    </div>
+    <div class="notice-rules">${rules.map(reminderRuleMarkup).join("")}</div>
   </div>`;
     }
     if (panel === "priority") return `<div class="editor-panel">
@@ -193,11 +233,15 @@ function bindEvents() {
         syncFields();
         if (panels.has(btn.dataset.panel)) {
             panels.delete(btn.dataset.panel);
-            if (btn.dataset.panel === "notice") todo.ReminderKind = "none";
+            if (btn.dataset.panel === "notice") {
+                todo.ReminderKind = "none";
+                todo.ReminderRules = [];
+            }
         } else {
             panels.add(btn.dataset.panel);
             if (btn.dataset.panel === "notice" && (!todo.ReminderKind || todo.ReminderKind === "none")) {
                 todo.ReminderKind = "before_start";
+                todo.ReminderRules = [defaultReminderRule()];
             }
         }
         render({preserveScroll: true});
@@ -223,7 +267,22 @@ function bindEvents() {
     document.querySelector("#endAt")?.addEventListener("change", onScheduleFieldChange);
     document.querySelector("#dueAt")?.addEventListener("input", onScheduleFieldInput);
     document.querySelector("#endAt")?.addEventListener("input", onScheduleFieldInput);
-    document.querySelector("#reminderKind") && (document.querySelector("#reminderKind").value = todo.ReminderKind || "before_start");
+    document.querySelector("[data-reminder-add]")?.addEventListener("click", () => {
+        syncFields();
+        todo.ReminderRules = currentReminderRules();
+        todo.ReminderRules.push(defaultReminderRule());
+        render({preserveScroll: true});
+    });
+    document.querySelectorAll("[data-reminder-remove]").forEach((btn) => btn.addEventListener("click", () => {
+        const index = Number(btn.dataset.reminderRemove);
+        syncFields();
+        todo.ReminderRules = currentReminderRules().filter((_, i) => i !== index);
+        if (!todo.ReminderRules.length) {
+            todo.ReminderKind = "none";
+            panels.delete("notice");
+        }
+        render({preserveScroll: true});
+    }));
     document.querySelector("#editorForm").addEventListener("submit", save);
     document.querySelector("[data-action='close']").addEventListener("click", () => windowAction("Close"));
 }
@@ -257,16 +316,37 @@ function syncFields() {
     const allDay = todoAllDay(todo);
     const due = document.querySelector("#dueAt")?.value;
     const end = document.querySelector("#endAt")?.value;
-    const kind = document.querySelector("#reminderKind")?.value;
-    const offset = document.querySelector("#reminderOffset")?.value;
-    const unit = document.querySelector("#reminderUnit")?.value || "mins";
     if (due !== undefined) todo.DueAt = fromScheduleInput(due, allDay, "start");
     if (end !== undefined) todo.EndAt = fromScheduleInput(end, allDay, "end");
     if (allDay && (due !== undefined || end !== undefined)) {
         normalizeAllDaySchedule(todo);
     }
-    if (kind !== undefined) todo.ReminderKind = kind;
-    if (offset !== undefined) todo.ReminderOffsetMins = reminderOffsetMins(offset, unit);
+    const ruleEls = Array.from(document.querySelectorAll(".notice-rule"));
+    if (ruleEls.length) {
+        const existingRules = currentReminderRules();
+        todo.ReminderRules = ruleEls.map((el) => {
+            const kind = el.querySelector(".reminder-kind")?.value || "before_start";
+            const offset = el.querySelector(".reminder-offset")?.value || 0;
+            const unit = el.querySelector(".reminder-unit")?.value || "mins";
+            const existing = existingRules[Number(el.dataset.reminderIndex) || 0] || {};
+            return {
+                ID: Number(existing.ID ?? existing.id ?? 0),
+                TodoID: Number(todo.ID ?? todo.id ?? 0),
+                Kind: kind,
+                OffsetMins: reminderOffsetMins(offset, unit),
+                Desktop: existing.Desktop ?? existing.desktop ?? true,
+                Dialog: existing.Dialog ?? existing.dialog ?? false,
+            };
+        }).filter((rule) => rule.Kind && rule.Kind !== "none");
+        if (todo.ReminderRules[0]) {
+            todo.ReminderKind = todo.ReminderRules[0].Kind;
+            todo.ReminderOffsetMins = todo.ReminderRules[0].OffsetMins;
+        }
+    } else if (!panels.has("notice")) {
+        todo.ReminderRules = [];
+        todo.ReminderKind = "none";
+        todo.ReminderOffsetMins = 0;
+    }
 }
 
 async function save(event) {
@@ -309,7 +389,7 @@ async function bootstrapEditor() {
             parentTitle = parentTodo.Title || parentTodo.title || "";
         }
         if (todoDueAt(todo) || todoEndAt(todo) || todoAllDay(todo)) panels.add("date");
-        if (todo.ReminderKind && todo.ReminderKind !== "none") panels.add("notice");
+        if ((todo.ReminderRules && todo.ReminderRules.length) || (todo.ReminderKind && todo.ReminderKind !== "none")) panels.add("notice");
         panels.add("priority");
     } else if (parent > 0) {
         todo.ParentID = parent;

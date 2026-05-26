@@ -5,6 +5,7 @@ import {
     deadlineStatus,
     fmtDate,
     installFirstClickBridge,
+    normalizeReminderRules,
     normalizeTodoFields,
     todoDeleteConfirmMessage,
     todoDueAt,
@@ -25,6 +26,7 @@ const state = {
     settings: {},
     i18n: {},
     active: "all",
+    search: "",
     themeId: currentThemeId(),
     floatVisible: false,
     collapsedParents: new Set(),
@@ -97,6 +99,14 @@ function render(options = {}) {
                 nextScroll.scrollTop = scrollTop;
             });
         }
+    }
+    if (options.focusSearch) {
+        requestAnimationFrame(() => {
+            const input = document.querySelector("#todoSearch");
+            if (!input) return;
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+        });
     }
 }
 
@@ -190,9 +200,16 @@ function navButton([id, label]) {
 function headActions() {
     if (state.active === "themes") return `<button class="outline-btn" data-action="custom-theme">${icon("plus", 14)} ${t("theme.custom", "Custom theme")}</button>`;
     if (["all", "today", "upcoming", "done"].includes(state.active)) {
-        return `<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
+        return `${searchBox()}<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
     }
     return "";
+}
+
+function searchBox() {
+    return `<label class="todo-search" title="${t("main.search", "Search")}">
+      ${icon("search", 14)}
+      <input id="todoSearch" type="search" value="${escapeAttr(state.search)}" placeholder="${t("main.search_ph", "Search todos")}"/>
+    </label>`;
 }
 
 function activeView() {
@@ -230,15 +247,31 @@ function todoMatchesFilter(todo) {
     return todoMatchesView(todo, state.active);
 }
 
+function searchTerm() {
+    return String(state.search || "").trim().toLocaleLowerCase();
+}
+
+function todoMatchesSearch(todo) {
+    const q = searchTerm();
+    if (!q) return true;
+    return [todo.Title, todo.title, todo.Detail, todo.detail]
+        .filter(Boolean)
+        .some((value) => String(value).toLocaleLowerCase().includes(q));
+}
+
 function rootMatchesView(root, view) {
     if (view === "done") return Boolean(root.Done);
     if (view === "all") return !root.Done;
     return todoMatchesView(root, view) || childrenOf(root).some((child) => todoMatchesView(child, view));
 }
 
+function rootMatchesSearch(root) {
+    return todoMatchesSearch(root) || childrenOf(root).some(todoMatchesSearch);
+}
+
 function filteredRootTodos() {
     const roots = state.todos.filter((todo) => parentId(todo) === 0);
-    return roots.filter((root) => rootMatchesView(root, state.active));
+    return roots.filter((root) => rootMatchesView(root, state.active) && rootMatchesSearch(root));
 }
 
 function subtaskProgress(todo) {
@@ -282,9 +315,10 @@ function listView() {
 
 function visibleChildren(todo) {
     const kids = childrenOf(todo);
-    if (state.active === "done") return kids.filter((item) => item.Done);
-    if (state.active === "all") return kids;
-    return kids.filter((item) => todoMatchesFilter(item));
+    const searched = kids.filter(todoMatchesSearch);
+    if (state.active === "done") return searched.filter((item) => item.Done);
+    if (state.active === "all") return searched;
+    return searched.filter((item) => todoMatchesFilter(item));
 }
 
 function isSubsCollapsed(todoId) {
@@ -431,9 +465,13 @@ function repeatLabel(rule) {
 }
 
 function reminderLabel(todo) {
-    const kind = todo.ReminderKind ?? todo.reminder_kind ?? "none";
+    const rules = normalizeReminderRules(todo);
+    if (rules.length > 1) {
+        return t("todo.reminder_rules", "{n} reminders").replace("{n}", String(rules.length));
+    }
+    const kind = rules[0]?.Kind ?? todo.ReminderKind ?? todo.reminder_kind ?? "none";
     if (!kind || kind === "none") return "";
-    const mins = Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 0);
+    const mins = Number(rules[0]?.OffsetMins ?? todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 0);
     const prefix = {
         before_start: t("editor.remind.before_start", "开始前"),
         after_start: t("editor.remind.after_start", "开始后"),
@@ -495,6 +533,10 @@ function bindEvents() {
         state.active = btn.dataset.nav;
         render();
     }));
+    document.querySelector("#todoSearch")?.addEventListener("input", (event) => {
+        state.search = event.currentTarget.value || "";
+        render({preserveScroll: true, focusSearch: true});
+    });
     document.querySelectorAll("[data-theme]").forEach((btn) => btn.addEventListener("click", () => {
         state.themeId = btn.dataset.theme;
         setThemeId(state.themeId);
@@ -753,6 +795,10 @@ function escapeHtml(value) {
         '"': "&quot;",
         "'": "&#39;"
     }[ch]));
+}
+
+function escapeAttr(value) {
+    return escapeHtml(value).replace(/`/g, "&#96;");
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());

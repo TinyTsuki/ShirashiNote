@@ -91,7 +91,7 @@ func (l *Loop) Run(ctx context.Context) {
 
 // tick 拉取已到期的未完成待办列表；静音则跳过；逐条仅在首次出现时发通知并重算 next_reminder_at。
 func (l *Loop) tick(ctx context.Context, now time.Time) {
-	list, err := l.store.DueNotDone(ctx, now)
+	list, err := l.store.DueReminderRules(ctx, now)
 	if err != nil || len(list) == 0 {
 		return
 	}
@@ -101,18 +101,20 @@ func (l *Loop) tick(ctx context.Context, now time.Time) {
 	if model.InQuietHours(now, pol.QuietStart, pol.QuietEnd) {
 		return
 	}
-	for _, td := range list {
+	for _, item := range list {
+		td := item.Todo
+		rule := item.Rule
 		l.mu.Lock()
-		_, dup := l.seen[td.ID]
+		_, dup := l.seen[rule.ID]
 		if !dup {
-			l.seen[td.ID] = struct{}{}
+			l.seen[rule.ID] = struct{}{}
 		}
 		l.mu.Unlock()
 		if dup {
 			continue
 		}
-		desktop := td.ReminderDesktop
-		dialogOn := td.ReminderDialog
+		desktop := rule.Desktop
+		dialogOn := rule.Dialog
 		if !desktop && !dialogOn {
 			desktop = pol.NotifyDesktop
 			dialogOn = pol.NotifyDialog
@@ -123,9 +125,8 @@ func (l *Loop) tick(ctx context.Context, now time.Time) {
 		if (desktop || dialogOn) && l.notify != nil {
 			l.notify.SendNotification("白芷笺 · 提醒", td.Title)
 		}
-		next := model.AfterReminderFired(td, now)
-		if err := l.store.UpdateTodo(ctx, next); err == nil {
-			l.Forget(td.ID)
+		if err := l.store.AdvanceReminderRule(ctx, td, rule, now); err == nil {
+			l.Forget(rule.ID)
 		}
 	}
 }

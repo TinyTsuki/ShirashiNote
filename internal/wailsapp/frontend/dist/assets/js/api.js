@@ -290,7 +290,62 @@ export function normalizeTodoFields(todo) {
     todo.ReminderOffsetMins = Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 0);
     todo.ReminderDesktop = todo.ReminderDesktop ?? todo.reminder_desktop ?? true;
     todo.ReminderDialog = todo.ReminderDialog ?? todo.reminder_dialog ?? false;
+    todo.ReminderRules = normalizeReminderRules(todo);
     return todo;
+}
+
+export function normalizeReminderRules(todo) {
+    const raw = todo?.ReminderRules ?? todo?.reminder_rules ?? [];
+    const rules = Array.isArray(raw) ? raw.map((rule) => ({
+        ID: Number(rule.ID ?? rule.id ?? 0),
+        id: Number(rule.ID ?? rule.id ?? 0),
+        TodoID: Number(rule.TodoID ?? rule.todo_id ?? 0),
+        todo_id: Number(rule.TodoID ?? rule.todo_id ?? 0),
+        Kind: rule.Kind ?? rule.kind ?? "none",
+        kind: rule.Kind ?? rule.kind ?? "none",
+        OffsetMins: Number(rule.OffsetMins ?? rule.offset_mins ?? 0),
+        offset_mins: Number(rule.OffsetMins ?? rule.offset_mins ?? 0),
+        Desktop: rule.Desktop ?? rule.desktop ?? true,
+        desktop: rule.Desktop ?? rule.desktop ?? true,
+        Dialog: rule.Dialog ?? rule.dialog ?? false,
+        dialog: rule.Dialog ?? rule.dialog ?? false,
+        NextAt: firstScheduleValue(rule.NextAt, rule.next_at),
+        next_at: firstScheduleValue(rule.NextAt, rule.next_at),
+    })).filter((rule) => rule.Kind && rule.Kind !== "none") : [];
+    if (!rules.length) {
+        const kind = todo?.ReminderKind ?? todo?.reminder_kind ?? "none";
+        if (kind && kind !== "none") {
+            const offset = Number(todo?.ReminderOffsetMins ?? todo?.reminder_offset_mins ?? 0);
+            const desktop = todo?.ReminderDesktop ?? todo?.reminder_desktop ?? true;
+            const dialog = todo?.ReminderDialog ?? todo?.reminder_dialog ?? false;
+            rules.push({
+                ID: 0,
+                id: 0,
+                TodoID: Number(todo?.ID ?? todo?.id ?? 0),
+                todo_id: Number(todo?.ID ?? todo?.id ?? 0),
+                Kind: kind,
+                kind,
+                OffsetMins: offset,
+                offset_mins: offset,
+                Desktop: desktop,
+                desktop,
+                Dialog: dialog,
+                dialog,
+                NextAt: firstScheduleValue(todo?.NextReminderAt, todo?.next_reminder_at),
+                next_at: firstScheduleValue(todo?.NextReminderAt, todo?.next_reminder_at),
+            });
+        }
+    }
+    if (todo && rules[0]) {
+        todo.ReminderKind = rules[0].Kind;
+        todo.ReminderOffsetMins = Number(rules[0].OffsetMins || 0);
+        todo.ReminderDesktop = rules[0].Desktop;
+        todo.ReminderDialog = rules[0].Dialog;
+    } else if (todo) {
+        todo.ReminderKind = "none";
+        todo.ReminderOffsetMins = 0;
+    }
+    return rules;
 }
 
 export function todoAllDay(todo) {
@@ -432,6 +487,8 @@ export function todoSavePayload(todo) {
     }
     const dueAt = String(todoDueAt(todo) ?? "");
     const endAt = String(todoEndAt(todo) ?? "");
+    const reminderRules = normalizeReminderRules(todo);
+    const firstRule = reminderRules[0];
     return {
         ID: Number(todo.ID ?? todo.id ?? 0),
         ParentID: parentId,
@@ -452,10 +509,19 @@ export function todoSavePayload(todo) {
         RecurEnd: todo.RecurEnd ?? todo.recur_end ?? "never",
         RecurUntil: todo.RecurUntil ?? todo.recur_until ?? "",
         RecurTimesLeft: Number(todo.RecurTimesLeft ?? todo.recur_times_left ?? 0),
-        ReminderKind: todo.ReminderKind ?? todo.reminder_kind ?? "none",
-        ReminderOffsetMins: Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 15),
-        ReminderDesktop: todo.ReminderDesktop ?? todo.reminder_desktop ?? true,
-        ReminderDialog: todo.ReminderDialog ?? todo.reminder_dialog ?? false,
+        ReminderKind: firstRule?.Kind ?? "none",
+        ReminderOffsetMins: Number(firstRule?.OffsetMins ?? 0),
+        ReminderDesktop: firstRule?.Desktop ?? true,
+        ReminderDialog: firstRule?.Dialog ?? false,
+        ReminderRules: reminderRules,
+        reminder_rules: reminderRules.map((rule) => ({
+            id: Number(rule.ID ?? rule.id ?? 0),
+            todo_id: Number(rule.TodoID ?? rule.todo_id ?? 0),
+            kind: rule.Kind,
+            offset_mins: Number(rule.OffsetMins ?? 0),
+            desktop: rule.Desktop ?? true,
+            dialog: rule.Dialog ?? false,
+        })),
     };
 }
 
@@ -480,6 +546,7 @@ export function blankTodo() {
         ReminderOffsetMins: 15,
         ReminderDesktop: true,
         ReminderDialog: false,
+        ReminderRules: [],
     };
 }
 

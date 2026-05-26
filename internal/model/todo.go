@@ -16,18 +16,29 @@ type Todo struct {
 	AllDay    bool       `json:"all_day,omitempty"`
 	ItemColor string
 	// ListBgColor：列表行/浮窗行背景，#RRGGBB 或空表示默认
-	ListBgColor        string       `json:"list_bg_color,omitempty"`
-	Recur              Recurrence   `json:"recurrence"`
-	RecurEnd           RecurEndMode `json:"recur_end,omitempty"`
-	RecurUntil         *time.Time   `json:"recur_until,omitempty"`
-	RecurTimesLeft     int          `json:"recur_times_left,omitempty"`
-	ReminderKind       ReminderKind `json:"reminder_kind,omitempty"`
-	ReminderOffsetMins int          `json:"reminder_offset_mins,omitempty"`
-	ReminderDesktop    bool         `json:"reminder_desktop,omitempty"`
-	ReminderDialog     bool         `json:"reminder_dialog,omitempty"`
-	NextReminderAt     *time.Time   `json:"next_reminder_at,omitempty"`
+	ListBgColor        string         `json:"list_bg_color,omitempty"`
+	Recur              Recurrence     `json:"recurrence"`
+	RecurEnd           RecurEndMode   `json:"recur_end,omitempty"`
+	RecurUntil         *time.Time     `json:"recur_until,omitempty"`
+	RecurTimesLeft     int            `json:"recur_times_left,omitempty"`
+	ReminderKind       ReminderKind   `json:"reminder_kind,omitempty"`
+	ReminderOffsetMins int            `json:"reminder_offset_mins,omitempty"`
+	ReminderDesktop    bool           `json:"reminder_desktop,omitempty"`
+	ReminderDialog     bool           `json:"reminder_dialog,omitempty"`
+	ReminderRules      []ReminderRule `json:"reminder_rules,omitempty"`
+	NextReminderAt     *time.Time     `json:"next_reminder_at,omitempty"`
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+}
+
+type ReminderRule struct {
+	ID         int64        `json:"id,omitempty"`
+	TodoID     int64        `json:"todo_id,omitempty"`
+	Kind       ReminderKind `json:"kind,omitempty"`
+	OffsetMins int          `json:"offset_mins,omitempty"`
+	Desktop    bool         `json:"desktop,omitempty"`
+	Dialog     bool         `json:"dialog,omitempty"`
+	NextAt     *time.Time   `json:"next_at,omitempty"`
 }
 
 // endregion 领域模型
