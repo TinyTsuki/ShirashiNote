@@ -17,7 +17,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 3
+	currentSchema    = 4
 )
 
 type Store struct {
@@ -113,6 +113,10 @@ CREATE INDEX IF NOT EXISTS idx_todos_done_priority ON todos(done, priority DESC,
 	_, _ = s.db.ExecContext(ctx, `UPDATE todos SET reminder_kind = 'after_start', reminder_offset_mins = 0,
 		reminder_desktop = 1, reminder_dialog = 0, next_reminder_at = due_at
 		WHERE reminder_kind IS NULL AND due_at IS NOT NULL AND TRIM(due_at) != ''`)
+	if err := s.ensureTodoColumn(ctx, "parent_id", `ALTER TABLE todos ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	_, _ = s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_todos_parent ON todos(parent_id)`)
 	return s.ensureSchemaMeta(ctx)
 }
 
@@ -410,7 +414,7 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	return tx.Commit()
 }
 
-const todoSelectCols = `id, title, detail, priority, done, due_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, recur_times_left, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, created_at, updated_at`
+const todoSelectCols = `id, parent_id, title, detail, priority, done, due_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, recur_times_left, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, created_at, updated_at`
 
 // todoSelectFrom 生成 SELECT 列清单，插入/扫描逻辑必须与之对齐。
 func todoSelectFrom() string {
@@ -436,7 +440,9 @@ func boolToInt(b bool) int {
 // ListTodos 按「未完成优先 → 优先级降序 → 有到期优先 → 到期升序」加载全部行。
 func (s *Store) ListTodos(ctx context.Context) ([]model.Todo, error) {
 	rows, err := s.db.QueryContext(ctx,
-		todoSelectFrom()+` ORDER BY done ASC, priority DESC, 
+		todoSelectFrom()+` ORDER BY done ASC, priority DESC,
+		 CASE WHEN parent_id IS NULL OR parent_id = 0 THEN 0 ELSE 1 END,
+		 parent_id ASC,
 		 CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at ASC, id ASC`)
 	if err != nil {
 		return nil, err
@@ -491,7 +497,7 @@ func scanTodo(sc interface {
 	var allDay, remDesk, remDlg, remOff, recurLeft int
 	var cat, uat string
 	if err := sc.Scan(
-		&t.ID, &t.Title, &t.Detail, &t.Priority, &t.Done,
+		&t.ID, &t.ParentID, &t.Title, &t.Detail, &t.Priority, &t.Done,
 		&due, &endAt, &allDay, &t.ItemColor, &t.ListBgColor, &recur, &recurEnd, &recurUntil, &recurLeft,
 		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &cat, &uat,
 	); err != nil {
@@ -525,9 +531,9 @@ func (s *Store) InsertTodo(ctx context.Context, t model.Todo) (int64, error) {
 	model.SyncNextReminderAt(&t)
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO todos(title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,created_at,updated_at)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.Title, t.Detail, t.Priority, t.Done,
+		`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,created_at,updated_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ParentID, t.Title, t.Detail, t.Priority, boolToInt(t.Done),
 		formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 		t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 		formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
@@ -545,9 +551,9 @@ func (s *Store) UpdateTodo(ctx context.Context, t model.Todo) error {
 	model.SyncNextReminderAt(&t)
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE todos SET title=?, detail=?, priority=?, done=?, due_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, recur_times_left=?, reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=?, next_reminder_at=?, updated_at=?
+		`UPDATE todos SET parent_id=?, title=?, detail=?, priority=?, done=?, due_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, recur_times_left=?, reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=?, next_reminder_at=?, updated_at=?
 		 WHERE id=?`,
-		t.Title, t.Detail, t.Priority, t.Done,
+		t.ParentID, t.Title, t.Detail, t.Priority, boolToInt(t.Done),
 		formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 		t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 		formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
@@ -557,9 +563,37 @@ func (s *Store) UpdateTodo(ctx context.Context, t model.Todo) error {
 	return err
 }
 
-// DeleteTodo 按键删除待办。
+// CountUndoneChildren 统计父项下未完成子待办数量。
+func (s *Store) CountUndoneChildren(ctx context.Context, parentID int64) (int, error) {
+	if parentID <= 0 {
+		return 0, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM todos WHERE parent_id=? AND done=0`, parentID).Scan(&n)
+	return n, err
+}
+
+// SetChildrenDone 将 parent_id 指向给定父项的所有子待办同步为同一完成状态。
+func (s *Store) SetChildrenDone(ctx context.Context, parentID int64, done bool) error {
+	if parentID <= 0 {
+		return nil
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	doneInt := boolToInt(done)
+	q := `UPDATE todos SET done=?, updated_at=?`
+	args := []any{doneInt, now}
+	if done {
+		q += `, next_reminder_at=NULL`
+	}
+	q += ` WHERE parent_id=? AND done!=?`
+	args = append(args, parentID, doneInt)
+	_, err := s.db.ExecContext(ctx, q, args...)
+	return err
+}
+
+// DeleteTodo 删除待办及其子待办（parent_id 指向该 id 的行一并删除）。
 func (s *Store) DeleteTodo(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM todos WHERE id=?`, id)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM todos WHERE id=? OR parent_id=?`, id, id)
 	return err
 }
 
@@ -776,9 +810,9 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 			updated = nowFn
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO todos(title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,created_at,updated_at)
-			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			t.Title, t.Detail, t.Priority, t.Done,
+			`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,created_at,updated_at)
+			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			t.ParentID, t.Title, t.Detail, t.Priority, t.Done,
 			formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 			t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 			formatTimePtr(t.RecurUntil), t.RecurTimesLeft,

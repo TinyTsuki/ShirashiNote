@@ -265,6 +265,15 @@ func SyncFramelessWindowDecorations(hwnd uintptr) {
 	procDwmExtendFrameIntoClientArea.Call(hwnd, uintptr(unsafe.Pointer(&margins)))
 }
 
+// ClearWindowRegion 移除 HWND 裁剪，避免子窗口在圆角 HRGN 外露出黑边。
+func ClearWindowRegion(hwnd uintptr) {
+	hwnd = RootWindowHandle(hwnd)
+	if hwnd == 0 {
+		return
+	}
+	procSetWindowRgn.Call(hwnd, 0, 1)
+}
+
 func ApplyDockRoundedRegion(hwnd uintptr) {
 	applyDockRoundedRegion(hwnd, 0)
 }

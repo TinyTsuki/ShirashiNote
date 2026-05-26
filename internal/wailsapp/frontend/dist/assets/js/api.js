@@ -215,9 +215,89 @@ export function groupLabel(todo) {
     return d.toLocaleDateString(undefined, {month: "short", day: "numeric"});
 }
 
+function escapeDialogHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+    }[ch]));
+}
+
+/** 完成待办确认文案（含待办标题） */
+export function todoCompleteConfirmMessage(t, todoTitle, openSubs) {
+    const name = String(todoTitle ?? "").trim();
+    let message = name
+        ? t("todo.complete_message_named", "确认将「{name}」标记为已完成吗？").replace("{name}", name)
+        : t("todo.complete_message", "确认将此待办标记为已完成吗？");
+    if (openSubs > 0) {
+        message += ` ${t("todo.complete_subs_open", "其下还有 {n} 个子项未完成。").replace("{n}", String(openSubs))}`;
+    }
+    return message;
+}
+
+/** 删除待办确认文案（含待办标题） */
+export function todoDeleteConfirmMessage(t, todoTitle, hasChildren) {
+    const name = String(todoTitle ?? "").trim();
+    let message = name
+        ? t("todo.delete_message_named", "确认删除「{name}」？删除后将无法在当前列表中恢复。").replace("{name}", name)
+        : t("todo.delete_message", "删除后将无法在当前列表中恢复。");
+    if (hasChildren) {
+        message += ` ${t("todo.delete_message_children", "将同时删除其下所有子待办，且无法恢复。")}`;
+    }
+    return message;
+}
+
+/** 独立确认子窗口；okClass 为 danger-btn 时使用危险按钮样式 */
+export async function confirmDialog({title, message, okLabel = "OK", cancelLabel = "Cancel", okClass = "primary-btn"}) {
+    if (!isDesktopRuntime()) {
+        return window.confirm(message || title);
+    }
+    try {
+        return Boolean(await call("ShowConfirm", {
+            Title: title,
+            Message: message,
+            OkLabel: okLabel,
+            CancelLabel: cancelLabel,
+            OkDanger: okClass === "danger-btn",
+        }));
+    } catch {
+        return false;
+    }
+}
+
+/** 与后端 SaveTodo(TodoInput) 字段对齐，避免编辑子项时丢失 parent_id */
+export function todoSavePayload(todo) {
+    const parentId = Number(todo.ParentID ?? todo.parent_id ?? 0);
+    return {
+        ID: Number(todo.ID ?? todo.id ?? 0),
+        ParentID: parentId,
+        parent_id: parentId,
+        Title: todo.Title ?? todo.title ?? "",
+        Detail: todo.Detail ?? todo.detail ?? "",
+        Priority: Number(todo.Priority ?? todo.priority ?? 1),
+        Done: Boolean(todo.Done ?? todo.done),
+        DueAt: todo.DueAt ?? todo.due_at ?? "",
+        EndAt: todo.EndAt ?? todo.end_at ?? "",
+        AllDay: Boolean(todo.AllDay ?? todo.all_day),
+        ItemColor: todo.ItemColor ?? todo.item_color ?? "",
+        ListBgColor: todo.ListBgColor ?? todo.list_bg_color ?? "",
+        Recur: todo.Recur ?? todo.recurrence ?? "",
+        RecurEnd: todo.RecurEnd ?? todo.recur_end ?? "never",
+        RecurUntil: todo.RecurUntil ?? todo.recur_until ?? "",
+        RecurTimesLeft: Number(todo.RecurTimesLeft ?? todo.recur_times_left ?? 0),
+        ReminderKind: todo.ReminderKind ?? todo.reminder_kind ?? "before_start",
+        ReminderOffsetMins: Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 15),
+        ReminderDesktop: todo.ReminderDesktop ?? todo.reminder_desktop ?? true,
+        ReminderDialog: todo.ReminderDialog ?? todo.reminder_dialog ?? false,
+    };
+}
+
 export function blankTodo() {
     return {
         ID: 0,
+        ParentID: 0,
         Title: "",
         Detail: "",
         Priority: 1,
@@ -306,9 +386,24 @@ async function mockCall(fullName, ...args) {
         if (todo) todo.Done = args[1];
         return todo;
     }
+    if (name === "ConfirmCompleteTodo") {
+        const todo = mockTodos.find((item) => item.ID === args[0]);
+        if (!todo || todo.Done) return false;
+        const p = {Message: "Mark as completed?"};
+        if (!window.confirm(p.Message)) return false;
+        todo.Done = true;
+        mockTodos.filter((item) => (item.ParentID ?? item.parent_id) === todo.ID).forEach((child) => {
+            child.Done = true;
+        });
+        return true;
+    }
     if (name === "DeleteTodo") {
         mockTodos = mockTodos.filter((todo) => todo.ID !== args[0]);
         return null;
+    }
+    if (name === "ShowConfirm") {
+        const p = args[0] || {};
+        return Boolean(window.confirm(p.Message || p.message || p.Title || p.title));
     }
     if (name === "SaveTodo") {
         const todo = {...args[0], ID: args[0].ID || Date.now()};

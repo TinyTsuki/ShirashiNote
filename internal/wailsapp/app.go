@@ -47,14 +47,15 @@ const dockMinExpandedHeightPx = dockTitleStripPx + dockListVerticalPadPx + dockR
 
 // App 聚合 SQLite 存储、后台提醒循环，以及任务浮窗相关的窗口状态与 Win32 命中区域。
 type App struct {
-	store     *storage.Store
-	loop      *reminder.Loop
-	cancel    context.CancelFunc
-	mu        sync.Mutex
-	dockMu    sync.Mutex
-	traceMu   sync.Mutex
-	traceFile *os.File
-	traceSeq  atomic.Int64
+	store      *storage.Store
+	loop       *reminder.Loop
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	dockMu     sync.Mutex
+	traceMu    sync.Mutex
+	traceFile  *os.File
+	traceSeq   atomic.Int64
+	confirmSeq atomic.Int64
 
 	floatingVisible      bool
 	floatingClickThrough bool
@@ -68,6 +69,24 @@ type App struct {
 	dockPinnedOverride   *bool
 	dockGeomDirty        atomic.Bool
 	dockGeomFlushCancel  context.CancelFunc
+
+	confirmMu   sync.Mutex
+	confirmSlot *confirmSlot
+}
+
+// ConfirmParams 供独立确认子窗口展示的文案与按钮语义。
+type ConfirmParams struct {
+	Title       string
+	Message     string
+	OkLabel     string
+	CancelLabel string
+	OkDanger    bool
+}
+
+type confirmSlot struct {
+	id      int64
+	payload ConfirmParams
+	ch      chan bool
 }
 
 func invokeWindowAsync(label string, fn func()) {
@@ -80,6 +99,7 @@ func invokeWindowAsync(label string, fn func()) {
 // TodoInput 是前端传入的待办表单（时间字段为浏览器侧字符串，经解析后写入 model.Todo）。
 type TodoInput struct {
 	ID                 int64
+	ParentID           int64 `json:"parent_id"`
 	Title              string
 	Detail             string
 	Priority           int
@@ -341,6 +361,9 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	if err := a.validateTodoParent(ctx, td); err != nil {
+		return model.Todo{}, err
+	}
 	var out model.Todo
 	if td.ID == 0 {
 		id, err := a.store.InsertTodo(ctx, td)
@@ -352,6 +375,13 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 			return model.Todo{}, err
 		}
 	} else {
+		existing, err := a.store.GetTodo(ctx, td.ID)
+		if err != nil {
+			return model.Todo{}, err
+		}
+		if td.ParentID == 0 && existing.ParentID != 0 {
+			td.ParentID = existing.ParentID
+		}
 		if err := a.store.UpdateTodo(ctx, td); err != nil {
 			return model.Todo{}, err
 		}
@@ -362,6 +392,49 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 	}
 	a.notifyTodosUI()
 	return out, nil
+}
+
+// ConfirmCompleteTodo 弹出确认子窗口；用户确认后在同一后端流程内标记完成并级联子项。
+func (a *App) ConfirmCompleteTodo(id int64) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	td, err := a.store.GetTodo(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if td.Done {
+		return true, nil
+	}
+	openSubs := 0
+	if td.ParentID == 0 {
+		openSubs, err = a.store.CountUndoneChildren(ctx, id)
+		if err != nil {
+			return false, err
+		}
+	}
+	ok, err := a.ShowConfirm(completeConfirmParams(td.Title, openSubs))
+	if err != nil || !ok {
+		return false, err
+	}
+	_, err = a.ToggleDone(id, true)
+	return err == nil, err
+}
+
+func completeConfirmParams(title string, openSubs int) ConfirmParams {
+	name := strings.TrimSpace(title)
+	msg := loc.T("todo.complete_message")
+	if name != "" {
+		msg = strings.ReplaceAll(loc.T("todo.complete_message_named"), "{name}", name)
+	}
+	if openSubs > 0 {
+		msg += " " + strings.ReplaceAll(loc.T("todo.complete_subs_open"), "{n}", strconv.Itoa(openSubs))
+	}
+	return ConfirmParams{
+		Title:       loc.T("todo.complete_title"),
+		Message:     msg,
+		OkLabel:     loc.T("todo.complete"),
+		CancelLabel: loc.T("settings.cancel"),
+	}
 }
 
 // ToggleDone 标记完成状态并写回数据库。
@@ -375,6 +448,11 @@ func (a *App) ToggleDone(id int64, done bool) (model.Todo, error) {
 	td.Done = done
 	if err := a.store.UpdateTodo(ctx, td); err != nil {
 		return model.Todo{}, err
+	}
+	if done && td.ParentID == 0 {
+		if err := a.store.SetChildrenDone(ctx, id, true); err != nil {
+			return model.Todo{}, err
+		}
 	}
 	out, err := a.store.GetTodo(ctx, id)
 	if err != nil {
@@ -410,16 +488,18 @@ func (a *App) notifyTodosUI() {
 	})
 }
 
-// OpenEditor 在独立子窗口打开编辑器页；id>0 时带查询参数以编辑已有待办。
-func (a *App) OpenEditor(id int64) {
+// OpenEditor 在独立子窗口打开编辑器页；id>0 编辑已有，parentID>0 且 id=0 时新建子待办。
+func (a *App) OpenEditor(id int64, parentID int64) {
 	a.traceWindowOp("OpenEditor", func() {
 		go func() {
 			defer logx.RecoverPanic("OpenEditor")
 			a.traceWindowOp("OpenEditorDirect", func() {
-				a.traceLogf("OpenEditor", "stage=direct entered id=%d", id)
+				a.traceLogf("OpenEditor", "stage=direct entered id=%d parent=%d", id, parentID)
 				url := "/editor.html"
 				if id > 0 {
 					url += "?id=" + strconv.FormatInt(id, 10)
+				} else if parentID > 0 {
+					url += "?parent=" + strconv.FormatInt(parentID, 10)
 				}
 				openSingletonWindow("editor", loc.T("editor.window_title"), url, 560, 620)
 				a.traceLogf("OpenEditor", "stage=direct done id=%d", id)
@@ -1246,6 +1326,129 @@ func openSingletonWindow(name, title, url string, width, height int) application
 	return win
 }
 
+// ShowConfirm 打开独立确认子窗口并阻塞直到用户确认、取消或超时。
+func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
+	p.Title = strings.TrimSpace(p.Title)
+	p.Message = strings.TrimSpace(p.Message)
+	if p.OkLabel == "" {
+		p.OkLabel = loc.T("dialog.confirm")
+	}
+	if p.CancelLabel == "" {
+		p.CancelLabel = loc.T("settings.cancel")
+	}
+	a.confirmMu.Lock()
+	if a.confirmSlot != nil {
+		a.confirmMu.Unlock()
+		return false, errors.New("confirm dialog already open")
+	}
+	id := a.confirmSeq.Add(1)
+	ch := make(chan bool, 1)
+	a.confirmSlot = &confirmSlot{id: id, payload: p, ch: ch}
+	a.confirmMu.Unlock()
+
+	url := "/confirm.html?id=" + strconv.FormatInt(id, 10)
+	openConfirmWindow(url)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	select {
+	case ok := <-ch:
+		a.hideConfirmWindow()
+		return ok, nil
+	case <-ctx.Done():
+		a.confirmMu.Lock()
+		if a.confirmSlot != nil && a.confirmSlot.id == id {
+			a.confirmSlot = nil
+		}
+		a.confirmMu.Unlock()
+		a.hideConfirmWindow()
+		return false, nil
+	}
+}
+
+// GetConfirmPayload 供确认子窗口按 id 拉取待展示内容。
+func (a *App) GetConfirmPayload(id int64) (ConfirmParams, error) {
+	a.confirmMu.Lock()
+	defer a.confirmMu.Unlock()
+	if a.confirmSlot == nil || a.confirmSlot.id != id {
+		return ConfirmParams{}, errors.New("confirm not found")
+	}
+	return a.confirmSlot.payload, nil
+}
+
+// FinishConfirm 由确认子窗口回传用户选择并关闭子窗口。
+func (a *App) FinishConfirm(id int64, ok bool) error {
+	a.confirmMu.Lock()
+	slot := a.confirmSlot
+	if slot == nil || slot.id != id {
+		a.confirmMu.Unlock()
+		return errors.New("confirm not found")
+	}
+	a.confirmSlot = nil
+	a.confirmMu.Unlock()
+	select {
+	case slot.ch <- ok:
+	default:
+	}
+	a.hideConfirmWindow()
+	return nil
+}
+
+func (a *App) hideConfirmWindow() {
+	invokeWindowAsync("hideConfirmWindow", func() {
+		if win, ok := application.Get().Window.GetByName("confirm"); ok {
+			win.Hide()
+		}
+	})
+}
+
+func openConfirmWindow(url string) {
+	app := application.Get()
+	title := loc.T("dialog.confirm")
+	if win, ok := app.Window.GetByName("confirm"); ok {
+		win.SetURL(url)
+		win.SetTitle(title)
+		win.Show()
+		win.Focus()
+		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+			platform.ClearWindowRegion(hwnd)
+			platform.SyncFramelessWindowDecorations(hwnd)
+		}
+		platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+		return
+	}
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                       "confirm",
+		Title:                      title,
+		URL:                        url,
+		Width:                      440,
+		Height:                     220,
+		MinWidth:                   360,
+		MinHeight:                  180,
+		MaxWidth:                   520,
+		MaxHeight:                  360,
+		Frameless:                  true,
+		AlwaysOnTop:                true,
+		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
+		MinimiseButtonState:        application.ButtonHidden,
+		MaximiseButtonState:        application.ButtonHidden,
+		CloseButtonState:           application.ButtonHidden,
+		DevToolsEnabled:            false,
+		DefaultContextMenuDisabled: true,
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: true,
+		},
+	})
+	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+		platform.ClearWindowRegion(hwnd)
+		platform.SyncFramelessWindowDecorations(hwnd)
+	}
+	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+	win.Show()
+	win.Focus()
+}
+
 // ExportBackup 弹出保存框并将当前 SQLite 内容导出为 JSON。
 func (a *App) ExportBackup() (string, error) {
 	path, err := application.Get().Dialog.SaveFile().
@@ -1291,14 +1494,49 @@ func (a *App) ImportBackup() (AppState, error) {
 	return state, nil
 }
 
+// validateTodoParent 校验 parent_id：须存在、仅允许挂在顶层待办下，且不可形成环。
+func (a *App) validateTodoParent(ctx context.Context, td model.Todo) error {
+	if td.ParentID == 0 {
+		return nil
+	}
+	if td.ID != 0 && td.ParentID == td.ID {
+		return errors.New("invalid parent")
+	}
+	parent, err := a.store.GetTodo(ctx, td.ParentID)
+	if err != nil {
+		return errors.New("parent todo not found")
+	}
+	if parent.ParentID != 0 {
+		return errors.New("subtasks can only attach to a top-level todo")
+	}
+	if td.ID != 0 {
+		cur := parent
+		for cur.ParentID != 0 {
+			if cur.ParentID == td.ID {
+				return errors.New("invalid parent")
+			}
+			cur, err = a.store.GetTodo(ctx, cur.ParentID)
+			if err != nil {
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // todoFromInput 把前端表单转为领域模型并完成校验与时间解析。
 func todoFromInput(in TodoInput) (model.Todo, error) {
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return model.Todo{}, errors.New("title is required")
 	}
+	parentID := in.ParentID
+	if parentID < 0 {
+		parentID = 0
+	}
 	td := model.Todo{
 		ID:                 in.ID,
+		ParentID:           parentID,
 		Title:              title,
 		Detail:             strings.TrimSpace(in.Detail),
 		Priority:           in.Priority,

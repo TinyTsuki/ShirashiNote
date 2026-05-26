@@ -1,6 +1,7 @@
 import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
+import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -10,6 +11,7 @@ installFirstClickBridge("taskdock");
 
 let folded = false;
 let todos = [];
+const collapsedParents = new Set();
 let settings = {};
 let i18n = {};
 let dockPinned = false;
@@ -41,7 +43,7 @@ function render() {
     applyStoredTheme();
     applyI18n(i18n);
     const limit = overlayListLimit(settings);
-    const openTodos = todos.filter((todo) => !isTodoDone(todo));
+    const openTodos = todos.filter((todo) => !isTodoDone(todo) && !Number(todo.ParentID ?? todo.parent_id ?? 0));
     const sorted = [...openTodos].sort(compareDockTodos);
     const rows = limit > 0 ? sorted.slice(0, limit) : sorted;
     const pendingCount = openTodos.length;
@@ -62,7 +64,7 @@ function render() {
           ${throughButtonEnabled ? `<button class="control-btn ${clickThrough ? "active" : ""}" id="throughBtn" type="button" title="${clickThrough ? t("tray.through_disable", "Disable click-through") : t("tray.through_enable", "Enable click-through")}">${icon(clickThrough ? "pointerOff" : "pointer", 12)}</button>` : ""}
         </div>
       </header>
-      ${folded ? "" : `<div class="dock-list">${rows.length ? rows.map(todoCard).join("") : `<div class="empty-state">${icon("archive", 42)}<strong>${t("dock.empty_open", "No open tasks")}</strong></div>`}</div>`}
+      ${folded ? "" : `<div class="dock-list masonry-list">${rows.length ? rows.map((todo) => dockTodoGroup(todo)).join("") : `<div class="empty-state dock-empty-card">${icon("archive", 42)}<strong>${t("dock.empty_open", "No open tasks")}</strong></div>`}</div>`}
       ${folded ? "" : `<div class="dock-toast" id="dockToast"></div><div class="resize-edge resize-edge-right"></div>`}
     </section>
   `;
@@ -70,6 +72,38 @@ function render() {
     document.querySelector("#pinBtn")?.addEventListener("click", () => togglePin());
     document.querySelector("#throughBtn")?.addEventListener("click", () => toggleThrough());
     document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
+    document.querySelectorAll("[data-dock-fold]").forEach((btn) => btn.addEventListener("click", handleDockFold));
+    layoutDockTodoMasonry();
+    bindDockShellResize();
+}
+
+const dockMasonryOptions = {
+    minColWidth: 200,
+    gap: 8,
+    itemSelector: ":scope > .dock-todo-group",
+};
+
+function layoutDockTodoMasonry() {
+    const list = document.querySelector(".dock-list.masonry-list");
+    if (!list) return;
+    scheduleMasonry(list, dockMasonryOptions);
+    bindMasonryResize(list, dockMasonryOptions);
+    call("RefreshWindowHitArea", "taskdock").catch(() => {
+    });
+}
+
+function bindDockShellResize() {
+    const shell = document.querySelector(".dock-window");
+    if (!shell || shell.dataset.resizeBound === "1") return;
+    shell.dataset.resizeBound = "1";
+    let timer = 0;
+    const ro = new ResizeObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            layoutDockTodoMasonry();
+        }, 80);
+    });
+    ro.observe(shell);
 }
 
 function settingValue(source, pascalKey, snakeKey, fallback) {
@@ -140,24 +174,81 @@ function dockPriorityMeta(priority) {
     return {mark, tip: tips[value]};
 }
 
-function todoCard(todo) {
+function dockChildrenOf(parent) {
+    const pid = parent.ID ?? parent.id;
+    return todos
+        .filter((todo) => Number(todo.ParentID ?? todo.parent_id ?? 0) === pid && !isTodoDone(todo))
+        .sort((a, b) => Number(a.ID ?? a.id) - Number(b.ID ?? b.id));
+}
+
+function dockSubsCollapsed(todoId) {
+    return collapsedParents.has(Number(todoId));
+}
+
+function dockSubFoldControl(todo) {
+    const subs = dockChildrenOf(todo);
+    if (!subs.length) return "";
+    const collapsed = dockSubsCollapsed(todo.ID ?? todo.id);
+    const label = t("todo.sub_count", "{n} 个子项").replace("{n}", String(subs.length));
+    return `<button type="button" class="sub-fold-btn dock-sub-fold" data-dock-fold="${todo.ID ?? todo.id}" aria-expanded="${collapsed ? "false" : "true"}">
+      <span class="sub-fold-icon" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>
+      <span>${escapeHtml(label)}</span>
+    </button>`;
+}
+
+function dockTodoGroup(todo) {
+    const subs = dockChildrenOf(todo);
+    const collapsed = dockSubsCollapsed(todo.ID ?? todo.id);
+    const id = todo.ID ?? todo.id;
+    return `<div class="todo-group dock-todo-group ${subs.length ? "has-subs" : ""}" data-todo-id="${id}">${dockTodoCard(todo, subs, collapsed)}</div>`;
+}
+
+function dockSubRow(todo) {
+    const title = todo.Title ?? todo.title ?? "";
+    const itemColor = todo.ItemColor || todo.item_color || "";
+    return `<div class="dock-sub-row" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
+      <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("circle", 12)}</button>
+      <span class="dock-sub-title">${escapeHtml(title)}</span>
+    </div>`;
+}
+
+function dockTodoCard(todo, subs, collapsed) {
     const status = deadlineStatus(todo, t);
     const title = todo.Title ?? todo.title ?? "";
     const {mark, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
     const itemColor = todo.ItemColor || todo.item_color || "";
-    return `<article class="todo-card" style="${itemColor ? `--item-color:${itemColor};` : ""}">
-    <div class="todo-main">
-      <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" title="${t("todo.complete", "Complete")}" type="button">${icon("circle", 16)}</button>
-      <div class="todo-copy">
-        <div class="todo-title"><strong>${escapeHtml(title)}</strong></div>
-        <div class="todo-detail">${escapeHtml(todo.Detail || todo.detail || scheduleText(todo))}</div>
+    const subOpen = subs.length;
+    const subBlock = subs.length && !collapsed
+        ? `<div class="dock-sublist"><div class="dock-sublist-scroll">${subs.map((item) => dockSubRow(item)).join("")}</div></div>`
+        : "";
+    return `<article class="todo-card todo-parent ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
+    <div class="dock-card-head">
+      <div class="todo-main">
+        <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="${subOpen}" title="${t("todo.complete", "Complete")}" type="button">${icon("circle", 16)}</button>
+        <div class="todo-copy">
+          <div class="todo-title-row">
+            ${dockSubFoldControl(todo)}
+            <div class="todo-title"><strong>${escapeHtml(title)}</strong></div>
+          </div>
+          <div class="todo-detail">${escapeHtml(todo.Detail || todo.detail || scheduleText(todo))}</div>
+        </div>
+      </div>
+      <div class="todo-tools">
+        <span class="dock-priority-mark" title="${escapeHtml(tip)}">${mark}</span>
+        ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">⚠️</span>` : ""}
       </div>
     </div>
-    <div class="todo-tools">
-      <span class="dock-priority-mark" title="${escapeHtml(tip)}">${mark}</span>
-      ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">⚠️</span>` : ""}
-    </div>
+    ${subBlock}
   </article>`;
+}
+
+function handleDockFold(event) {
+    if (isClickThrough()) return;
+    const id = Number(event.currentTarget.dataset.dockFold || 0);
+    if (!id) return;
+    if (collapsedParents.has(id)) collapsedParents.delete(id);
+    else collapsedParents.add(id);
+    render();
 }
 
 function scheduleText(todo) {
@@ -217,9 +308,15 @@ async function handleDockAction(event) {
     const todo = todos.find((item) => (item.ID ?? item.id) === id);
     if (!todo) return;
     if (action === "toggle") {
-        await call("ToggleDone", id, true);
-        showToast(t("todo.done_toast", "Todo completed"));
-        await reloadState();
+        try {
+            const ok = await call("ConfirmCompleteTodo", id);
+            if (!ok) return;
+            showToast(t("todo.done_toast", "Todo completed"));
+        } catch (err) {
+            console.error("dock toggle todo failed", err);
+        } finally {
+            await reloadState();
+        }
     }
 }
 

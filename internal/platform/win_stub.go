@@ -39,6 +39,8 @@ func SyncFramelessWindowDecorations(_ uintptr) {}
 // DockStripTopPadPx 非 Windows 恒为 0
 func DockStripTopPadPx(_ uintptr) int32 { return 0 }
 
+func ClearWindowRegion(_ uintptr) {}
+
 func ApplyDockRoundedRegion(_ uintptr) {}
 
 func ApplyDockRoundedRegionHeight(_ uintptr, _ int32) {}

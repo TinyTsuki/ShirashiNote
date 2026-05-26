@@ -6,6 +6,7 @@ import "time"
 
 type Todo struct {
 	ID        int64
+	ParentID  int64 `json:"parent_id,omitempty"`
 	Title     string
 	Detail    string
 	Priority  int

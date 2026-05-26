@@ -1,4 +1,4 @@
-import {call, callWithTimeout, installFirstClickBridge, windowAction} from "./api.js";
+import {call, callWithTimeout, confirmDialog, installFirstClickBridge, windowAction} from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, langOptions, t} from "./i18n.js";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
@@ -225,41 +225,17 @@ async function persistFromForm() {
 }
 
 async function resetGeneralSettings() {
-    const ok = await showConfirm(
-        t("settings.reset_title", "恢复默认设置？"),
-        t("settings.reset_confirm", "将常规偏好恢复为默认值，浮窗与日志设置不受影响。"),
-    );
+    const ok = await confirmDialog({
+        title: t("settings.reset_title", "恢复默认设置？"),
+        message: t("settings.reset_confirm", "将常规偏好恢复为默认值，浮窗与日志设置不受影响。"),
+        okLabel: t("settings.reset", "重置"),
+        cancelLabel: t("settings.cancel", "取消"),
+        okClass: "danger-btn",
+    });
     if (!ok) return;
     settings = {...settings, ...visibleSettingsDefaults()};
     await persistFromForm();
     render({preserveScroll: true});
-}
-
-function showConfirm(title, message) {
-    return new Promise((resolve) => {
-        const layer = document.createElement("div");
-        layer.className = "confirm-choice";
-        layer.innerHTML = `
-      <div class="confirm-dialog">
-        <strong>${escapeHtml(title)}</strong>
-        <p>${escapeHtml(message)}</p>
-        <div class="close-dialog-actions">
-          <button class="cancel-btn" data-confirm="cancel" type="button">${t("settings.cancel", "Cancel")}</button>
-          <button class="danger-btn" data-confirm="ok" type="button">${t("settings.reset", "Reset")}</button>
-        </div>
-      </div>
-    `;
-        document.body.appendChild(layer);
-        const done = (value) => {
-            layer.remove();
-            resolve(value);
-        };
-        layer.querySelector("[data-confirm='cancel']").addEventListener("click", () => done(false));
-        layer.querySelector("[data-confirm='ok']").addEventListener("click", () => done(true));
-        layer.addEventListener("click", (event) => {
-            if (event.target === layer) done(false);
-        });
-    });
 }
 
 function escapeHtml(value) {

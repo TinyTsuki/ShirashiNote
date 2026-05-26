@@ -1,6 +1,15 @@
-import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
+import {
+    call,
+    callWithTimeout,
+    confirmDialog,
+    deadlineStatus,
+    fmtDate,
+    installFirstClickBridge,
+    todoDeleteConfirmMessage,
+} from "./api.js";
 import {icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
+import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
 import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -15,6 +24,7 @@ const state = {
     active: "all",
     themeId: currentThemeId(),
     floatVisible: false,
+    collapsedParents: new Set(),
     holidays: [
         ["spring_festival", "Spring Festival", "holiday", true],
         ["qingming", "Qingming", "holiday", true],
@@ -76,17 +86,35 @@ function render(options = {}) {
     </section>
   `;
     bindEvents();
+    layoutMainTodoMasonry();
     if (options.preserveScroll) {
         const nextScroll = document.querySelector(".scroll-area");
-        if (nextScroll) nextScroll.scrollTop = scrollTop;
+        if (nextScroll) {
+            requestAnimationFrame(() => {
+                nextScroll.scrollTop = scrollTop;
+            });
+        }
     }
+}
+
+const mainMasonryOptions = {
+    minColWidth: 300,
+    gap: 10,
+    itemSelector: ":scope > .todo-group",
+};
+
+function layoutMainTodoMasonry() {
+    const list = document.querySelector(".scroll-area .todo-list.masonry-list");
+    if (!list) return;
+    scheduleMasonry(list, mainMasonryOptions);
+    bindMasonryResize(list, mainMasonryOptions);
 }
 
 function titlebar() {
     return `<header class="titlebar">
     <div class="titlebar-left">
       ${mascotIcon(20)}
-      <div class="titlebar-title">${t("main.workbench_title", "白芷笺 ShirashiNote 工作台")}</div>
+      <div class="titlebar-title">${t("main.workbench_title", "白芷笺 ShirashiNote")}</div>
     </div>
     <div class="titlebar-actions window-controls">
       <button class="titlebar-icon-btn ${state.floatVisible ? "active" : ""}" data-action="open-float" title="${t("main.nav.float", "浮窗模式")}">${icon("float", 16)}</button>
@@ -130,21 +158,12 @@ function listStats() {
 }
 
 function navCounts() {
-    const todayRows = state.todos.filter((todo) => {
-        if (todo.Done) return false;
-        const span = scheduleSpan(todo);
-        return span.hasDate && span.startDay <= 0 && span.endDay >= 0;
-    });
-    const upcomingRows = state.todos.filter((todo) => {
-        if (todo.Done) return false;
-        const span = scheduleSpan(todo);
-        return span.hasDate && span.endDay >= 0 && span.startDay <= 7;
-    });
+    const roots = state.todos.filter((todo) => parentId(todo) === 0);
     return {
-        all: state.todos.filter((todo) => !todo.Done).length || state.todos.length,
-        today: todayRows.length,
-        upcoming: upcomingRows.length,
-        done: state.todos.filter((todo) => todo.Done).length,
+        all: roots.filter((todo) => !todo.Done).length || roots.length,
+        today: roots.filter((todo) => rootMatchesView(todo, "today")).length,
+        upcoming: roots.filter((todo) => rootMatchesView(todo, "upcoming")).length,
+        done: roots.filter((todo) => todo.Done).length,
     };
 }
 
@@ -179,19 +198,53 @@ function activeView() {
     return listView();
 }
 
-function filteredTodos() {
-    if (state.active === "done") return state.todos.filter((todo) => todo.Done);
-    if (state.active === "today") return state.todos.filter((todo) => {
-        if (todo.Done) return false;
+function parentId(todo) {
+    return Number(todo.ParentID ?? todo.parent_id ?? 0);
+}
+
+function childrenOf(parent) {
+    const pid = parent.ID ?? parent.id;
+    return state.todos
+        .filter((todo) => parentId(todo) === pid)
+        .sort((a, b) => Number(a.ID ?? a.id) - Number(b.ID ?? b.id));
+}
+
+function todoMatchesView(todo, view) {
+    if (view === "done") return Boolean(todo.Done);
+    if (todo.Done) return false;
+    if (view === "today") {
         const span = scheduleSpan(todo);
         return span.hasDate && span.startDay <= 0 && span.endDay >= 0;
-    });
-    if (state.active === "upcoming") return state.todos.filter((todo) => {
-        if (todo.Done) return false;
+    }
+    if (view === "upcoming") {
         const span = scheduleSpan(todo);
         return span.hasDate && span.endDay >= 0 && span.startDay <= 7;
-    });
-    return state.todos.filter((todo) => !todo.Done);
+    }
+    return true;
+}
+
+function todoMatchesFilter(todo) {
+    return todoMatchesView(todo, state.active);
+}
+
+function rootMatchesView(root, view) {
+    if (view === "done") return Boolean(root.Done);
+    if (view === "all") return !root.Done;
+    return todoMatchesView(root, view) || childrenOf(root).some((child) => todoMatchesView(child, view));
+}
+
+function filteredRootTodos() {
+    const roots = state.todos.filter((todo) => parentId(todo) === 0);
+    return roots.filter((root) => rootMatchesView(root, state.active));
+}
+
+function subtaskProgress(todo) {
+    const kids = childrenOf(todo);
+    if (!kids.length) return "";
+    const done = kids.filter((item) => item.Done).length;
+    return t("todo.subtasks", "{done}/{total} 子项")
+        .replace("{done}", String(done))
+        .replace("{total}", String(kids.length));
 }
 
 function scheduleSpan(todo) {
@@ -217,38 +270,100 @@ function dayValue(value) {
 }
 
 function listView() {
-    const rows = filteredTodos();
+    const rows = filteredRootTodos();
     if (!rows.length) {
         return `<div class="empty-state">${mascotIcon(48)}<strong>${t("main.empty.title", "这一栏空空如也哦~")}</strong><span>${t("main.empty.hint", "点击 “记下一笔” 添加今天需要完成的白芷笺吧！")}</span></div>`;
     }
-    return `<div class="todo-list">${rows.map(todoCard).join("")}</div>`;
+    return `<div class="todo-list masonry-list">${rows.map((todo) => todoGroup(todo)).join("")}</div>`;
 }
 
-function todoCard(todo) {
+function visibleChildren(todo) {
+    const kids = childrenOf(todo);
+    if (state.active === "done") return kids.filter((item) => item.Done);
+    if (state.active === "all") return kids;
+    return kids.filter((item) => todoMatchesFilter(item));
+}
+
+function isSubsCollapsed(todoId) {
+    return state.collapsedParents.has(Number(todoId));
+}
+
+function subFoldControl(todo) {
+    const kids = childrenOf(todo);
+    if (!kids.length) return "";
+    const collapsed = isSubsCollapsed(todo.ID);
+    const label = t("todo.sub_count", "{n} 个子项").replace("{n}", String(kids.length));
+    return `<button type="button" class="sub-fold-btn" data-action="toggle-subs" data-id="${todo.ID}" aria-expanded="${collapsed ? "false" : "true"}" title="${label}">
+      <span class="sub-fold-icon" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>
+      <span>${escapeHtml(label)}</span>
+    </button>`;
+}
+
+function todoGroup(todo) {
+    const subs = visibleChildren(todo);
+    const collapsed = isSubsCollapsed(todo.ID);
+    return `<div class="todo-group ${subs.length ? "has-subs" : ""}" data-todo-id="${todo.ID}">${parentTodoCard(todo, subs, collapsed)}</div>`;
+}
+
+function findTodoById(id) {
+    return state.todos.find((item) => Number(item.ID ?? item.id) === Number(id));
+}
+
+function nestedSubList(subs) {
+    if (!subs.length) return "";
+    return `<div class="todo-sublist">
+      <div class="todo-sublist-scroll">${subs.map((item) => todoSubRow(item)).join("")}</div>
+    </div>`;
+}
+
+function todoSubRow(todo) {
+    const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
+    return `<div class="todo-sub-row ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
+      <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
+      <div class="todo-sub-copy">
+        <div class="todo-sub-title">${escapeHtml(todo.Title)}</div>
+        ${todo.Detail && !todo.Done ? `<div class="todo-sub-detail">${escapeHtml(todo.Detail)}</div>` : ""}
+      </div>
+      <div class="todo-sub-tools">
+        <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
+        <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" data-has-children="0" type="button">${t("todo.delete", "删除")}</button>
+      </div>
+    </div>`;
+}
+
+function parentTodoCard(todo, subs, collapsed) {
     const status = deadlineStatus(todo, t);
     const priority = priorityMeta(todo.Priority);
     const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
-    return `<article class="todo-card ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
+    const progress = subtaskProgress(todo);
+    const subCount = childrenOf(todo).length;
+    const openSubs = childrenOf(todo).filter((item) => !item.Done).length;
+    const subBlock = subs.length && !collapsed ? nestedSubList(subs) : "";
+    return `<article class="todo-card todo-parent ${todo.Done ? "done" : ""} ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
     <div class="todo-card-top">
       <div class="todo-main">
-        <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
+        <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
         <div class="todo-copy">
           <div class="todo-title"><strong>${escapeHtml(todo.Title)}</strong></div>
           ${todo.Detail && !todo.Done ? `<div class="todo-detail">${escapeHtml(todo.Detail)}</div>` : ""}
         </div>
       </div>
       <div class="todo-tools">
+        <button class="todo-tool-link" data-action="add-sub" data-id="${todo.ID}" type="button">${t("todo.add_sub", "子项")}</button>
         <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
-        <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" type="button">${t("todo.delete", "删除")}</button>
+        <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" type="button">${t("todo.delete", "删除")}</button>
       </div>
     </div>
     <div class="todo-card-footer">
       <div class="todo-meta-left">
+        ${subFoldControl(todo)}
         <span class="priority-tag ${priority.cls}">${priority.emoji} ${priority.label}</span>
         ${datePill(todo, status)}
+        ${progress ? `<span class="todo-pill sub-progress">${escapeHtml(progress)}</span>` : ""}
       </div>
       <div class="todo-meta-right">${todoBadges(todo)}</div>
     </div>
+    ${subBlock}
   </article>`;
 }
 
@@ -512,7 +627,8 @@ function showCloseChoice() {
 async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
-    if (action === "new") await call("OpenEditor", 0);
+    if (action === "new") await call("OpenEditor", 0, 0);
+    if (action === "add-sub") await call("OpenEditor", 0, id);
     if (action === "open-themes") {
         state.active = "themes";
         render();
@@ -522,25 +638,45 @@ async function handleAction(event) {
         render({preserveScroll: true});
     }
     if (action === "open-settings-window") await call("OpenSettings");
-    if (action === "toggle") {
-        const todo = state.todos.find((item) => item.ID === id);
-        const wasDone = Boolean(todo?.Done);
-        await call("ToggleDone", id, !wasDone);
-        const card = document.querySelector(`[data-todo-id="${id}"]`);
-        if (card) {
-            card.classList.add("cute-pop-active");
-            setTimeout(() => card.classList.remove("cute-pop-active"), 300);
-        }
-        showToast(
-            wasDone ? t("todo.restore_toast", "任务已恢复") : t("todo.done_toast", "任务完成了！"),
-            wasDone ? t("todo.restore_hint", "白芷帮你把它重新放回了待办列表。") : t("todo.done_hint", "白芷给你送出了一朵小红花！加油哦~"),
-            wasDone ? "🌱" : "🎉",
-        );
-        await load({preserveScroll: true});
+    if (action === "toggle-subs") {
+        if (state.collapsedParents.has(id)) state.collapsedParents.delete(id);
+        else state.collapsedParents.add(id);
+        render({preserveScroll: true});
+        return;
     }
-    if (action === "edit") await call("OpenEditor", id);
+    if (action === "toggle") {
+        const todo = findTodoById(id);
+        const wasDone = Boolean(todo?.Done ?? todo?.done);
+        try {
+            if (!wasDone) {
+                const ok = await call("ConfirmCompleteTodo", id);
+                if (!ok) return;
+            } else {
+                await call("ToggleDone", id, false);
+            }
+            const card = document.querySelector(`[data-todo-id="${id}"]`);
+            if (card) {
+                card.classList.add("cute-pop-active");
+                setTimeout(() => card.classList.remove("cute-pop-active"), 300);
+            }
+            showToast(
+                wasDone ? t("todo.restore_toast", "任务已恢复") : t("todo.done_toast", "任务完成了！"),
+                wasDone ? t("todo.restore_hint", "白芷帮你把它重新放回了待办列表。") : t("todo.done_hint", "白芷给你送出了一朵小红花！加油哦~"),
+                wasDone ? "🌱" : "🎉",
+            );
+        } catch (err) {
+            console.error("toggle todo failed", err);
+            showToast(t("dialog.error", "错误"), err?.message || "Toggle failed", "⚠️");
+        } finally {
+            await load({preserveScroll: true});
+        }
+    }
+    if (action === "edit") await call("OpenEditor", id, 0);
     if (action === "delete") {
-        const ok = await showConfirm(t("todo.delete_title", "Delete todo?"), t("todo.delete_message", "This todo will be removed from the current list."));
+        const todo = findTodoById(id);
+        const hasChildren = event.currentTarget.dataset.hasChildren === "1";
+        const message = todoDeleteConfirmMessage(t, todo?.Title ?? todo?.title ?? "", hasChildren);
+        const ok = await showConfirm(t("todo.delete_title", "Delete todo?"), message);
         if (ok) {
             await call("DeleteTodo", id);
             showToast(t("todo.delete_toast", "任务已移去"), t("todo.delete_hint", "该待办已被静静地移出本地数据库。"), "🗑️");
@@ -573,29 +709,12 @@ function showToast(title, message, emoji = "🌿") {
 }
 
 function showConfirm(title, message) {
-    return new Promise((resolve) => {
-        const layer = document.createElement("div");
-        layer.className = "confirm-choice";
-        layer.innerHTML = `
-      <div class="confirm-dialog">
-        <strong>${escapeHtml(title)}</strong>
-        <p>${escapeHtml(message)}</p>
-        <div class="close-dialog-actions">
-          <button class="cancel-btn" data-confirm="cancel" type="button">${t("settings.cancel", "Cancel")}</button>
-          <button class="danger-btn" data-confirm="ok" type="button">${t("todo.delete", "Delete")}</button>
-        </div>
-      </div>
-    `;
-        document.body.appendChild(layer);
-        const done = (value) => {
-            layer.remove();
-            resolve(value);
-        };
-        layer.querySelector("[data-confirm='cancel']").addEventListener("click", () => done(false));
-        layer.querySelector("[data-confirm='ok']").addEventListener("click", () => done(true));
-        layer.addEventListener("click", (event) => {
-            if (event.target === layer) done(false);
-        });
+    return confirmDialog({
+        title,
+        message,
+        okLabel: t("todo.delete", "删除"),
+        cancelLabel: t("settings.cancel", "取消"),
+        okClass: "danger-btn",
     });
 }
 
@@ -632,10 +751,6 @@ function escapeHtml(value) {
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 window.addEventListener("shirashi-todos-change", () => {
-    load({preserveScroll: true}).catch(() => {
-    });
-});
-window.addEventListener("focus", () => {
     load({preserveScroll: true}).catch(() => {
     });
 });

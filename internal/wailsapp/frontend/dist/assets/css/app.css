@@ -602,14 +602,293 @@ button:disabled {
     height: 1px;
 }
 
-.todo-list {
-    display: grid;
+.todo-list.masonry-list,
+.dock-list.masonry-list {
+    display: block;
+    width: 100%;
+}
+
+.todo-list.masonry-list.masonry-active {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 10px;
+}
+
+.dock-list.masonry-list.masonry-active {
+    align-items: flex-start;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
     gap: 8px;
 }
 
-.main-window .todo-list {
-    align-items: start;
-    grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+.masonry-column {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.dock-list.masonry-active .masonry-column {
+    gap: 8px;
+}
+
+.todo-list > .empty-state,
+.dock-list > .empty-state {
+    width: 100%;
+}
+
+.main-window .todo-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 0;
+    min-width: 0;
+    width: 100%;
+}
+
+.dock-todo-group {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 6px;
+    margin-bottom: 0;
+    min-width: 0;
+    width: 100%;
+}
+
+.sub-fold-btn {
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+    border-radius: 999px;
+    color: var(--accent);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 11px;
+    gap: 4px;
+    line-height: 1.2;
+    padding: 2px 8px;
+}
+
+.sub-fold-btn:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.sub-fold-icon {
+    font-size: 10px;
+    line-height: 1;
+}
+
+.todo-card.todo-parent.subs-collapsed .todo-sublist,
+.todo-card.todo-parent.subs-collapsed .dock-sublist {
+    display: none;
+}
+
+.todo-card.todo-parent .todo-sublist,
+.todo-card.todo-parent .dock-sublist {
+    border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+    margin-top: 2px;
+    padding: 0 2px 2px;
+}
+
+.todo-card.todo-parent .todo-sublist {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0 4px 4px;
+    width: 100%;
+}
+
+.todo-card.todo-parent .todo-sublist-scroll {
+    box-sizing: border-box;
+    min-width: 0;
+    padding-top: 6px;
+    width: 100%;
+}
+
+.todo-sublist-scroll,
+.dock-sublist-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: min(220px, 36vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+    scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 28%, transparent) transparent;
+    scrollbar-width: thin;
+}
+
+.todo-sublist-scroll::-webkit-scrollbar,
+.dock-sublist-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.todo-sublist-scroll::-webkit-scrollbar-thumb,
+.dock-sublist-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--scroll, var(--accent)) 32%, transparent);
+    border-radius: 999px;
+}
+
+.todo-sub-row {
+    align-items: center;
+    background: color-mix(in srgb, var(--panel, var(--bg)) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+    border-left: 3px solid var(--item-color, var(--accent));
+    border-radius: 8px;
+    box-sizing: border-box;
+    display: flex;
+    gap: 8px;
+    padding: 6px 10px;
+    width: 100%;
+}
+
+.todo-sub-row.done {
+    opacity: 0.72;
+}
+
+.todo-sub-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.todo-sub-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.todo-sub-detail {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+    margin-top: 2px;
+}
+
+.todo-sub-tools {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: flex-end;
+}
+
+.todo-sub-row .check-btn {
+    flex-shrink: 0;
+    height: 16px;
+    margin-top: 2px;
+    min-height: 16px;
+    width: 16px;
+}
+
+.todo-sub-row .check-btn.done {
+    font-size: 9px;
+}
+
+.todo-sub-row .todo-tool-link {
+    font-size: 11px;
+    padding: 2px 4px;
+}
+
+.todo-pill.sub-progress {
+    background: color-mix(in srgb, var(--mint) 12%, transparent);
+    border-color: color-mix(in srgb, var(--mint) 28%, transparent);
+}
+
+.editor-parent-hint {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.dock-sublist-scroll {
+    max-height: min(160px, 32vh);
+}
+
+.dock-card-head {
+    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 48px;
+    width: 100%;
+}
+
+.dock-list .todo-card.todo-parent {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow: visible;
+}
+
+.dock-list .todo-card.todo-parent .dock-sublist {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 6px 8px 8px;
+    width: 100%;
+}
+
+.dock-list .todo-card.todo-parent .dock-sublist-scroll {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+}
+
+.dock-sub-row {
+    align-items: center;
+    background: color-mix(in srgb, var(--panel, var(--bg)) 50%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+    border-left: 3px solid var(--item-color, var(--accent));
+    border-radius: 6px;
+    box-sizing: border-box;
+    display: flex;
+    gap: 6px;
+    min-height: 28px;
+    min-width: 0;
+    padding: 4px 8px;
+    width: 100%;
+}
+
+.dock-sub-row .check-btn {
+    flex-shrink: 0;
+    height: 22px;
+    min-height: 22px;
+    width: 22px;
+}
+
+.dock-sub-title {
+    color: var(--text);
+    flex: 1;
+    font-size: 11px;
+    line-height: 1.35;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-todo-group .todo-title-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.dock-sub-fold {
+    flex-shrink: 0;
+}
+
+.dock-list .empty-state,
+.dock-list .dock-empty-card {
+    flex-shrink: 0;
+    width: 100%;
 }
 
 .main-window .todo-card {
@@ -812,6 +1091,13 @@ button:disabled {
     color: #ef4444;
 }
 
+.todo-meta-left {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
 .todo-card-footer {
     align-items: center;
     border-top: 1px solid rgba(107, 79, 79, 0.05);
@@ -820,13 +1106,6 @@ button:disabled {
     gap: 8px;
     justify-content: space-between;
     padding-top: 8px;
-}
-
-.todo-meta-left {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
 }
 
 .todo-meta-right {
@@ -1498,11 +1777,15 @@ button:disabled {
 }
 
 .dock-page {
-    align-items: center;
+    align-items: stretch;
     background: transparent;
     display: flex;
-    justify-content: center;
-    min-height: 100vh;
+    flex-direction: column;
+    height: 100%;
+    justify-content: stretch;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
 }
 
 .dock-window {
@@ -1511,10 +1794,13 @@ button:disabled {
     border-radius: 8px;
     box-shadow: none;
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
-    height: 418px;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
     overflow: hidden;
-    width: 360px;
+    width: 100%;
 }
 
 .dock-window.folded {
@@ -1631,21 +1917,14 @@ button:disabled {
 }
 
 .dock-list {
-    display: grid;
-    gap: 12px;
+    background: inherit;
+    display: block;
     flex: 1 1 auto;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
+    padding: 8px 10px;
     scrollbar-gutter: stable;
-    padding: 16px;
-}
-
-@supports (overflow: overlay) {
-    .dock-list {
-        overflow-y: overlay;
-        scrollbar-gutter: auto;
-    }
 }
 
 .dock-list .todo-card {
@@ -1901,6 +2180,10 @@ select {
     width: 8px;
 }
 
+.dock-list::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--scroll, var(--accent)) 42%, transparent);
+}
+
 .scroll-area::-webkit-scrollbar-track,
 .sidebar-scroll::-webkit-scrollbar-track,
 .dock-list::-webkit-scrollbar-track,
@@ -2112,6 +2395,74 @@ select {
     justify-content: flex-end;
 }
 
+html.confirm-root,
+body.confirm-window-page {
+    background: var(--card, var(--bg));
+    box-sizing: border-box;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+    width: 100vw;
+}
+
+.confirm-window-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+}
+
+.confirm-window-shell {
+    box-sizing: border-box;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    margin: 0;
+    max-height: none;
+    max-width: none;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+}
+
+.confirm-window-page .window.confirm-window {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    margin: 0;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+}
+
+.confirm-window-page .confirm-dialog.confirm-window-card {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    box-sizing: border-box;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    margin: 0;
+    max-width: none;
+    min-height: 0;
+    padding: 22px;
+    width: 100%;
+}
+
+.confirm-window-page .confirm-dialog.confirm-window-card .close-dialog-actions {
+    margin-top: auto;
+}
+
 button.deadline {
     align-items: center;
     border: 0;
@@ -2122,20 +2473,6 @@ button.deadline {
 
 .control-btn.active {
     color: var(--primary);
-}
-
-.dock-list {
-    align-content: start;
-    display: grid;
-    flex: 1 1 auto;
-    gap: 4px;
-    grid-template-columns: repeat(auto-fill, minmax(min(208px, 100%), 1fr));
-    justify-content: start;
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding: 4px;
-    scrollbar-gutter: auto;
 }
 
 .dock-list .todo-card {
@@ -2507,15 +2844,20 @@ html.dock-root body.dock-page {
 }
 
 .dock-root .dock-page {
-    align-items: flex-start;
+    align-items: stretch;
     height: 100%;
+    justify-content: stretch;
+    min-height: 0;
 }
 
 .dock-root .dock-page #dockApp {
-    align-items: flex-start;
+    align-items: stretch;
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     height: 100%;
+    min-height: 0;
+    min-width: 0;
     width: 100%;
 }
 

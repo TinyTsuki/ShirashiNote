@@ -5,6 +5,7 @@ import {
     dateInputToLocal,
     installFirstClickBridge,
     priorityName,
+    todoSavePayload,
     toLocalInput,
     windowAction
 } from "./api.js";
@@ -19,9 +20,14 @@ installFirstClickBridge("editor");
 const panels = new Set();
 let todo = blankTodo();
 let i18n = {};
+let parentTitle = "";
 
 function editorIdFromURL() {
     return Number(new URLSearchParams(location.search).get("id") || 0);
+}
+
+function editorParentFromURL() {
+    return Number(new URLSearchParams(location.search).get("parent") || 0);
 }
 
 function renderBootEditor() {
@@ -32,7 +38,7 @@ function renderBootEditor() {
       <header class="titlebar">
         <div class="titlebar-left">
           <span aria-hidden="true">📝</span>
-          <div class="titlebar-title">${todo.ID ? t("editor.edit_title", "编辑白芷笺详情") : t("editor.new_title", "记下一笔新白芷笺")}</div>
+          <div class="titlebar-title">${editorWindowTitle()}</div>
         </div>
         <div class="titlebar-actions window-controls">
           <button class="control-btn close" data-window="Close" type="button" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
@@ -52,6 +58,7 @@ function render() {
       ${titlebar()}
       <form class="editor-modal editor-standalone" id="editorForm">
         <div class="editor-body editor-scroll">
+          ${parentTitle ? `<div class="editor-parent-hint">${escapeHtml(t("editor.parent_hint", "隶属于：{title}").replace("{title}", parentTitle))}</div>` : ""}
           <input class="title-input" id="title" maxlength="120" required placeholder="${t("editor.title_ph", "What to do")}" value="${escapeAttr(todo.Title)}" />
           <textarea class="detail-input" id="detail" placeholder="${t("editor.detail_ph", "Notes (optional)")}">${escapeHtml(todo.Detail || "")}</textarea>
           <div class="quick-tools">
@@ -74,11 +81,17 @@ function render() {
     });
 }
 
+function editorWindowTitle() {
+    if (todo.ID) return t("editor.edit_title", "编辑白芷笺详情");
+    if (todo.ParentID) return t("editor.sub_new_title", "新增子待办");
+    return t("editor.new_title", "记下一笔新白芷笺");
+}
+
 function titlebar() {
     return `<header class="titlebar">
     <div class="titlebar-left">
       <span aria-hidden="true">📝</span>
-      <div class="titlebar-title">${todo.ID ? t("editor.edit_title", "编辑白芷笺详情") : t("editor.new_title", "记下一笔新白芷笺")}</div>
+      <div class="titlebar-title">${editorWindowTitle()}</div>
     </div>
     <div class="titlebar-actions window-controls">
       <button class="control-btn close" data-window="Close" type="button" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
@@ -140,6 +153,7 @@ function bindEvents() {
 }
 
 function syncFields() {
+    todo.ParentID = Number(todo.ParentID ?? todo.parent_id ?? 0);
     todo.Title = document.querySelector("#title")?.value || "";
     todo.Detail = document.querySelector("#detail")?.value || "";
     const due = document.querySelector("#dueAt")?.value;
@@ -155,7 +169,7 @@ function syncFields() {
 async function save(event) {
     event.preventDefault();
     syncFields();
-    await call("SaveTodo", todo);
+    await call("SaveTodo", todoSavePayload(todo));
     await windowAction("Close");
 }
 
@@ -178,13 +192,25 @@ async function bootstrapEditor() {
     i18n = state.I18N || state.i18n || {};
     applyI18n(i18n);
     const id = editorIdFromURL();
+    const parent = editorParentFromURL();
     todo = blankTodo();
+    parentTitle = "";
     panels.clear();
     if (id > 0) {
         const next = await callWithTimeout("GetTodo", 12000, id);
         todo = {...todo, ...next};
+        todo.ParentID = Number(todo.ParentID ?? todo.parent_id ?? 0);
+        if (todo.ParentID > 0) {
+            const parentTodo = await callWithTimeout("GetTodo", 12000, todo.ParentID);
+            parentTitle = parentTodo.Title || parentTodo.title || "";
+        }
         if (todo.DueAt || todo.EndAt) panels.add("date");
         if (todo.ReminderKind && todo.ReminderKind !== "none") panels.add("notice");
+        panels.add("priority");
+    } else if (parent > 0) {
+        todo.ParentID = parent;
+        const parentTodo = await callWithTimeout("GetTodo", 12000, parent);
+        parentTitle = parentTodo.Title || parentTodo.title || "";
         panels.add("priority");
     }
     render();
