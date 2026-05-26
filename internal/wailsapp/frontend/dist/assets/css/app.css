@@ -17,6 +17,8 @@
     --nav-text: #94a3b8;
     --placeholder: #cbd5e1;
     --scroll: #9ED2C6;
+    --surface-hover: rgba(255, 255, 255, 0.80);
+    --surface-soft: rgba(255, 255, 255, 0.70);
     --radius-sm: 10px;
     --radius-md: 16px;
     --radius-lg: 20px;
@@ -66,7 +68,7 @@ button:disabled {
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     background: var(--bg);
-    border: 1px solid rgba(255, 255, 255, 0.40);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow);
     display: flex;
@@ -129,8 +131,8 @@ button:disabled {
 
 .titlebar {
     align-items: center;
-    background: rgba(255, 255, 255, 0.40);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.50);
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
     display: flex;
     flex: 0 0 44px;
     gap: 12px;
@@ -158,7 +160,7 @@ button:disabled {
 }
 
 .titlebar-divider {
-    background: #e2e8f0;
+    background: var(--card-border);
     flex-shrink: 0;
     height: 12px;
     margin: 0 4px;
@@ -178,7 +180,7 @@ button:disabled {
 }
 
 .titlebar-icon-btn:hover {
-    background: rgba(255, 255, 255, 0.80);
+    background: var(--surface-hover);
     color: var(--accent);
 }
 
@@ -270,8 +272,8 @@ button:disabled {
 }
 
 .sidebar {
-    background: rgba(255, 255, 255, 0.30);
-    border-right: 1px solid rgba(255, 255, 255, 0.50);
+    background: var(--sidebar);
+    border-right: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -362,7 +364,7 @@ button:disabled {
 }
 
 .nav-bottom {
-    border-top: 1px solid rgba(255, 255, 255, 0.50);
+    border-top: 1px solid var(--line);
     margin-top: 8px;
     padding-top: 10px;
 }
@@ -392,7 +394,7 @@ button:disabled {
 }
 
 .nav-count {
-    background: #f1f5f9;
+    background: var(--input);
     border-radius: 999px;
     color: var(--muted);
     flex-shrink: 0;
@@ -403,7 +405,7 @@ button:disabled {
 }
 
 .nav-btn.active .nav-count {
-    background: rgba(255, 255, 255, 0.70);
+    background: var(--surface-soft);
 }
 
 .nav-btn:hover,
@@ -418,7 +420,7 @@ button:disabled {
 }
 
 .content {
-    background: rgba(255, 255, 255, 0.10);
+    background: transparent;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -541,7 +543,7 @@ button:disabled {
 }
 
 .main-footer code {
-    background: #f8fafc;
+    background: var(--input);
     border-radius: 4px;
     color: var(--text);
     font-family: ui-monospace, Consolas, monospace;
@@ -802,7 +804,7 @@ button:disabled {
 }
 
 .todo-tool-link:hover {
-    background: rgba(255, 255, 255, 0.80);
+    background: var(--surface-hover);
     color: var(--text);
 }
 
@@ -844,8 +846,8 @@ button:disabled {
 .priority-tag.low { color: #10b981; }
 
 .todo-pill {
-    background: rgba(255, 255, 255, 0.50);
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: var(--surface-soft);
+    border: 1px solid var(--card-border);
     border-radius: 6px;
     color: var(--muted);
     font-size: 9px;
@@ -952,8 +954,8 @@ button:disabled {
 }
 
 .settings-tabs {
-    background: rgba(248, 250, 252, 0.60);
-    border-right: 1px solid rgba(148, 163, 184, 0.16);
+    background: var(--sidebar);
+    border-right: 1px solid var(--card-border);
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -975,7 +977,7 @@ button:disabled {
 }
 
 .settings-tab-btn:hover {
-    background: rgba(255, 255, 255, 0.70);
+    background: var(--surface-soft);
 }
 
 .settings-tab-btn.active {
@@ -991,8 +993,8 @@ button:disabled {
 
 .settings-footer {
     align-items: center;
-    background: rgba(248, 250, 252, 0.60);
-    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    background: var(--panel);
+    border-top: 1px solid var(--card-border);
     color: var(--muted);
     display: flex;
     flex: 0 0 auto;
@@ -1003,14 +1005,14 @@ button:disabled {
 }
 
 .settings-reset-line {
-    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    border-top: 1px solid var(--card-border);
     margin-top: 12px;
     padding-top: 12px;
 }
 
 .settings-reset-btn {
-    background: rgba(248, 250, 252, 0.80);
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: var(--input);
+    border: 1px solid var(--card-border);
     border-radius: var(--radius-sm);
     color: var(--text);
     font-size: 12px;
@@ -1020,8 +1022,8 @@ button:disabled {
 
 .editor-window .titlebar,
 .settings-window .titlebar {
-    background: rgba(248, 250, 252, 0.60);
-    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    background: var(--panel);
+    border-bottom: 1px solid var(--card-border);
 }
 
 .editor-window.editor-new .titlebar {
@@ -1504,8 +1506,8 @@ button:disabled {
 }
 
 .dock-window {
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid #e4e4e7;
+    background: var(--bg);
+    border: 1px solid var(--card-border);
     border-radius: 8px;
     box-shadow: none;
     display: flex;
