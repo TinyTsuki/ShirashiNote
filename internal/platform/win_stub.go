@@ -32,6 +32,10 @@ func ApplyDockBorderless(_ uintptr, _ *OverlayHitState) error {
 // RefreshDockWindowFrame 非 Windows 无操作
 func RefreshDockWindowFrame(_ uintptr) {}
 
+func DisableDockShadow(_ uintptr) {}
+
+func SyncFramelessWindowDecorations(_ uintptr) {}
+
 // DockStripTopPadPx 非 Windows 恒为 0
 func DockStripTopPadPx(_ uintptr) int32 { return 0 }
 

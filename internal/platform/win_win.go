@@ -12,23 +12,24 @@ import (
 )
 
 var (
-	user32OV                   = windows.NewLazySystemDLL("user32.dll")
-	gdi32OV                    = windows.NewLazySystemDLL("gdi32.dll")
-	procGetWindowLongPtr       = user32OV.NewProc("GetWindowLongPtrW")
-	procSetWindowLongPtr       = user32OV.NewProc("SetWindowLongPtrW")
-	procSetWindowPos           = user32OV.NewProc("SetWindowPos")
-	procSetLayeredAttr         = user32OV.NewProc("SetLayeredWindowAttributes")
-	procInvalidateRect         = user32OV.NewProc("InvalidateRect")
-	procGetSystemMetrics       = user32OV.NewProc("GetSystemMetrics")
-	procGetSystemMetricsForDpi = user32OV.NewProc("GetSystemMetricsForDpi")
-	procGetDpiForWindow        = user32OV.NewProc("GetDpiForWindow")
-	procGetAncestor            = user32OV.NewProc("GetAncestor")
-	procGetWindowRectOV        = user32OV.NewProc("GetWindowRect")
-	procGetCursorPosOV         = user32OV.NewProc("GetCursorPos")
-	procShowWindow             = user32OV.NewProc("ShowWindow")
-	procSetWindowRgn           = user32OV.NewProc("SetWindowRgn")
-	procCreateRoundRectRgn     = gdi32OV.NewProc("CreateRoundRectRgn")
-	procDwmSetWindowAttribute  = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	user32OV                         = windows.NewLazySystemDLL("user32.dll")
+	gdi32OV                          = windows.NewLazySystemDLL("gdi32.dll")
+	procGetWindowLongPtr             = user32OV.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtr             = user32OV.NewProc("SetWindowLongPtrW")
+	procSetWindowPos                 = user32OV.NewProc("SetWindowPos")
+	procSetLayeredAttr               = user32OV.NewProc("SetLayeredWindowAttributes")
+	procInvalidateRect               = user32OV.NewProc("InvalidateRect")
+	procGetSystemMetrics             = user32OV.NewProc("GetSystemMetrics")
+	procGetSystemMetricsForDpi       = user32OV.NewProc("GetSystemMetricsForDpi")
+	procGetDpiForWindow              = user32OV.NewProc("GetDpiForWindow")
+	procGetAncestor                  = user32OV.NewProc("GetAncestor")
+	procGetWindowRectOV              = user32OV.NewProc("GetWindowRect")
+	procGetCursorPosOV               = user32OV.NewProc("GetCursorPos")
+	procShowWindow                   = user32OV.NewProc("ShowWindow")
+	procSetWindowRgn                 = user32OV.NewProc("SetWindowRgn")
+	procCreateRoundRectRgn           = gdi32OV.NewProc("CreateRoundRectRgn")
+	procDwmSetWindowAttribute        = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	procDwmExtendFrameIntoClientArea = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmExtendFrameIntoClientArea")
 )
 
 var gwlStyleIdx = int32(-16)
@@ -61,9 +62,19 @@ const (
 
 	smCyCaption = 4
 
+	dwmwaNcRenderingPolicy      = 2
 	dwmwaWindowCornerPreference = 33
-	dwmwcpRound                 = 2
+	dwmncrpDisabled             = 2
+	dwmwcpDonotround            = 1
+
+	dockCornerRadiusPx = 8
+
+	dockFoldedCornerMaxPx = 6
 )
+
+type dwmMargins struct {
+	cxLeftWidth, cxRightWidth, cyTopHeight, cyBottomHeight int32
+}
 
 type w32RectOV struct {
 	Left, Top, Right, Bottom int32
@@ -152,7 +163,6 @@ func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8) error {
 		insert = ^uintptr(1)
 	}
 	procSetWindowPos.Call(hwnd, insert, 0, 0, 0, 0, flags)
-	ApplyDockRoundedRegion(hwnd)
 	return nil
 }
 
@@ -176,6 +186,7 @@ func ApplyDockBorderless(hwnd uintptr, hit *OverlayHitState) error {
 	procInvalidateRect.Call(hwnd, 0, 1)
 	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, flags)
 	ApplyDockRoundedRegion(hwnd)
+	DisableDockShadow(hwnd)
 	return nil
 }
 
@@ -210,6 +221,48 @@ func RefreshDockWindowFrame(hwnd uintptr) {
 	procInvalidateRect.Call(hwnd, 0, 1)
 	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, flags)
 	ApplyDockRoundedRegion(hwnd)
+	DisableDockShadow(hwnd)
+}
+
+func DisableDockShadow(hwnd uintptr) {
+	hwnd = RootWindowHandle(hwnd)
+	if hwnd == 0 {
+		return
+	}
+	if procDwmExtendFrameIntoClientArea.Find() == nil {
+		var margins dwmMargins
+		procDwmExtendFrameIntoClientArea.Call(hwnd, uintptr(unsafe.Pointer(&margins)))
+	}
+	if procDwmSetWindowAttribute.Find() != nil {
+		return
+	}
+	policy := int32(dwmncrpDisabled)
+	procDwmSetWindowAttribute.Call(
+		hwnd,
+		uintptr(dwmwaNcRenderingPolicy),
+		uintptr(unsafe.Pointer(&policy)),
+		unsafe.Sizeof(policy),
+	)
+	corner := int32(dwmwcpDonotround)
+	procDwmSetWindowAttribute.Call(
+		hwnd,
+		uintptr(dwmwaWindowCornerPreference),
+		uintptr(unsafe.Pointer(&corner)),
+		unsafe.Sizeof(corner),
+	)
+}
+
+// SyncFramelessWindowDecorations 与 Wails 一致：仅扩展 1px DWM 帧以保留淡阴影与系统圆角。
+func SyncFramelessWindowDecorations(hwnd uintptr) {
+	hwnd = RootWindowHandle(hwnd)
+	if hwnd == 0 || procDwmExtendFrameIntoClientArea.Find() != nil {
+		return
+	}
+	margins := dwmMargins{
+		cxLeftWidth: 1, cxRightWidth: 1,
+		cyTopHeight: 1, cyBottomHeight: 1,
+	}
+	procDwmExtendFrameIntoClientArea.Call(hwnd, uintptr(unsafe.Pointer(&margins)))
 }
 
 func ApplyDockRoundedRegion(hwnd uintptr) {
@@ -225,18 +278,6 @@ func applyDockRoundedRegion(hwnd uintptr, clipHeight int32) {
 	if hwnd == 0 {
 		return
 	}
-	cornerPreference := int32(dwmwcpRound)
-	if procDwmSetWindowAttribute.Find() == nil {
-		r, _, _ := procDwmSetWindowAttribute.Call(
-			hwnd,
-			uintptr(dwmwaWindowCornerPreference),
-			uintptr(unsafe.Pointer(&cornerPreference)),
-			unsafe.Sizeof(cornerPreference),
-		)
-		if int32(r) == 0 {
-			return
-		}
-	}
 	var r w32RectOV
 	procGetWindowRectOV.Call(hwnd, uintptr(unsafe.Pointer(&r)))
 	w := r.Right - r.Left
@@ -251,14 +292,20 @@ func applyDockRoundedRegion(hwnd uintptr, clipHeight int32) {
 	if d, _, _ := procGetDpiForWindow.Call(hwnd); d != 0 {
 		dpi = d
 	}
-	radius := int32((13 * int32(dpi)) / 96)
-	if h <= 36 {
-		radius = h / 2
+	var radius int32
+	if clipHeight > 0 {
+		radius = int32((dockFoldedCornerMaxPx * int32(dpi)) / 96)
+	} else {
+		radius = int32((dockCornerRadiusPx * int32(dpi)) / 96)
 	}
-	if radius < 4 {
-		radius = 4
+	if cap := h / 2; radius > cap {
+		radius = cap
 	}
-	hrgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(radius*2), uintptr(radius*2))
+	if radius < 3 {
+		radius = 3
+	}
+	ellipse := uintptr(radius * 2)
+	hrgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w), uintptr(h), ellipse, ellipse)
 	if hrgn != 0 {
 		procSetWindowRgn.Call(hwnd, hrgn, 1)
 	}

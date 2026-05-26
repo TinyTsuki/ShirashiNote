@@ -61,6 +61,9 @@ func Run() error {
 		DefaultContextMenuDisabled: true,
 	})
 	mainWindow.SetMinSize(760, 520)
+	if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
+		platform.SyncFramelessWindowDecorations(hwnd)
+	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())))
 	mainWindow.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
 		service.RefreshWindowHitArea("main")

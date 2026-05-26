@@ -66,7 +66,6 @@ type App struct {
 	dockThroughCancel    context.CancelFunc
 	dockGeomHooked       bool
 	dockPinnedOverride   *bool
-	dockResizeRefresh    *time.Timer
 	dockGeomDirty        atomic.Bool
 	dockGeomFlushCancel  context.CancelFunc
 }
@@ -224,12 +223,6 @@ func (a *App) ServiceShutdown() error {
 	if a.dockGeomFlushCancel != nil {
 		a.dockGeomFlushCancel()
 	}
-	a.mu.Lock()
-	if a.dockResizeRefresh != nil {
-		a.dockResizeRefresh.Stop()
-		a.dockResizeRefresh = nil
-	}
-	a.mu.Unlock()
 	a.saveTaskDockGeometry()
 	if a.cancel != nil {
 		a.cancel()
@@ -470,7 +463,7 @@ func (a *App) openTaskDockSync() {
 		if !hooked {
 			win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
 				a.markTaskDockGeometryDirty()
-				a.scheduleTaskDockFrameRefresh()
+				invokeWindowAsync("TaskDockRegionSync", a.syncTaskDockRoundedRegion)
 			})
 		}
 		a.mu.Lock()
@@ -781,21 +774,23 @@ func (a *App) markTaskDockGeometryDirty() {
 	a.dockGeomDirty.Store(true)
 }
 
-func (a *App) scheduleTaskDockFrameRefresh() {
-	a.mu.Lock()
-	if a.dockResizeRefresh != nil {
-		a.dockResizeRefresh.Stop()
+func (a *App) syncTaskDockRoundedRegion() {
+	win, ok := application.Get().Window.GetByName("taskdock")
+	if !ok {
+		return
 	}
-	a.dockResizeRefresh = time.AfterFunc(120*time.Millisecond, func() {
-		invokeWindowAsync("TaskDockFrameRefresh", func() {
-			if win, ok := application.Get().Window.GetByName("taskdock"); ok {
-				if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-					platform.RefreshDockWindowFrame(hwnd)
-				}
-			}
-		})
-	})
+	hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow()))
+	if hwnd == 0 {
+		return
+	}
+	a.mu.Lock()
+	folded := a.dockFolded
 	a.mu.Unlock()
+	if folded {
+		platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
+	} else {
+		platform.ApplyDockRoundedRegion(hwnd)
+	}
 }
 
 // ToggleFloatingClickThrough 切换当前穿透状态（内存与设置）。
@@ -989,7 +984,7 @@ func (a *App) RefreshWindowHitArea(name string) {
 				}
 				a.applyTaskDockWindowOptions(win, set)
 			} else {
-				platform.RefreshDockWindowFrame(hwnd)
+				platform.SyncFramelessWindowDecorations(hwnd)
 			}
 		}
 		if name == "taskdock" {
@@ -1052,7 +1047,6 @@ func (a *App) applyTaskDockWindowOptions(win application.Window, set model.Setti
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		_ = platform.ApplyDockBorderless(hwnd, &a.dockHit)
 		_ = platform.ApplyOverlayWin32(hwnd, mode, uint8(model.NormalizeOverlayAlpha(set.OverlayAlpha)))
-		platform.RefreshDockWindowFrame(hwnd)
 		if folded {
 			platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
 		}
@@ -1164,6 +1158,9 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		win.Show()
 		if name != "taskdock" {
 			win.Focus()
+			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+				platform.SyncFramelessWindowDecorations(hwnd)
+			}
 			platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
 		}
 		return win
@@ -1204,6 +1201,9 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		},
 	})
 	if name != "taskdock" {
+		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+			platform.SyncFramelessWindowDecorations(hwnd)
+		}
 		platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
 	} else if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		_ = platform.ApplyDockBorderless(hwnd, nil)

@@ -1510,8 +1510,8 @@ button:disabled {
 .dock-window {
     background: rgba(255, 255, 255, 0.92);
     border: 1px solid #e4e4e7;
-    border-radius: 13px;
-    box-shadow: 0 24px 70px rgba(24, 24, 27, 0.18);
+    border-radius: 8px;
+    box-shadow: none;
     display: flex;
     flex-direction: column;
     height: 418px;
@@ -2293,7 +2293,7 @@ button.deadline {
 
 .dock-page #dockApp {
     background: transparent;
-    border-radius: 13px;
+    border-radius: 8px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -2302,7 +2302,7 @@ button.deadline {
 
 .dock-window {
     background: color-mix(in srgb, var(--bg) var(--dock-alpha-pct, 94%), transparent);
-    border-radius: 13px;
+    border-radius: 8px;
     color: color-mix(in srgb, var(--text) var(--dock-text-alpha-pct, 100%), transparent);
     height: 100%;
     min-height: 0;
@@ -2522,6 +2522,7 @@ html.dock-root body.dock-page {
 }
 
 .dock-root .dock-window {
+    box-shadow: none !important;
     flex: 1 1 auto;
     height: 100%;
     min-height: 0;
@@ -2614,7 +2615,7 @@ html.dock-root.dock-folded .dock-page #dockApp {
 }
 
 .dock-root.dock-folded .dock-window.folded .dock-title {
-    border-radius: 12px;
+    border-radius: 6px;
     box-sizing: border-box;
     height: 100%;
     width: 100%;

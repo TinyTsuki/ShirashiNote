@@ -32,8 +32,8 @@ function renderBoot(message = t("app.loading", "Loading…")) {
 
 function dockCountCaption(count) {
     if (count <= 0) return t("dock.count_empty", "今天空空如也，休息一下吧~");
-    if (count === 1) return t("dock.count_one", "还有 1 件事等着你呢~");
-    return t("dock.count_many", "还有 {n} 件事，加油鸭~").replace("{n}", String(count));
+    if (count === 1) return t("dock.count_one", "还有 1 个待办等着你呢~");
+    return t("dock.count_many", "还有 {n} 个待办，加油鸭~").replace("{n}", String(count));
 }
 
 function render() {
