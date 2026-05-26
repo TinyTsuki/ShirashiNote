@@ -606,21 +606,17 @@ button:disabled {
 }
 
 .main-window .todo-list {
-    align-items: stretch;
+    align-items: start;
     grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
 }
 
 .main-window .todo-card {
-    height: 100%;
-    min-height: 108px;
-}
-
-.main-window .todo-card-top {
-    flex: 1 1 auto;
+    gap: 4px;
+    min-height: 0;
 }
 
 .main-window .todo-card-footer {
-    margin-top: auto;
+    padding-top: 6px;
 }
 
 .todo-pill.overdue {
