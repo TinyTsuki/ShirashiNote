@@ -29,8 +29,17 @@ func ApplyDockWindowOuterRect(hwnd uintptr, r DockOuterRect) {
 	}
 	w := r.Right - r.Left
 	h := r.Bottom - r.Top
-	if w < 32 || h < 32 {
+	if w < 32 || h < 16 {
 		return
 	}
-	procSetWinPosG.Call(hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(w), uintptr(h), uintptr(swpNoZOrder|swpShowWindow))
+	flags := uintptr(swpNoZOrder | swpNoActivate | swpFrameChanged | swpShowWindow)
+	procSetWinPosG.Call(hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(w), uintptr(h), flags)
+	refreshLayeredWindow(hwnd)
+}
+
+func refreshLayeredWindow(hwnd uintptr) {
+	ex, _, _ := procGetWindowLongPtr.Call(hwnd, uintptr(int64(gwlExStyle)))
+	if ex&uintptr(exLayered) != 0 {
+		procSetLayeredAttr.Call(hwnd, 0, 255, uintptr(lwaAlpha))
+	}
 }

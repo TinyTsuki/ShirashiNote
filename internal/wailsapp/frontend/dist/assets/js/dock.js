@@ -1,4 +1,4 @@
-﻿import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
+import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
@@ -19,7 +19,7 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window" style="--dock-alpha:.92;--dock-text-alpha:1;">
+    <section class="dock-window" style="--dock-alpha:.92;--dock-alpha-pct:92%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;">
       <header class="dock-title">
         <div class="dock-title-brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${escapeHtml(dockCountCaption(0))}</div>
@@ -49,8 +49,10 @@ function render() {
     const throughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     const alpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayAlpha", "overlay_alpha", 220)))) / 255;
     const textAlpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255)))) / 255;
+    const alphaPct = `${Math.round(alpha * 10000) / 100}%`;
+    const textAlphaPct = `${Math.round(textAlpha * 10000) / 100}%`;
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-text-alpha:${textAlpha};">
+    <section class="dock-window ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
         <div class="dock-title-brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${escapeHtml(dockCountCaption(pendingCount))}</div>
@@ -264,8 +266,8 @@ async function reloadState() {
 }
 
 document.addEventListener("contextmenu", (event) => {
-    if (!event.target.closest(".dock-window")) return;
     event.preventDefault();
+    if (!event.target.closest(".dock-title")) return;
     if (isClickThrough()) return;
     if (isInteractiveTarget(event.target)) return;
     showDockContextMenu(event.clientX, event.clientY);
@@ -278,13 +280,6 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.shirashiDockToast = showToast;
-window.addEventListener("resize", () => {
-    if (folded) {
-        return;
-    }
-    call("RefreshWindowHitArea", "taskdock").catch(() => {
-    });
-});
 window.addEventListener("shirashi-settings-change", () => reloadState().catch(() => {
 }));
 watchThemeChanges(() => render());

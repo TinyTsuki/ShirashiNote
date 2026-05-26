@@ -134,9 +134,9 @@ func setupDockMenu(app *application.App) {
 		Title:                      loc.T("app.title"),
 		URL:                        "/dockmenu.html",
 		Width:                      172,
-		Height:                     168,
+		Height:                     166,
 		MinWidth:                   172,
-		MinHeight:                  120,
+		MinHeight:                  128,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
 		BackgroundType:             application.BackgroundTypeTranslucent,
@@ -159,4 +159,5 @@ func setupDockMenu(app *application.App) {
 		_ = platform.ApplyDockBorderless(hwnd, nil)
 		platform.RefreshDockWindowFrame(hwnd)
 	}
+	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(dockMenuWin.NativeWindow())))
 }

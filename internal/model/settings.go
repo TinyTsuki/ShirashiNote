@@ -84,7 +84,8 @@ type Settings struct {
 	OverlayX       int  `json:"overlay_x,omitempty"`
 	OverlayY       int  `json:"overlay_y,omitempty"`
 	OverlayW       int  `json:"overlay_w,omitempty"`
-	OverlayH       int  `json:"overlay_h,omitempty"`
+	OverlayH       int  `json:"overlay_h,omitempty"` // 展开态外框高度；折叠时仍存展开高度
+	OverlayFolded  bool `json:"overlay_folded,omitempty"`
 }
 
 // DefaultSettings 构造内存中的出厂默认偏好（数据库空白时也以此为模板）。

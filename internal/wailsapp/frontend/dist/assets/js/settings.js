@@ -8,6 +8,7 @@ let settings = {};
 let i18n = {};
 let activeTab = "general";
 let saving = false;
+let saveQueued = false;
 installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
@@ -203,15 +204,21 @@ function collectFormSettings() {
 }
 
 async function persistFromForm() {
-    if (saving) return;
+    if (saving) {
+        saveQueued = true;
+        return;
+    }
     saving = true;
     try {
-        const next = collectFormSettings();
-        settings = await call("SaveSettings", next);
-        const fresh = await call("State");
-        settings = fresh.Settings || settings;
-        i18n = fresh.I18N || fresh.i18n || i18n;
-        applyI18n(i18n);
+        do {
+            saveQueued = false;
+            const next = collectFormSettings();
+            settings = await call("SaveSettings", next);
+            const fresh = await call("State");
+            settings = fresh.Settings || settings;
+            i18n = fresh.I18N || fresh.i18n || i18n;
+            applyI18n(i18n);
+        } while (saveQueued);
     } finally {
         saving = false;
     }

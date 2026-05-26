@@ -52,6 +52,8 @@ const (
 	swShow          = 5
 
 	wsCaption     = 0x00C00000
+	wsPopup       = 0x80000000
+	wsVisible     = 0x10000000
 	wsThickFrame  = 0x00040000
 	wsMinimizeBox = 0x00020000
 	wsMaximizeBox = 0x00010000
@@ -129,7 +131,6 @@ func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8) error {
 	ex := exr
 	ex |= uintptr(exToolWindow)
 	ex &^= uintptr(exAppWindow)
-	ex &^= uintptr(exLayered)
 	if mode == model.WindowModeDesktop {
 		ex |= uintptr(exNoActivate)
 	} else {
@@ -137,7 +138,7 @@ func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8) error {
 	}
 	procSetWindowLongPtr.Call(hwnd, uintptr(int64(gwlExStyle)), ex)
 
-	flags := uintptr(swpNoMove | swpNoSize | swpShowWindow)
+	flags := uintptr(swpNoMove | swpNoSize | swpShowWindow | swpFrameChanged)
 	if mode == model.WindowModeDesktop {
 		flags |= uintptr(swpNoActivate)
 	}
@@ -163,6 +164,9 @@ func ApplyDockBorderless(hwnd uintptr, hit *OverlayHitState) error {
 	r, _, _ := procGetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)))
 	style := r
 	style &^= uintptr(wsCaption | wsThickFrame | wsMinimizeBox | wsMaximizeBox | wsSysMenu)
+	if hit != nil {
+		style |= uintptr(wsPopup | wsVisible)
+	}
 	procSetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)), style)
 	if hit != nil {
 		hit.StripTopPadPx.Store(0)
@@ -209,6 +213,14 @@ func RefreshDockWindowFrame(hwnd uintptr) {
 }
 
 func ApplyDockRoundedRegion(hwnd uintptr) {
+	applyDockRoundedRegion(hwnd, 0)
+}
+
+func ApplyDockRoundedRegionHeight(hwnd uintptr, height int32) {
+	applyDockRoundedRegion(hwnd, height)
+}
+
+func applyDockRoundedRegion(hwnd uintptr, clipHeight int32) {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return
@@ -231,6 +243,9 @@ func ApplyDockRoundedRegion(hwnd uintptr) {
 	h := r.Bottom - r.Top
 	if w <= 0 || h <= 0 {
 		return
+	}
+	if clipHeight > 0 && clipHeight < h {
+		h = clipHeight
 	}
 	dpi := uintptr(96)
 	if d, _, _ := procGetDpiForWindow.Call(hwnd); d != 0 {
@@ -299,6 +314,9 @@ func DockCursorShouldPass(hwnd uintptr, st *OverlayHitState) bool {
 	headerBottom := topPad + st.StripHeightPx.Load()
 	if headerBottom <= topPad {
 		headerBottom = topPad + 40
+	}
+	if st.Folded.Load() && y >= headerBottom {
+		return true
 	}
 	if st.AllowEdgeResize.Load() && isDockResizeBand(x, y, w, h, headerBottom, st.AllowHeightResize.Load()) {
 		return false

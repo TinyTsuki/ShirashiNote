@@ -229,6 +229,8 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 			if n, err := strconv.Atoi(v); err == nil {
 				out.OverlayH = n
 			}
+		case "overlay_folded":
+			out.OverlayFolded = v == "1" || v == "true"
 		}
 	}
 	if !overlayListLimitSeen {
@@ -393,6 +395,13 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 		return err
 	}
 	if err := upsert("overlay_h", strconv.Itoa(st.OverlayH)); err != nil {
+		return err
+	}
+	of := "false"
+	if st.OverlayFolded {
+		of = "true"
+	}
+	if err := upsert("overlay_folded", of); err != nil {
 		return err
 	}
 	if err := upsert(schemaKeyVersion, fmt.Sprint(currentSchema)); err != nil {
@@ -742,6 +751,13 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		return err
 	}
 	if err := upsert("overlay_h", strconv.Itoa(st.OverlayH)); err != nil {
+		return err
+	}
+	of := "false"
+	if st.OverlayFolded {
+		of = "true"
+	}
+	if err := upsert("overlay_folded", of); err != nil {
 		return err
 	}
 	if err := upsert(schemaKeyVersion, fmt.Sprint(currentSchema)); err != nil {

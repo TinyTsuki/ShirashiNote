@@ -41,3 +41,5 @@ document.getElementById("trayQuit")?.addEventListener("click", () => {
 });
 
 void pullState();
+
+document.addEventListener("contextmenu", (event) => event.preventDefault());

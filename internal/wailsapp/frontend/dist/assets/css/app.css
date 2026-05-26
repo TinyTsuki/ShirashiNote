@@ -1530,11 +1530,11 @@ button:disabled {
     background: color-mix(in srgb, var(--mint) 20%, transparent);
     box-sizing: border-box;
     display: flex;
-    flex: 0 0 28px;
-    height: 28px;
+    flex: 0 0 24px;
+    height: 24px;
     justify-content: space-between;
-    max-height: 28px;
-    min-height: 28px;
+    max-height: 24px;
+    min-height: 24px;
     overflow: hidden;
     padding: 0 12px 0 8px;
     position: relative;
@@ -2103,7 +2103,7 @@ select {
     bottom: 0;
     cursor: e-resize;
     right: 0;
-    top: 28px;
+    top: 24px;
     width: 7px;
 }
 
@@ -2280,7 +2280,7 @@ button.deadline {
 .dock-root #dockApp,
 .dock-page,
 .dock-page #dockApp {
-    background: transparent;
+    background: transparent !important;
     height: 100%;
     min-height: 0;
 }
@@ -2301,9 +2301,9 @@ button.deadline {
 }
 
 .dock-window {
-    background: color-mix(in srgb, var(--bg) calc(var(--dock-alpha, 0.94) * 100%), transparent);
+    background: color-mix(in srgb, var(--bg) var(--dock-alpha-pct, 94%), transparent);
     border-radius: 13px;
-    color: color-mix(in srgb, var(--text) calc(var(--dock-text-alpha, 1) * 100%), transparent);
+    color: color-mix(in srgb, var(--text) var(--dock-text-alpha-pct, 100%), transparent);
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -2317,11 +2317,11 @@ button.deadline {
 }
 
 .dock-window .dock-title {
-    background: color-mix(in srgb, var(--sidebar) calc(var(--dock-alpha, 0.94) * 100%), transparent);
+    background: color-mix(in srgb, var(--sidebar) var(--dock-alpha-pct, 94%), transparent);
 }
 
 .dock-list .todo-card {
-    background: color-mix(in srgb, var(--card, #fff) calc(var(--dock-alpha, 0.94) * 100%), transparent);
+    background: color-mix(in srgb, var(--card, #fff) var(--dock-alpha-pct, 94%), transparent);
     border-color: color-mix(in srgb, var(--card-border, var(--line)) 78%, transparent);
 }
 
@@ -2341,11 +2341,11 @@ button.deadline {
 }
 
 .dock-window .control-btn.close {
-    color: color-mix(in srgb, #d84618 calc(var(--dock-text-alpha, 1) * 100%), transparent);
+    color: color-mix(in srgb, #d84618 var(--dock-text-alpha-pct, 100%), transparent);
 }
 
 .dock-window .deadline.overdue {
-    color: color-mix(in srgb, var(--urgent) calc(var(--dock-text-alpha, 1) * 100%), transparent);
+    color: color-mix(in srgb, var(--urgent) var(--dock-text-alpha-pct, 100%), transparent);
 }
 
 .range-line {
@@ -2407,25 +2407,25 @@ button.deadline {
 .dock-window .todo-title,
 .dock-window .todo-title strong,
 .dock-window .control-btn {
-    color: color-mix(in srgb, var(--text) calc(var(--dock-text-alpha, 1) * 100%), transparent) !important;
+    color: color-mix(in srgb, var(--text) var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 .dock-window .todo-detail,
 .dock-window .check-btn {
-    color: color-mix(in srgb, var(--muted) calc(var(--dock-text-alpha, 1) * 100%), transparent) !important;
+    color: color-mix(in srgb, var(--muted) var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 .dock-window .deadline,
 .dock-window .check-btn.done {
-    color: color-mix(in srgb, var(--accent) calc(var(--dock-text-alpha, 1) * 100%), transparent) !important;
+    color: color-mix(in srgb, var(--accent) var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 .dock-window .deadline.overdue {
-    color: color-mix(in srgb, var(--urgent) calc(var(--dock-text-alpha, 1) * 100%), transparent) !important;
+    color: color-mix(in srgb, var(--urgent) var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 .dock-window .control-btn.close {
-    color: color-mix(in srgb, #d84618 calc(var(--dock-text-alpha, 1) * 100%), transparent) !important;
+    color: color-mix(in srgb, #d84618 var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 /* region 托盘菜单：与浮窗同源 Win32 圆角裁切；页面满铺白底，无内框以免叠出双边 */
@@ -2484,6 +2484,10 @@ body.tray-menu-page {
     color: #e11d48;
 }
 
+body.dock-menu-page .tray-menu {
+    padding: 6px 4px 10px;
+}
+
 .tray-menu-sep {
     background: var(--line, #e4e4e7);
     flex-shrink: 0;
@@ -2534,10 +2538,10 @@ html.dock-root body.dock-page {
 .dock-root .dock-window .dock-title {
     align-items: center;
     display: flex;
-    flex: 0 0 28px;
-    height: 28px;
-    max-height: 28px;
-    min-height: 28px;
+    flex: 0 0 24px;
+    height: 24px;
+    max-height: 24px;
+    min-height: 24px;
     padding: 0 12px 0 8px;
 }
 

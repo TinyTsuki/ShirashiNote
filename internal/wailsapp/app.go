@@ -31,7 +31,10 @@ import (
 // 本文件实现 Wails Service「App」：前端通过绑定调用这些方法完成业务与窗口操作。
 
 // dockTitleStripPx 浮窗标题栏高度（与前端 .dock-title、Win32 命中条一致）。
-const dockTitleStripPx = 28
+const dockTitleStripPx = 24
+
+// dockFoldedStripPx 折叠态窗口高度；保持与展开态标题栏同高。
+const dockFoldedStripPx = dockTitleStripPx
 
 // dockListVerticalPadPx 列表区上下内边距之和（与 .dock-list padding 一致）。
 const dockListVerticalPadPx = 8
@@ -63,6 +66,7 @@ type App struct {
 	dockThroughCancel    context.CancelFunc
 	dockGeomHooked       bool
 	dockPinnedOverride   *bool
+	dockResizeRefresh    *time.Timer
 	dockGeomDirty        atomic.Bool
 	dockGeomFlushCancel  context.CancelFunc
 }
@@ -206,6 +210,9 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	a.loop = reminder.NewLoop(wailsNotifier{}, a.store, reminder.PolicyFromSettings(set))
 	a.floatingClickThrough = set.ClickThrough
 	a.configureDockHit(set)
+	a.mu.Lock()
+	a.dockFolded = set.OverlayFolded
+	a.mu.Unlock()
 	a.startDockGeometryFlushLoop()
 	go a.loop.Run(runCtx)
 	return nil
@@ -217,6 +224,13 @@ func (a *App) ServiceShutdown() error {
 	if a.dockGeomFlushCancel != nil {
 		a.dockGeomFlushCancel()
 	}
+	a.mu.Lock()
+	if a.dockResizeRefresh != nil {
+		a.dockResizeRefresh.Stop()
+		a.dockResizeRefresh = nil
+	}
+	a.mu.Unlock()
+	a.saveTaskDockGeometry()
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -256,6 +270,7 @@ func (a *App) State() (AppState, error) {
 func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	prev, prevErr := a.store.Settings(ctx)
 	if in.LogLevel == "" {
 		in.LogLevel = model.LogLevelAuto
 	}
@@ -298,7 +313,9 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	}
 	a.mu.Lock()
 	a.floatingClickThrough = out.ClickThrough
-	a.dockPinnedOverride = nil
+	if prevErr != nil || prev.WindowMode != out.WindowMode {
+		a.dockPinnedOverride = nil
+	}
 	a.mu.Unlock()
 	a.configureDockHit(out)
 	if win, ok := application.Get().Window.GetByName("taskdock"); ok {
@@ -452,8 +469,8 @@ func (a *App) openTaskDockSync() {
 		a.mu.Unlock()
 		if !hooked {
 			win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
-				a.RefreshWindowHitArea("taskdock")
 				a.markTaskDockGeometryDirty()
+				a.scheduleTaskDockFrameRefresh()
 			})
 		}
 		a.mu.Lock()
@@ -510,20 +527,26 @@ func (a *App) closeTaskDockSync() {
 
 // restoreTaskDockGeometry 若设置里记载了合法外框像素，则在显示前恢复到屏幕上的位置与大小。
 func (a *App) restoreTaskDockGeometry(win application.Window, set model.Settings) {
-	if !set.OverlayHasGeom || set.OverlayW < 240 || set.OverlayH < 40 {
+	if !set.OverlayHasGeom || set.OverlayW < 240 {
 		return
+	}
+	expandedH := set.OverlayH
+	if expandedH < dockMinExpandedHeightPx {
+		expandedH = 360
 	}
 	win.SetBounds(application.Rect{
 		X:      set.OverlayX,
 		Y:      set.OverlayY,
 		Width:  set.OverlayW,
-		Height: set.OverlayH,
+		Height: expandedH,
 	})
 	a.mu.Lock()
-	if set.OverlayH >= dockMinExpandedHeightPx {
-		a.dockExpandedHeight = set.OverlayH
-	}
+	a.dockExpandedHeight = expandedH
+	a.dockFolded = false
 	a.mu.Unlock()
+	if set.OverlayFolded {
+		a.SetTaskDockFolded(true)
+	}
 }
 
 // saveTaskDockGeometry 将当前浮窗位置和宽高写回 settings（折叠态时尽量保留记忆中的展开高度）。
@@ -548,12 +571,15 @@ func (a *App) saveTaskDockGeometry() {
 	a.mu.Unlock()
 	set.OverlayOpen = true
 	set.OverlayHasGeom = true
+	set.OverlayFolded = folded
 	set.OverlayX = b.X
 	set.OverlayY = b.Y
 	set.OverlayW = b.Width
-	if folded && set.OverlayH < dockMinExpandedHeightPx {
+	if folded {
 		if expandedHeight >= dockMinExpandedHeightPx {
 			set.OverlayH = expandedHeight
+		} else if set.OverlayH >= dockMinExpandedHeightPx {
+			// 保留库中已有的展开高度
 		} else {
 			set.OverlayH = 360
 		}
@@ -576,16 +602,17 @@ func (a *App) SetTaskDockFolded(folded bool) {
 	a.mu.Lock()
 	a.dockFolded = folded
 	clickThrough := a.floatingClickThrough
-	a.dockHit.AllowEdgeResize.Store(!clickThrough)
+	a.dockHit.AllowEdgeResize.Store(!folded && !clickThrough)
 	a.dockHit.AllowHeightResize.Store(!folded && !clickThrough)
+	a.dockHit.Folded.Store(folded)
 	if !folded && a.dockExpandedHeight < dockMinExpandedHeightPx {
 		a.dockExpandedHeight = 360
 	}
 	if folded {
-		if bounds.Height > 80 {
+		if bounds.Height >= dockMinExpandedHeightPx {
 			a.dockExpandedHeight = bounds.Height
 		}
-		bounds.Height = dockTitleStripPx
+		bounds.Height = dockFoldedStripPx
 	} else {
 		bounds.Height = a.dockExpandedHeight
 	}
@@ -593,6 +620,24 @@ func (a *App) SetTaskDockFolded(folded bool) {
 	a.applyTaskDockResizeConstraints(win, folded, clickThrough)
 	win.SetBounds(bounds)
 	a.refreshTaskDockChrome(win)
+	if folded {
+		a.forceTaskDockFoldedOuterHeight(win)
+	}
+	a.markTaskDockGeometryDirty()
+}
+
+func (a *App) forceTaskDockFoldedOuterHeight(win application.Window) {
+	hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow()))
+	if hwnd == 0 {
+		return
+	}
+	r, ok := platform.GetDockWindowOuterRect(hwnd)
+	if !ok {
+		return
+	}
+	r.Bottom = r.Top + int32(dockFoldedStripPx)
+	platform.ApplyDockWindowOuterRect(hwnd, r)
+	platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
 }
 
 func (a *App) refreshTaskDockChrome(win application.Window) {
@@ -734,6 +779,23 @@ func (a *App) startDockGeometryFlushLoop() {
 
 func (a *App) markTaskDockGeometryDirty() {
 	a.dockGeomDirty.Store(true)
+}
+
+func (a *App) scheduleTaskDockFrameRefresh() {
+	a.mu.Lock()
+	if a.dockResizeRefresh != nil {
+		a.dockResizeRefresh.Stop()
+	}
+	a.dockResizeRefresh = time.AfterFunc(120*time.Millisecond, func() {
+		invokeWindowAsync("TaskDockFrameRefresh", func() {
+			if win, ok := application.Get().Window.GetByName("taskdock"); ok {
+				if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+					platform.RefreshDockWindowFrame(hwnd)
+				}
+			}
+		})
+	})
+	a.mu.Unlock()
 }
 
 // ToggleFloatingClickThrough 切换当前穿透状态（内存与设置）。
@@ -941,7 +1003,6 @@ func (a *App) RefreshWindowHitArea(name string) {
 // configureDockHit 将设置中的穿透与窗口模式写入 platform.OverlayHitState，供子类钩子判定可点区域。
 func (a *App) configureDockHit(set model.Settings) {
 	a.dockHit.StripTopPadPx.Store(0)
-	a.dockHit.StripHeightPx.Store(dockTitleStripPx)
 	a.dockHit.HeaderLeadPx.Store(160)
 	a.dockHit.HeaderTrailPx.Store(128)
 	if set.OverlayThroughButtonEnabled {
@@ -954,7 +1015,13 @@ func (a *App) configureDockHit(set model.Settings) {
 	folded := a.dockFolded
 	mode := a.effectiveDockModeLocked(set)
 	a.mu.Unlock()
-	a.dockHit.AllowEdgeResize.Store(!set.ClickThrough)
+	a.dockHit.Folded.Store(folded)
+	stripHeight := int32(dockTitleStripPx)
+	if folded {
+		stripHeight = dockFoldedStripPx
+	}
+	a.dockHit.StripHeightPx.Store(stripHeight)
+	a.dockHit.AllowEdgeResize.Store(!folded && !set.ClickThrough)
 	a.dockHit.AllowHeightResize.Store(!folded && !set.ClickThrough)
 	a.dockHit.DesktopNoActivate.Store(mode == model.WindowModeDesktop)
 }
@@ -962,13 +1029,13 @@ func (a *App) configureDockHit(set model.Settings) {
 func (a *App) applyTaskDockResizeConstraints(win application.Window, folded bool, clickThrough bool) {
 	win.DisableSizeConstraints()
 	if folded {
-		win.SetMinSize(288, dockTitleStripPx)
-		win.SetMaxSize(0, dockTitleStripPx)
+		win.SetMinSize(288, dockFoldedStripPx)
+		win.SetMaxSize(10000, dockFoldedStripPx)
 	} else {
 		win.SetMinSize(288, dockMinExpandedHeightPx)
-		win.SetMaxSize(0, 0)
+		win.SetMaxSize(10000, 10000)
 	}
-	win.SetResizable(!clickThrough)
+	win.SetResizable(!folded && !clickThrough)
 }
 
 // applyTaskDockWindowOptions 把置顶、透明度、边框与穿透循环应用到浮窗 hwnd。
@@ -986,6 +1053,9 @@ func (a *App) applyTaskDockWindowOptions(win application.Window, set model.Setti
 		_ = platform.ApplyDockBorderless(hwnd, &a.dockHit)
 		_ = platform.ApplyOverlayWin32(hwnd, mode, uint8(model.NormalizeOverlayAlpha(set.OverlayAlpha)))
 		platform.RefreshDockWindowFrame(hwnd)
+		if folded {
+			platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
+		}
 		if set.ClickThrough {
 			a.startDockPassthroughLoop(win, hwnd)
 		} else {

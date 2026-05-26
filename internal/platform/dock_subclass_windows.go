@@ -338,6 +338,9 @@ func dockWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		if cy < 0 {
 			return callNext()
 		}
+		if data.state.Folded.Load() && cy >= hdrBottom {
+			return ^uintptr(0)
+		}
 
 		allowEdge := data.state.AllowEdgeResize.Load()
 		allowHeight := data.state.AllowHeightResize.Load()

@@ -37,6 +37,8 @@ func DockStripTopPadPx(_ uintptr) int32 { return 0 }
 
 func ApplyDockRoundedRegion(_ uintptr) {}
 
+func ApplyDockRoundedRegionHeight(_ uintptr, _ int32) {}
+
 func SetDockMouseTransparent(_ uintptr, _ bool) {}
 
 func UpdateDockMouseTransparent(_ uintptr, _ *OverlayHitState) bool { return false }

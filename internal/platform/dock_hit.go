@@ -9,6 +9,7 @@ type OverlayHitState struct {
 	HeaderTrailPx           atomic.Int32
 	ThroughButtonHotWidthPx atomic.Int32
 	ContentThrough          atomic.Bool
+	Folded                  atomic.Bool
 	AllowEdgeResize         atomic.Bool
 	AllowHeightResize       atomic.Bool
 	DesktopNoActivate       atomic.Bool
