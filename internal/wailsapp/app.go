@@ -104,9 +104,9 @@ type TodoInput struct {
 	Detail             string
 	Priority           int
 	Done               bool
-	DueAt              string
-	EndAt              string
-	AllDay             bool
+	DueAt              string `json:"due_at"`
+	EndAt              string `json:"end_at"`
+	AllDay             bool   `json:"all_day"`
 	ItemColor          string
 	ListBgColor        string
 	Recur              string
@@ -1573,12 +1573,12 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 	if !td.ReminderKind.Valid() {
 		return model.Todo{}, errors.New("invalid reminder kind")
 	}
-	if t, err := parseBrowserTime(in.DueAt); err != nil {
+	if t, err := parseBrowserDate(in.DueAt); err != nil {
 		return model.Todo{}, err
 	} else {
 		td.DueAt = t
 	}
-	if t, err := parseBrowserTime(in.EndAt); err != nil {
+	if t, err := parseBrowserDate(in.EndAt); err != nil {
 		return model.Todo{}, err
 	} else {
 		td.EndAt = t
@@ -1588,7 +1588,28 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 	} else {
 		td.RecurUntil = t
 	}
+	normalizeAllDayBounds(&td)
 	return td, nil
+}
+
+func normalizeAllDayBounds(td *model.Todo) {
+	if td == nil || !td.AllDay {
+		return
+	}
+	if td.DueAt != nil {
+		t := *td.DueAt
+		start := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+		td.DueAt = &start
+	}
+	if td.EndAt != nil {
+		t := *td.EndAt
+		end := time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, int(999*time.Millisecond), t.Location())
+		td.EndAt = &end
+	} else if td.DueAt != nil {
+		t := *td.DueAt
+		end := time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, int(999*time.Millisecond), t.Location())
+		td.EndAt = &end
+	}
 }
 
 // parseBrowserTime 解析日期时间控件常见字符串（本地时区）；空串表示“无时刻”。
@@ -1597,7 +1618,13 @@ func parseBrowserTime(s string) (*time.Time, error) {
 	if s == "" {
 		return nil, nil
 	}
-	layouts := []string{"2006-01-02T15:04", time.RFC3339}
+	layouts := []string{
+		"2006-01-02T15:04:05.999",
+		"2006-01-02T15:04:05",
+		"2006-01-02T15:04",
+		time.RFC3339Nano,
+		time.RFC3339,
+	}
 	for _, layout := range layouts {
 		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
 			return &t, nil

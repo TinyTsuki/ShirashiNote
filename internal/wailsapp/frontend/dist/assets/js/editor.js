@@ -2,12 +2,19 @@ import {
     blankTodo,
     call,
     callWithTimeout,
-    dateInputToLocal,
+    fromScheduleInput,
+    inferAllDayFromSchedule,
     installFirstClickBridge,
-    priorityName,
+    normalizeAllDaySchedule,
+    normalizeTodoFields,
+    priorityDisplayLabel,
+    scheduleFieldMarkup,
+    TODO_MARK_COLORS,
+    todoAllDay,
+    todoDueAt,
+    todoEndAt,
     todoSavePayload,
-    toLocalInput,
-    windowAction
+    windowAction,
 } from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
@@ -50,7 +57,12 @@ function renderBootEditor() {
     document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
 }
 
-function render() {
+function render(options = {}) {
+    const scroll = document.querySelector(".editor-scroll");
+    const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
+    if (document.querySelector("#editorForm")) {
+        syncFields();
+    }
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#editorApp").innerHTML = `
@@ -79,6 +91,14 @@ function render() {
     bindEvents();
     call("RefreshWindowHitArea", "editor").catch(() => {
     });
+    if (options.preserveScroll) {
+        const nextScroll = document.querySelector(".editor-scroll");
+        if (nextScroll) {
+            requestAnimationFrame(() => {
+                nextScroll.scrollTop = scrollTop;
+            });
+        }
+    }
 }
 
 function editorWindowTitle() {
@@ -103,14 +123,33 @@ function toolButton(panel, iconName, title) {
     return `<button type="button" class="tool-chip ${panels.has(panel) ? "active" : ""}" data-panel="${panel}" title="${title}">${icon(iconName, 18)}</button>`;
 }
 
+function priorityEmoji(priority) {
+    return ["🧊", "💧", "🔥", "☠️"][Math.max(0, Math.min(3, Number(priority) || 0))];
+}
+
+function priorityButtonMarkup(priority) {
+    const label = escapeHtml(priorityDisplayLabel(priority, t));
+    const active = Number(todo.Priority) === priority ? "active" : "";
+    return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${priorityEmoji(priority)}</span><span>${label}</span></button>`;
+}
+
 function panelMarkup(panel) {
-    if (panel === "date") return `<div class="editor-panel">
-    <div class="panel-caption">${icon("calendar", 12)} ${t("editor.date_range_settings", "Date range")}</div>
+    if (panel === "date") {
+        const allDay = todoAllDay(todo);
+        return `<div class="editor-panel">
+    <div class="panel-caption panel-caption-row">
+      <span class="panel-caption-label">${icon("calendar", 12)} ${t("editor.date_range_settings", "Date range")}</span>
+      <label class="editor-all-day">
+        <span>${t("todo.all_day", "全天任务")}</span>
+        <button type="button" class="switch ${allDay ? "on" : ""}" data-all-day-toggle data-no-activate="true" aria-pressed="${allDay ? "true" : "false"}"><span></span></button>
+      </label>
+    </div>
     <div class="date-grid">
-      <label class="field"><span>${t("editor.start_time", "Starts")}</span><input id="dueAt" type="date" lang="en-CA" placeholder="yyyy-mm-dd" value="${toLocalInput(todo.DueAt, true)}"/></label>
-      <label class="field"><span>${t("editor.end_time", "Ends")}</span><input id="endAt" type="date" lang="en-CA" placeholder="yyyy-mm-dd" value="${toLocalInput(todo.EndAt, true)}"/></label>
+      <label class="field"><span>${t("editor.start_time", "Starts")}</span>${scheduleFieldMarkup("dueAt", todoDueAt(todo), allDay)}</label>
+      <label class="field"><span>${t("editor.end_time", "Ends")}</span>${scheduleFieldMarkup("endAt", todoEndAt(todo), allDay)}</label>
     </div>
   </div>`;
+    }
     if (panel === "notice") return `<div class="editor-panel">
     <div class="panel-caption">${icon("bell", 12)} ${t("editor.remind", "Reminder")}</div>
     <div class="notice-line">${t("editor.remind_at", "At")}<select id="reminderKind">
@@ -122,11 +161,11 @@ function panelMarkup(panel) {
   </div>`;
     if (panel === "priority") return `<div class="editor-panel">
     <div class="panel-caption">${icon("flag", 12)} ${t("editor.priority", "Priority")}</div>
-    <div class="priority-row">${[0, 1, 2, 3].map((p) => `<button type="button" class="priority-btn ${Number(todo.Priority) === p ? "active" : ""}" data-priority="${p}">${priorityName(p)}</button>`).join("")}</div>
+    <div class="priority-row">${[0, 1, 2, 3].map(priorityButtonMarkup).join("")}</div>
   </div>`;
     if (panel === "color") return `<div class="editor-panel">
     <div class="panel-caption">${icon("palette", 12)} ${t("editor.color", "Color")}</div>
-    <div class="color-row">${["#54BAB9", "#F7A4A4", "#B1D0E0", "#FAF4E3", "#E8F9FD"].map((c) => `<button type="button" class="color-dot ${todo.ItemColor === c ? "active" : ""}" data-color="${c}" style="--color:${c}"></button>`).join("")}</div>
+    <div class="color-row">${TODO_MARK_COLORS.map((c) => `<button type="button" class="color-dot ${todo.ItemColor === c ? "active" : ""}" data-color="${c}" style="--color:${c}" title="${c}"></button>`).join("")}</div>
   </div>`;
     return "";
 }
@@ -137,31 +176,70 @@ function bindEvents() {
         syncFields();
         if (panels.has(btn.dataset.panel)) panels.delete(btn.dataset.panel);
         else panels.add(btn.dataset.panel);
-        render();
+        render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-priority]").forEach((btn) => btn.addEventListener("click", () => {
         todo.Priority = Number(btn.dataset.priority);
-        render();
+        render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-color]").forEach((btn) => btn.addEventListener("click", () => {
         todo.ItemColor = btn.dataset.color;
-        render();
+        render({preserveScroll: true});
     }));
+    document.querySelector("[data-all-day-toggle]")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        syncFields();
+        todo.AllDay = !todoAllDay(todo);
+        if (todo.AllDay) {
+            normalizeAllDaySchedule(todo);
+        }
+        render({preserveScroll: true});
+    });
+    document.querySelector("#dueAt")?.addEventListener("change", onScheduleFieldChange);
+    document.querySelector("#endAt")?.addEventListener("change", onScheduleFieldChange);
+    document.querySelector("#dueAt")?.addEventListener("input", onScheduleFieldInput);
+    document.querySelector("#endAt")?.addEventListener("input", onScheduleFieldInput);
     document.querySelector("#reminderKind") && (document.querySelector("#reminderKind").value = todo.ReminderKind || "before_start");
     document.querySelector("#editorForm").addEventListener("submit", save);
     document.querySelector("[data-action='close']").addEventListener("click", () => windowAction("Close"));
+}
+
+function updateSchedulePlaceholder(event) {
+    const input = event.currentTarget || event;
+    input?.closest?.(".schedule-control")?.classList.toggle("empty", !input.value);
+}
+
+function onScheduleFieldInput(event) {
+    updateSchedulePlaceholder(event);
+    if (todoAllDay(todo)) {
+        syncFields();
+        normalizeAllDaySchedule(todo);
+    }
+}
+
+function onScheduleFieldChange() {
+    syncFields();
+    updateSchedulePlaceholder(document.querySelector("#dueAt"));
+    updateSchedulePlaceholder(document.querySelector("#endAt"));
+    if (todoAllDay(todo)) {
+        normalizeAllDaySchedule(todo);
+    }
 }
 
 function syncFields() {
     todo.ParentID = Number(todo.ParentID ?? todo.parent_id ?? 0);
     todo.Title = document.querySelector("#title")?.value || "";
     todo.Detail = document.querySelector("#detail")?.value || "";
+    const allDay = todoAllDay(todo);
     const due = document.querySelector("#dueAt")?.value;
     const end = document.querySelector("#endAt")?.value;
     const kind = document.querySelector("#reminderKind")?.value;
     const offset = document.querySelector("#reminderOffset")?.value;
-    if (due !== undefined) todo.DueAt = dateInputToLocal(due);
-    if (end !== undefined) todo.EndAt = dateInputToLocal(end);
+    if (due !== undefined) todo.DueAt = fromScheduleInput(due, allDay, "start");
+    if (end !== undefined) todo.EndAt = fromScheduleInput(end, allDay, "end");
+    if (allDay && (due !== undefined || end !== undefined)) {
+        normalizeAllDaySchedule(todo);
+    }
     if (kind !== undefined) todo.ReminderKind = kind;
     if (offset !== undefined) todo.ReminderOffsetMins = Number(offset || 0);
 }
@@ -198,13 +276,14 @@ async function bootstrapEditor() {
     panels.clear();
     if (id > 0) {
         const next = await callWithTimeout("GetTodo", 12000, id);
-        todo = {...todo, ...next};
+        todo = normalizeTodoFields({...todo, ...next});
+        inferAllDayFromSchedule(todo);
         todo.ParentID = Number(todo.ParentID ?? todo.parent_id ?? 0);
         if (todo.ParentID > 0) {
             const parentTodo = await callWithTimeout("GetTodo", 12000, todo.ParentID);
             parentTitle = parentTodo.Title || parentTodo.title || "";
         }
-        if (todo.DueAt || todo.EndAt) panels.add("date");
+        if (todoDueAt(todo) || todoEndAt(todo) || todoAllDay(todo)) panels.add("date");
         if (todo.ReminderKind && todo.ReminderKind !== "none") panels.add("notice");
         panels.add("priority");
     } else if (parent > 0) {
@@ -218,7 +297,7 @@ async function bootstrapEditor() {
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 watchThemeChanges(() => {
-    if (document.querySelector("#editorForm")) render();
+    if (document.querySelector("#editorForm")) render({preserveScroll: true});
     else renderBootEditor();
 });
 

@@ -143,18 +143,162 @@ export function fmtDate(value, allDay = false, locale = navigator.language || "e
     });
 }
 
-export function toLocalInput(value, dateOnly = false) {
-    if (!value) return "";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "";
-    const pad = (n) => String(n).padStart(2, "0");
-    const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    return dateOnly ? date : `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export const SCHEDULE_DATE_HINT = "yyyy-MM-dd";
+export const SCHEDULE_DATETIME_HINT = "yyyy-MM-dd HH:mm";
+
+/** 编辑页待办标记色板 */
+export const TODO_MARK_COLORS = [
+    "#54BAB9", "#F7A4A4", "#B1D0E0", "#FAF4E3", "#E8F9FD",
+    "#EC407A", "#6366F1", "#F59E0B", "#1565C0",
+    "#9CCC65", "#FFB74D", "#BA68C8", "#4DB6AC",
+    "#FF8A65", "#78909C", "#A1887F", "#9575CD", "#4FC3F7",
+];
+
+function scheduleDatePart(raw) {
+    const text = String(raw ?? "").trim();
+    const match = text.match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : "";
 }
 
+function isLocalScheduleText(raw) {
+    return /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)?$/.test(String(raw ?? "").trim());
+}
+
+/** 将已存时刻格式化为输入框展示文本 */
+export function formatScheduleDisplay(value, allDay = false) {
+    const raw = coerceScheduleInstant(value);
+    if (!raw) return "";
+    const date = scheduleDatePart(raw);
+    if (!date) return "";
+    if (allDay) return date;
+    const dateOnlyMatch = isLocalScheduleText(raw) ? raw.match(/^(\d{4}-\d{2}-\d{2})$/) : null;
+    if (dateOnlyMatch) return `${dateOnlyMatch[1]} 00:00`;
+    const localMatch = isLocalScheduleText(raw) ? raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/) : null;
+    if (localMatch) {
+        return `${localMatch[1]} ${localMatch[2]}:${localMatch[3]}`;
+    }
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return date;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function coerceScheduleInstant(value) {
+    if (value == null || value === "") return "";
+    if (typeof value === "object") {
+        if (typeof value.Time === "string") return value.Time.trim();
+        if (typeof value.time === "string") return value.time.trim();
+    }
+    return String(value).trim();
+}
+
+function firstScheduleValue(...values) {
+    for (const value of values) {
+        if (value == null) continue;
+        if (typeof value === "string" && value.trim() === "") continue;
+        return value;
+    }
+    return "";
+}
+
+export function toLocalInput(value, dateOnly = false) {
+    const raw = coerceScheduleInstant(value);
+    if (!raw) return "";
+    if (dateOnly) {
+        if (isLocalScheduleText(raw)) return scheduleDatePart(raw);
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) return "";
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+    const dateOnlyMatch = isLocalScheduleText(raw) ? raw.match(/^(\d{4}-\d{2}-\d{2})$/) : null;
+    if (dateOnlyMatch) return `${dateOnlyMatch[1]}T00:00`;
+    const localMatch = isLocalScheduleText(raw) ? raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/) : null;
+    if (localMatch) {
+        return `${localMatch[1]}T${localMatch[2]}:${localMatch[3]}`;
+    }
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 将日期/日期时间控件值转为后端可解析的本地字符串；part 为 start|end */
+export function fromScheduleInput(value, allDay = false, part = "start") {
+    let raw = String(value ?? "").trim();
+    if (!raw) return "";
+    raw = raw.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/, (_, d, h, m) => {
+        return `${d}T${h.padStart(2, "0")}:${m}`;
+    });
+    if (allDay) {
+        const date = scheduleDatePart(raw);
+        if (!date) return "";
+        return part === "end" ? `${date}T23:59:59.999` : `${date}T00:00:00.000`;
+    }
+    const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/);
+    if (match) return `${match[1]}T${match[2]}:${match[3]}`;
+    return raw;
+}
+
+/** 全天任务：开始 00:00:00.000，结束 23:59:59.999 */
+export function normalizeAllDaySchedule(target) {
+    const dueDate = scheduleDatePart(todoDueAt(target));
+    const endDate = scheduleDatePart(todoEndAt(target)) || dueDate;
+    if (dueDate) target.DueAt = `${dueDate}T00:00:00.000`;
+    if (endDate) target.EndAt = `${endDate}T23:59:59.999`;
+}
+
+/** 根据已存时刻推断全天任务（兼容未写入 AllDay 的历史数据） */
+export function inferAllDayFromSchedule(target) {
+    if (todoAllDay(target)) {
+        normalizeAllDaySchedule(target);
+        return;
+    }
+    const due = coerceScheduleInstant(todoDueAt(target));
+    const end = coerceScheduleInstant(todoEndAt(target));
+    if (!due && !end) return;
+    const startAllDay = !due || /T00:00:00\.000/.test(due);
+    const endAllDay = !end || /T23:59:59\.999/.test(end);
+    if (startAllDay && endAllDay && scheduleDatePart(due || end)) {
+        target.AllDay = true;
+        normalizeAllDaySchedule(target);
+    }
+}
+
+/** 日期/时间文本输入（空值时框内显示 yyyy-MM-dd HH:mm 占位） */
+export function scheduleFieldMarkup(id, value, allDay) {
+    const type = allDay ? "date" : "datetime-local";
+    const hint = allDay ? SCHEDULE_DATE_HINT : SCHEDULE_DATETIME_HINT;
+    const valueText = toLocalInput(value, allDay);
+    const safe = valueText.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    const emptyClass = valueText ? "" : " empty";
+    return `<span class="schedule-control${emptyClass}" data-placeholder="${hint}"><input id="${id}" type="${type}" class="schedule-input" autocomplete="off" lang="en-CA" title="${hint}" value="${safe}"/></span>`;
+}
+
+/** @deprecated 使用 fromScheduleInput */
 export function dateInputToLocal(value) {
-    if (!value) return "";
-    return `${value}T00:00`;
+    return fromScheduleInput(value, true);
+}
+
+/** 统一后端 JSON（due_at/end_at）与表单字段（DueAt/EndAt） */
+export function normalizeTodoFields(todo) {
+    if (!todo || typeof todo !== "object") return todo;
+    todo.DueAt = firstScheduleValue(todo.DueAt, todo.due_at);
+    todo.EndAt = firstScheduleValue(todo.EndAt, todo.end_at);
+    todo.AllDay = Boolean(todo.AllDay || todo.all_day);
+    return todo;
+}
+
+export function todoAllDay(todo) {
+    return Boolean(todo?.AllDay || todo?.all_day);
+}
+
+export function todoDueAt(todo) {
+    return firstScheduleValue(todo?.DueAt, todo?.due_at);
+}
+
+export function todoEndAt(todo) {
+    return firstScheduleValue(todo?.EndAt, todo?.end_at);
 }
 
 export function priorityName(priority) {
@@ -163,6 +307,15 @@ export function priorityName(priority) {
 
 export function priorityLabel(priority) {
     return ["Low", "Normal", "High", "Urgent"][Math.max(0, Math.min(3, Number(priority) || 0))];
+}
+
+/** 编辑页优先级按钮文案（走 i18n，避免显示 LOW/NORMAL 大写英文） */
+export function priorityDisplayLabel(priority, translate) {
+    const tfn = typeof translate === "function" ? translate : (_, fallback) => fallback;
+    const idx = Math.max(0, Math.min(3, Number(priority) || 0));
+    const keys = ["priority.low", "priority.normal", "priority.high", "priority.urgent"];
+    const fallbacks = ["低", "普通", "高", "紧急"];
+    return tfn(keys[idx], fallbacks[idx]);
 }
 
 function formatOverdueDuration(days, hours, mins, tr) {
@@ -183,7 +336,7 @@ function fallbackTr(key, fallback, ...args) {
 
 export function deadlineStatus(todo, translate) {
     const tr = translate || fallbackTr;
-    const value = todo.EndAt || todo.DueAt;
+    const value = todoEndAt(todo) || todoDueAt(todo);
     if (!value || todo.Done) return null;
     const end = new Date(value).getTime();
     if (Number.isNaN(end)) return null;
@@ -202,7 +355,7 @@ export function deadlineStatus(todo, translate) {
 }
 
 export function groupLabel(todo) {
-    const value = todo.EndAt || todo.DueAt;
+    const value = todoEndAt(todo) || todoDueAt(todo);
     if (!value) return "No date";
     const d = new Date(value);
     const today = new Date();
@@ -270,6 +423,11 @@ export async function confirmDialog({title, message, okLabel = "OK", cancelLabel
 /** 与后端 SaveTodo(TodoInput) 字段对齐，避免编辑子项时丢失 parent_id */
 export function todoSavePayload(todo) {
     const parentId = Number(todo.ParentID ?? todo.parent_id ?? 0);
+    if (todoAllDay(todo)) {
+        normalizeAllDaySchedule(todo);
+    }
+    const dueAt = String(todoDueAt(todo) ?? "");
+    const endAt = String(todoEndAt(todo) ?? "");
     return {
         ID: Number(todo.ID ?? todo.id ?? 0),
         ParentID: parentId,
@@ -278,9 +436,12 @@ export function todoSavePayload(todo) {
         Detail: todo.Detail ?? todo.detail ?? "",
         Priority: Number(todo.Priority ?? todo.priority ?? 1),
         Done: Boolean(todo.Done ?? todo.done),
-        DueAt: todo.DueAt ?? todo.due_at ?? "",
-        EndAt: todo.EndAt ?? todo.end_at ?? "",
-        AllDay: Boolean(todo.AllDay ?? todo.all_day),
+        DueAt: dueAt,
+        due_at: dueAt,
+        EndAt: endAt,
+        end_at: endAt,
+        AllDay: todoAllDay(todo),
+        all_day: todoAllDay(todo),
         ItemColor: todo.ItemColor ?? todo.item_color ?? "",
         ListBgColor: todo.ListBgColor ?? todo.list_bg_color ?? "",
         Recur: todo.Recur ?? todo.recurrence ?? "",

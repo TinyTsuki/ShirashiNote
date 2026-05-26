@@ -23,8 +23,8 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     document.querySelector("#dockApp").innerHTML = `
     <section class="dock-window" style="--dock-alpha:.92;--dock-alpha-pct:92%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;">
       <header class="dock-title">
-        <div class="dock-title-brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
-        <div class="dock-title-center">${escapeHtml(dockCountCaption(0))}</div>
+        <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
+        <div class="dock-title-center">${dockCountCaptionHtml(0)}</div>
         <div class="window-controls"></div>
       </header>
       <div class="dock-list"><div class="empty-state">${icon("archive", 42)}<strong>${escapeHtml(message)}</strong></div></div>
@@ -32,10 +32,21 @@ function renderBoot(message = t("app.loading", "Loading…")) {
   `;
 }
 
-function dockCountCaption(count) {
-    if (count <= 0) return t("dock.count_empty", "今天空空如也，休息一下吧~");
-    if (count === 1) return t("dock.count_one", "还有 1 个待办等着你呢~");
-    return t("dock.count_many", "还有 {n} 个待办，加油鸭~").replace("{n}", String(count));
+function dockCountCaptionHtml(count) {
+    const wrapCount = (n) => `<span class="dock-title-count">${escapeHtml(String(n))}</span>`;
+    const withPlaceholder = (template, n) => {
+        if (!template.includes("{n}")) {
+            const num = String(n);
+            const idx = template.indexOf(num);
+            if (idx < 0) return escapeHtml(template);
+            return escapeHtml(template.slice(0, idx)) + wrapCount(n) + escapeHtml(template.slice(idx + num.length));
+        }
+        const parts = template.split("{n}");
+        return escapeHtml(parts[0]) + wrapCount(n) + escapeHtml(parts.slice(1).join("{n}"));
+    };
+    if (count <= 0) return escapeHtml(t("dock.count_empty", "今天空空如也，休息一下吧~"));
+    if (count === 1) return withPlaceholder(t("dock.count_one", "还有 1 个待办等着你呢~"), 1);
+    return withPlaceholder(t("dock.count_many", "还有 {n} 个待办，加油鸭~"), count);
 }
 
 function render() {
@@ -56,8 +67,8 @@ function render() {
     document.querySelector("#dockApp").innerHTML = `
     <section class="dock-window ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
-        <div class="dock-title-brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
-        <div class="dock-title-center">${escapeHtml(dockCountCaption(pendingCount))}</div>
+        <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
+        <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>
         <div class="window-controls">
           <button class="control-btn" id="foldBtn" type="button" ${clickThrough ? "disabled" : ""} title="${folded ? t("dock.fold_expand_tip", "Expand") : t("dock.fold_collapse_tip", "Collapse")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
           <button class="control-btn ${dockPinned ? "active" : ""}" id="pinBtn" type="button" ${clickThrough ? "disabled" : ""} title="${dockPinned ? t("dock.unpin", "Unpin") : t("dock.pin", "Pin on top")}">${icon(dockPinned ? "pinOff" : "pin", 12)}</button>
@@ -170,7 +181,7 @@ function dockPriorityMeta(priority) {
         t("priority.high", "高"),
         t("priority.urgent", "紧急"),
     ];
-    const mark = value >= 3 ? "🔥" : value >= 2 ? "🥕" : "🌱";
+    const mark = ["🧊", "💧", "🔥", "☠️"][value];
     return {mark, tip: tips[value]};
 }
 
@@ -212,12 +223,22 @@ function dockSubRow(todo) {
     </div>`;
 }
 
+function dockDetailText(todo) {
+    const detail = String(todo.Detail ?? todo.detail ?? "").trim();
+    if (detail) return detail;
+    const text = scheduleText(todo);
+    if (!text || text === t("todo.no_date", "No date")) return "";
+    return text;
+}
+
 function dockTodoCard(todo, subs, collapsed) {
     const status = deadlineStatus(todo, t);
     const title = todo.Title ?? todo.title ?? "";
     const {mark, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
     const itemColor = todo.ItemColor || todo.item_color || "";
     const subOpen = subs.length;
+    const detailText = dockDetailText(todo);
+    const detailBlock = detailText ? `<div class="todo-detail">${escapeHtml(detailText)}</div>` : "";
     const subBlock = subs.length && !collapsed
         ? `<div class="dock-sublist"><div class="dock-sublist-scroll">${subs.map((item) => dockSubRow(item)).join("")}</div></div>`
         : "";
@@ -230,7 +251,7 @@ function dockTodoCard(todo, subs, collapsed) {
             ${dockSubFoldControl(todo)}
             <div class="todo-title"><strong>${escapeHtml(title)}</strong></div>
           </div>
-          <div class="todo-detail">${escapeHtml(todo.Detail || todo.detail || scheduleText(todo))}</div>
+          ${detailBlock}
         </div>
       </div>
       <div class="todo-tools">

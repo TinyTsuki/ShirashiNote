@@ -5,7 +5,10 @@ import {
     deadlineStatus,
     fmtDate,
     installFirstClickBridge,
+    normalizeTodoFields,
     todoDeleteConfirmMessage,
+    todoDueAt,
+    todoEndAt,
 } from "./api.js";
 import {icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
@@ -250,8 +253,8 @@ function subtaskProgress(todo) {
 function scheduleSpan(todo) {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const due = dayValue(todo.DueAt);
-    const end = dayValue(todo.EndAt);
+    const due = dayValue(todoDueAt(todo));
+    const end = dayValue(todoEndAt(todo));
     if (due === null && end === null) return {hasDate: false, startDay: 9999, endDay: 9999};
     const start = due ?? end;
     const finish = end ?? due;
@@ -369,9 +372,10 @@ function parentTodoCard(todo, subs, collapsed) {
 
 function priorityMeta(priority) {
     const value = Number(priority);
-    if (value >= 3) return {cls: "high", emoji: "🔥", label: t("priority.high", "高")};
-    if (value >= 2) return {cls: "medium", emoji: "🥕", label: t("priority.medium", "中")};
-    return {cls: "low", emoji: "🌱", label: t("priority.low", "低")};
+    if (value >= 3) return {cls: "high", emoji: "☠️", label: t("priority.urgent", "紧急")};
+    if (value >= 2) return {cls: "medium", emoji: "🔥", label: t("priority.high", "高")};
+    if (value >= 1) return {cls: "low", emoji: "💧", label: t("priority.normal", "普通")};
+    return {cls: "low", emoji: "🧊", label: t("priority.low", "低")};
 }
 
 function datePill(todo, status) {
@@ -442,9 +446,11 @@ function reminderLabel(todo) {
 }
 
 function scheduleText(todo) {
-    if (todo.DueAt && todo.EndAt) return `${fmtDate(todo.DueAt, todo.AllDay, langCode())} - ${fmtDate(todo.EndAt, todo.AllDay, langCode())}`;
-    if (todo.EndAt) return `${t("todo.ends", "Ends")} ${fmtDate(todo.EndAt, todo.AllDay, langCode())}`;
-    if (todo.DueAt) return `${t("todo.starts", "Starts")} ${fmtDate(todo.DueAt, todo.AllDay, langCode())}`;
+    const due = todoDueAt(todo);
+    const end = todoEndAt(todo);
+    if (due && end) return `${fmtDate(due, todo.AllDay, langCode())} - ${fmtDate(end, todo.AllDay, langCode())}`;
+    if (end) return `${t("todo.ends", "Ends")} ${fmtDate(end, todo.AllDay, langCode())}`;
+    if (due) return `${t("todo.starts", "Starts")} ${fmtDate(due, todo.AllDay, langCode())}`;
     return t("todo.no_date", "No date");
 }
 
@@ -492,12 +498,12 @@ function bindEvents() {
     document.querySelectorAll("[data-theme]").forEach((btn) => btn.addEventListener("click", () => {
         state.themeId = btn.dataset.theme;
         setThemeId(state.themeId);
-        render();
+        render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-holiday]").forEach((btn) => btn.addEventListener("click", () => {
         const item = state.holidays.find((h) => h[0] === btn.dataset.holiday);
         item[3] = !item[3];
-        render();
+        render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
     document.querySelector(".titlebar")?.addEventListener("dblclick", (event) => {
@@ -719,7 +725,7 @@ function showConfirm(title, message) {
 }
 
 function applyState(next, options = {}) {
-    state.todos = next.Todos || next.todos || [];
+    state.todos = (next.Todos || next.todos || []).map((item) => normalizeTodoFields({...item}));
     state.settings = next.Settings || {};
     state.i18n = next.I18N || next.i18n || {};
     state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
@@ -754,6 +760,6 @@ window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
 });
-watchThemeChanges(() => render());
+watchThemeChanges(() => render({preserveScroll: true}));
 renderBoot();
 load().catch(renderBootError);

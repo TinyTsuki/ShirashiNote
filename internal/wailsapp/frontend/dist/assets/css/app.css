@@ -1651,6 +1651,25 @@ button:disabled {
     gap: 6px;
 }
 
+.panel-caption-row {
+    justify-content: space-between;
+}
+
+.panel-caption-row .panel-caption-label {
+    align-items: center;
+    display: inline-flex;
+    gap: 6px;
+}
+
+.editor-all-day {
+    align-items: center;
+    color: var(--text);
+    display: inline-flex;
+    font-size: 12px;
+    font-weight: 600;
+    gap: 8px;
+}
+
 .date-grid {
     display: grid;
     gap: 14px;
@@ -1668,6 +1687,7 @@ button:disabled {
 }
 
 .field input,
+.field .schedule-input,
 .field select,
 .notice-line input,
 .notice-line select {
@@ -1678,6 +1698,31 @@ button:disabled {
     min-height: 36px;
     outline: 0;
     padding: 8px 10px;
+    width: 100%;
+}
+
+.schedule-control {
+    display: block;
+    position: relative;
+}
+
+.schedule-input {
+    color-scheme: light dark;
+}
+
+.schedule-control.empty .schedule-input {
+    color: transparent;
+}
+
+.schedule-control.empty::after {
+    color: color-mix(in srgb, var(--muted) 72%, transparent);
+    content: attr(data-placeholder);
+    left: 10px;
+    line-height: 1;
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
 }
 
 .notice-line {
@@ -1709,13 +1754,26 @@ button:disabled {
 }
 
 .priority-btn {
+    align-items: center;
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     color: var(--muted);
-    font-size: 11px;
-    font-weight: 900;
+    display: inline-flex;
+    font-size: 12px;
+    font-weight: 600;
+    gap: 6px;
     height: 34px;
+    justify-content: center;
+    text-transform: none;
+}
+
+.priority-btn-icon {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1;
 }
 
 .priority-btn.active {
@@ -1726,7 +1784,8 @@ button:disabled {
 
 .color-row {
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
 .color-dot {
@@ -1853,6 +1912,12 @@ button:disabled {
     white-space: nowrap;
 }
 
+.dock-title-center .dock-title-count {
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1;
+}
+
 .dock-title .window-controls {
     align-items: center;
     display: inline-flex;
@@ -1860,13 +1925,6 @@ button:disabled {
     gap: 4px;
     position: relative;
     z-index: 1;
-}
-
-.dock-title .brand-mark {
-    border-radius: 4px;
-    flex-shrink: 0;
-    height: 12px;
-    width: 12px;
 }
 
 .dock-title .brand-text {
