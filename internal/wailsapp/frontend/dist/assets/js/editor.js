@@ -133,6 +133,20 @@ function priorityButtonMarkup(priority) {
     return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${priorityEmoji(priority)}</span><span>${label}</span></button>`;
 }
 
+function reminderOffsetParts(mins) {
+    const value = Math.max(0, Number(mins) || 0);
+    if (value > 0 && value % 1440 === 0) return {value: value / 1440, unit: "days"};
+    if (value > 0 && value % 60 === 0) return {value: value / 60, unit: "hours"};
+    return {value, unit: "mins"};
+}
+
+function reminderOffsetMins(value, unit) {
+    const n = Math.max(0, Number(value) || 0);
+    if (unit === "days") return n * 1440;
+    if (unit === "hours") return n * 60;
+    return n;
+}
+
 function panelMarkup(panel) {
     if (panel === "date") {
         const allDay = todoAllDay(todo);
@@ -150,15 +164,18 @@ function panelMarkup(panel) {
     </div>
   </div>`;
     }
-    if (panel === "notice") return `<div class="editor-panel">
+    if (panel === "notice") {
+        const offset = reminderOffsetParts(todo.ReminderOffsetMins);
+        return `<div class="editor-panel">
     <div class="panel-caption">${icon("bell", 12)} ${t("editor.remind", "Reminder")}</div>
     <div class="notice-line">${t("editor.remind_at", "At")}<select id="reminderKind">
       <option value="before_start">${t("editor.remind.before_start", "Before start")}</option>
       <option value="after_start">${t("editor.remind.after_start", "After start")}</option>
       <option value="before_end">${t("editor.remind.before_end", "Before end")}</option>
       <option value="after_end">${t("editor.remind.after_end", "After end")}</option>
-    </select><input id="reminderOffset" type="number" min="0" max="10080" value="${todo.ReminderOffsetMins || 15}"/><select id="reminderUnit"><option value="mins">${t("time.minutes", "minutes")}</option><option value="hours">${t("time.hours", "hours")}</option><option value="days">${t("time.days", "days")}</option></select><span>${t("editor.remind_send", "send reminder")}</span></div>
+    </select><input id="reminderOffset" type="number" min="0" max="10080" value="${offset.value || 0}"/><select id="reminderUnit"><option value="mins" ${offset.unit === "mins" ? "selected" : ""}>${t("time.minutes", "minutes")}</option><option value="hours" ${offset.unit === "hours" ? "selected" : ""}>${t("time.hours", "hours")}</option><option value="days" ${offset.unit === "days" ? "selected" : ""}>${t("time.days", "days")}</option></select><span>${t("editor.remind_send", "send reminder")}</span></div>
   </div>`;
+    }
     if (panel === "priority") return `<div class="editor-panel">
     <div class="panel-caption">${icon("flag", 12)} ${t("editor.priority", "Priority")}</div>
     <div class="priority-row">${[0, 1, 2, 3].map(priorityButtonMarkup).join("")}</div>
@@ -174,8 +191,15 @@ function bindEvents() {
     document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
     document.querySelectorAll("[data-panel]").forEach((btn) => btn.addEventListener("click", () => {
         syncFields();
-        if (panels.has(btn.dataset.panel)) panels.delete(btn.dataset.panel);
-        else panels.add(btn.dataset.panel);
+        if (panels.has(btn.dataset.panel)) {
+            panels.delete(btn.dataset.panel);
+            if (btn.dataset.panel === "notice") todo.ReminderKind = "none";
+        } else {
+            panels.add(btn.dataset.panel);
+            if (btn.dataset.panel === "notice" && (!todo.ReminderKind || todo.ReminderKind === "none")) {
+                todo.ReminderKind = "before_start";
+            }
+        }
         render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-priority]").forEach((btn) => btn.addEventListener("click", () => {
@@ -235,13 +259,14 @@ function syncFields() {
     const end = document.querySelector("#endAt")?.value;
     const kind = document.querySelector("#reminderKind")?.value;
     const offset = document.querySelector("#reminderOffset")?.value;
+    const unit = document.querySelector("#reminderUnit")?.value || "mins";
     if (due !== undefined) todo.DueAt = fromScheduleInput(due, allDay, "start");
     if (end !== undefined) todo.EndAt = fromScheduleInput(end, allDay, "end");
     if (allDay && (due !== undefined || end !== undefined)) {
         normalizeAllDaySchedule(todo);
     }
     if (kind !== undefined) todo.ReminderKind = kind;
-    if (offset !== undefined) todo.ReminderOffsetMins = Number(offset || 0);
+    if (offset !== undefined) todo.ReminderOffsetMins = reminderOffsetMins(offset, unit);
 }
 
 async function save(event) {
@@ -276,7 +301,7 @@ async function bootstrapEditor() {
     panels.clear();
     if (id > 0) {
         const next = await callWithTimeout("GetTodo", 12000, id);
-        todo = normalizeTodoFields({...todo, ...next});
+        todo = {...blankTodo(), ...normalizeTodoFields({...next})};
         inferAllDayFromSchedule(todo);
         todo.ParentID = Number(todo.ParentID ?? todo.parent_id ?? 0);
         if (todo.ParentID > 0) {

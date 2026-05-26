@@ -116,6 +116,7 @@ func normalizeImportedSettings(s model.Settings) model.Settings {
 	if s.LogLevel == "" {
 		s.LogLevel = model.LogLevelAuto
 	}
+	s.LogRetentionDays = model.NormalizeLogRetentionDays(s.LogRetentionDays)
 	if s.ThemeSeason == "" {
 		s.ThemeSeason = d.ThemeSeason
 	}

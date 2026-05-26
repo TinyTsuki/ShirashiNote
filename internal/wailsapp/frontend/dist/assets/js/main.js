@@ -760,6 +760,11 @@ window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
 });
+setInterval(() => {
+    if (!["all", "today", "upcoming", "done"].includes(state.active)) return;
+    if (!document.querySelector(".main-window .scroll-area")) return;
+    render({preserveScroll: true});
+}, 45000);
 watchThemeChanges(() => render({preserveScroll: true}));
 renderBoot();
 load().catch(renderBootError);

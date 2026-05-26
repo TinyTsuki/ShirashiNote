@@ -106,6 +106,7 @@ function overlayTab() {
 
 function systemTab() {
     const logLevel = settingValue(settings, "LogLevel", "log_level", "auto");
+    const logRetentionDays = Math.max(1, Math.min(3650, Number(settingValue(settings, "LogRetentionDays", "log_retention_days", 14)) || 14));
     return `<div class="settings-list">
       <span class="setting-group-title">${t("settings.log_level", "SQLite 日志调试级别")}</span>
       <div class="setting-line"><select id="logLevel">
@@ -116,6 +117,7 @@ function systemTab() {
         <option value="warn" ${logLevel === "warn" ? "selected" : ""}>warn</option>
         <option value="error" ${logLevel === "error" ? "selected" : ""}>error</option>
       </select></div>
+      <div class="setting-line"><span>${t("settings.log_retention_days", "Log retention")}</span><input id="logRetentionDays" type="number" min="1" max="3650" step="1" value="${logRetentionDays}"/></div>
       <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.log_hint", "日志能极佳地定位任务提醒偏移问题。")}</span></div>
     </div>`;
 }
@@ -131,6 +133,7 @@ function bindEvents() {
     document.querySelector("#uiLanguage")?.addEventListener("change", persistFromForm);
     document.querySelector("#closeAction")?.addEventListener("change", persistFromForm);
     document.querySelector("#logLevel")?.addEventListener("change", persistFromForm);
+    document.querySelector("#logRetentionDays")?.addEventListener("change", persistFromForm);
     document.querySelector("#windowMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
@@ -172,6 +175,9 @@ function collectFormSettings() {
     const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(settings, "UILanguage", "ui_language", "auto");
     const closeAction = document.querySelector("#closeAction")?.value || settingValue(settings, "CloseAction", "close_action", "ask");
     const logLevel = document.querySelector("#logLevel")?.value || settingValue(settings, "LogLevel", "log_level", "auto");
+    let logRetentionDays = Math.floor(Number(document.querySelector("#logRetentionDays")?.value ?? settingValue(settings, "LogRetentionDays", "log_retention_days", 14)));
+    if (!Number.isFinite(logRetentionDays) || logRetentionDays <= 0) logRetentionDays = 14;
+    logRetentionDays = Math.min(3650, logRetentionDays);
     let overlayListLimit = Math.floor(Number(document.querySelector("#overlayListLimit")?.value ?? settingValue(settings, "OverlayListLimit", "overlay_list_limit", 0)));
     if (!Number.isFinite(overlayListLimit) || overlayListLimit < 0) overlayListLimit = 0;
     overlayListLimit = Math.min(500, overlayListLimit);
@@ -196,6 +202,8 @@ function collectFormSettings() {
         close_remember: closeAction !== "ask",
         LogLevel: logLevel,
         log_level: logLevel,
+        LogRetentionDays: logRetentionDays,
+        log_retention_days: logRetentionDays,
         OverlayListLimit: overlayListLimit,
         overlay_list_limit: overlayListLimit,
         OverlayThroughButtonEnabled: overlayThroughButtonEnabled,

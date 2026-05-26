@@ -75,6 +75,7 @@ type Settings struct {
 	NotifyDesktop     bool
 	NotifyDialog      bool
 	LogLevel          LogLevel    `json:"log_level,omitempty"`
+	LogRetentionDays  int         `json:"log_retention_days,omitempty"`
 	Autostart         bool        `json:"autostart,omitempty"`
 	CloseAction       CloseAction `json:"close_action,omitempty"`
 	CloseRemember     bool        `json:"close_remember,omitempty"`
@@ -105,10 +106,21 @@ func DefaultSettings() Settings {
 		NotifyDesktop:               true,
 		NotifyDialog:                false,
 		LogLevel:                    LogLevelAuto,
+		LogRetentionDays:            14,
 		Autostart:                   false,
 		CloseAction:                 CloseActionAsk,
 		CloseRemember:               false,
 	}
+}
+
+func NormalizeLogRetentionDays(n int) int {
+	if n <= 0 {
+		return DefaultSettings().LogRetentionDays
+	}
+	if n > 3650 {
+		return 3650
+	}
+	return n
 }
 
 // NormalizeOverlayAlpha 限制为合理区间 [40, 255]

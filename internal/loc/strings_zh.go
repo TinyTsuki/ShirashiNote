@@ -316,6 +316,7 @@ var stringsZH = map[string]string{
 	"settings.reset_title":          "恢复默认设置？",
 	"settings.reset_confirm":        "将常规偏好恢复为默认值，浮窗与日志设置不受影响。",
 	"settings.log_hint":             "日志能极佳地定位任务提醒偏移问题。",
+	"settings.log_retention_days":   "日志保留天数",
 	"theme.group.plant":             "植物系列",
 	"theme.group.season":            "季节系列",
 	"app.load_failed":               "加载失败",

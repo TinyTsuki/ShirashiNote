@@ -318,6 +318,7 @@ var stringsEN = map[string]string{
 	"settings.reset_title":          "Reset to defaults?",
 	"settings.reset_confirm":        "Only general preferences will be reset; overlay and log settings stay unchanged.",
 	"settings.log_hint":             "Logs help diagnose reminder timing issues.",
+	"settings.log_retention_days":   "Keep logs for days",
 	"theme.group.plant":             "Botanical",
 	"theme.group.season":            "Seasons",
 	"app.load_failed":               "Load failed",

@@ -20,7 +20,6 @@ import (
 	"vanilla.xin/shirashi/internal/backup"
 	"vanilla.xin/shirashi/internal/loc"
 	"vanilla.xin/shirashi/internal/logx"
-	"vanilla.xin/shirashi/internal/meta"
 	"vanilla.xin/shirashi/internal/model"
 	"vanilla.xin/shirashi/internal/paths"
 	"vanilla.xin/shirashi/internal/platform"
@@ -54,6 +53,7 @@ type App struct {
 	dockMu     sync.Mutex
 	traceMu    sync.Mutex
 	traceFile  *os.File
+	traceDate  string
 	traceSeq   atomic.Int64
 	confirmSeq atomic.Int64
 
@@ -157,8 +157,13 @@ func (a *App) LogWebError(page, message, stack string) {
 }
 
 func (a *App) ensureTraceFileLocked() {
-	if a.traceFile != nil {
+	date := time.Now().Format("2006-01-02")
+	if a.traceFile != nil && a.traceDate == date {
 		return
+	}
+	if a.traceFile != nil {
+		_ = a.traceFile.Close()
+		a.traceFile = nil
 	}
 	dataDir, err := paths.DataDir()
 	if err != nil {
@@ -168,11 +173,12 @@ func (a *App) ensureTraceFileLocked() {
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		return
 	}
-	f, err := os.OpenFile(filepath.Join(logDir, "window-debug.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(logDir, "window-debug-"+date+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
 	a.traceFile = f
+	a.traceDate = date
 }
 
 func (a *App) traceLogf(tag, format string, args ...any) {
@@ -185,6 +191,44 @@ func (a *App) traceLogf(tag, format string, args ...any) {
 		_, _ = a.traceFile.WriteString(text)
 	}
 	logx.L.Debug("window-trace", "tag", tag, "line", line)
+}
+
+func (a *App) applyLogging(set model.Settings) {
+	if dataDir, err := paths.DataDir(); err == nil {
+		logx.ApplyWithDir(set.LogLevel, dataDir, set.LogRetentionDays)
+		cleanupWindowDebugLogs(filepath.Join(dataDir, "logs"), set.LogRetentionDays)
+		return
+	}
+	logx.Apply(set.LogLevel)
+}
+
+func cleanupWindowDebugLogs(logDir string, retentionDays int) {
+	entries, err := os.ReadDir(logDir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().AddDate(0, 0, -model.NormalizeLogRetentionDays(retentionDays))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if name == "window-debug.log" {
+			if info, err := entry.Info(); err == nil && info.ModTime().Before(cutoff) {
+				_ = os.Remove(filepath.Join(logDir, name))
+			}
+			continue
+		}
+		if !strings.HasPrefix(name, "window-debug-") || !strings.HasSuffix(name, ".log") {
+			continue
+		}
+		dateText := strings.TrimSuffix(strings.TrimPrefix(name, "window-debug-"), ".log")
+		t, err := time.ParseInLocation("2006-01-02", dateText, time.Local)
+		if err != nil || !t.Before(cutoff) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(logDir, name))
+	}
 }
 
 func (a *App) traceWindowOp(op string, fn func()) {
@@ -217,7 +261,12 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 		logx.L.Error("load settings failed", "err", err)
 		set = model.DefaultSettings()
 	}
-	logx.Apply(set.LogLevel)
+	a.applyLogging(set)
+	if exe, err := os.Executable(); err == nil {
+		if err := platform.SetAutostart(set.Autostart, exe, autostartArg); err != nil {
+			logx.L.Warn("sync autostart failed", "err", err)
+		}
+	}
 	if dataDir, err := paths.DataDir(); err == nil {
 		_, _ = paths.LocaleDir()
 		loc.Init(dataDir, string(set.UILanguage))
@@ -243,7 +292,14 @@ func (a *App) ServiceShutdown() error {
 	if a.dockGeomFlushCancel != nil {
 		a.dockGeomFlushCancel()
 	}
-	a.saveTaskDockGeometry()
+	a.mu.Lock()
+	floatingVisible := a.floatingVisible
+	a.mu.Unlock()
+	if floatingVisible {
+		a.saveTaskDockGeometry()
+	} else {
+		a.persistTaskDockOpen(false)
+	}
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -292,6 +348,7 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	in.UILanguage = model.NormalizeUILang(string(in.UILanguage))
 	in.WindowMode = model.NormalizeWindowMode(string(in.WindowMode))
 	in.CloseAction = model.NormalizeCloseAction(string(in.CloseAction))
+	in.LogRetentionDays = model.NormalizeLogRetentionDays(in.LogRetentionDays)
 	if in.OverlayAlpha == 0 {
 		in.OverlayAlpha = model.DefaultSettings().OverlayAlpha
 	}
@@ -304,20 +361,20 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	if err := a.store.SaveSettings(ctx, in); err != nil {
 		return model.Settings{}, err
 	}
-	if meta.ReleaseBuild && logx.IsProd() {
-		if exe, err := os.Executable(); err == nil {
-			_ = platform.SetAutostart(in.Autostart, exe)
+	if exe, err := os.Executable(); err == nil {
+		if err := platform.SetAutostart(in.Autostart, exe, autostartArg); err != nil {
+			logx.L.Warn("set autostart failed", "err", err)
 		}
 	}
 	if a.loop != nil {
 		a.loop.SetPolicy(reminder.PolicyFromSettings(in))
 		a.loop.ResetSeen()
 	}
-	logx.Apply(in.LogLevel)
 	out, err := a.store.Settings(ctx)
 	if err != nil {
 		return model.Settings{}, err
 	}
+	a.applyLogging(out)
 	if dataDir, err := paths.DataDir(); err == nil {
 		_, _ = paths.LocaleDir()
 		loc.Init(dataDir, string(out.UILanguage))
@@ -535,6 +592,17 @@ func (a *App) OpenTaskDock() {
 	})
 }
 
+// RestoreFloatingIfNeeded 按上次退出时记住的浮窗开启状态恢复任务浮窗。
+func (a *App) RestoreFloatingIfNeeded() {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	set, err := a.store.Settings(ctx)
+	if err != nil || !set.OverlayOpen {
+		return
+	}
+	a.OpenTaskDock()
+}
+
 // openTaskDockSync 同步路径：若窗口已存在则显示并恢复几何；否则创建、挂接 resize/move 事件并落盘位置。
 func (a *App) openTaskDockSync() {
 	a.dockMu.Lock()
@@ -628,6 +696,7 @@ func (a *App) closeTaskDockSync() {
 		a.mu.Lock()
 		a.floatingVisible = false
 		a.mu.Unlock()
+		a.persistTaskDockOpen(false)
 		a.notifyTrayMenuUI()
 	})
 }
@@ -693,6 +762,17 @@ func (a *App) saveTaskDockGeometry() {
 	} else {
 		set.OverlayH = b.Height
 	}
+	_ = a.store.SaveSettings(ctx, set)
+}
+
+func (a *App) persistTaskDockOpen(open bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	set, err := a.store.Settings(ctx)
+	if err != nil {
+		return
+	}
+	set.OverlayOpen = open
 	_ = a.store.SaveSettings(ctx, set)
 }
 
@@ -1485,7 +1565,7 @@ func (a *App) ImportBackup() (AppState, error) {
 		a.loop.SetPolicy(reminder.PolicyFromSettings(*set))
 		a.loop.ResetSeen()
 	}
-	logx.Apply(set.LogLevel)
+	a.applyLogging(*set)
 	state, err := a.State()
 	if err != nil {
 		return AppState{}, err
@@ -1589,6 +1669,14 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 		td.RecurUntil = t
 	}
 	normalizeAllDayBounds(&td)
+	if td.ReminderKind != model.ReminderNone {
+		if (td.ReminderKind == model.ReminderBeforeStart || td.ReminderKind == model.ReminderAfterStart) && td.DueAt == nil {
+			return model.Todo{}, errors.New("start time is required for this reminder")
+		}
+		if (td.ReminderKind == model.ReminderBeforeEnd || td.ReminderKind == model.ReminderAfterEnd) && td.EndAt == nil {
+			return model.Todo{}, errors.New("end time is required for this reminder")
+		}
+	}
 	return td, nil
 }
 

@@ -200,6 +200,10 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 			out.NotifyDialog = v == "1" || v == "true"
 		case "log_level":
 			out.LogLevel = model.NormalizeLogLevel(v)
+		case "log_retention_days":
+			if n, err := strconv.Atoi(v); err == nil {
+				out.LogRetentionDays = model.NormalizeLogRetentionDays(n)
+			}
 		case "close_action":
 			out.CloseAction = model.NormalizeCloseAction(v)
 		case "close_remember":
@@ -243,6 +247,7 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	if out.OverlayTextAlpha == 0 {
 		out.OverlayTextAlpha = model.DefaultSettings().OverlayTextAlpha
 	}
+	out.LogRetentionDays = model.NormalizeLogRetentionDays(out.LogRetentionDays)
 	if !quietHoursKeySeen {
 		out.QuietHoursEnabled = strings.TrimSpace(out.QuietStart) != "" && strings.TrimSpace(out.QuietEnd) != ""
 	}
@@ -345,6 +350,9 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 		ll = string(model.LogLevelAuto)
 	}
 	if err := upsert("log_level", ll); err != nil {
+		return err
+	}
+	if err := upsert("log_retention_days", strconv.Itoa(model.NormalizeLogRetentionDays(st.LogRetentionDays))); err != nil {
 		return err
 	}
 	if err := upsert("close_action", string(model.NormalizeCloseAction(string(st.CloseAction)))); err != nil {
@@ -731,6 +739,9 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		ll = string(model.LogLevelAuto)
 	}
 	if err := upsert("log_level", ll); err != nil {
+		return err
+	}
+	if err := upsert("log_retention_days", strconv.Itoa(model.NormalizeLogRetentionDays(st.LogRetentionDays))); err != nil {
 		return err
 	}
 	if err := upsert("close_action", string(model.NormalizeCloseAction(string(st.CloseAction)))); err != nil {

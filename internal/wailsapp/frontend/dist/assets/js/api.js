@@ -286,6 +286,10 @@ export function normalizeTodoFields(todo) {
     todo.DueAt = firstScheduleValue(todo.DueAt, todo.due_at);
     todo.EndAt = firstScheduleValue(todo.EndAt, todo.end_at);
     todo.AllDay = Boolean(todo.AllDay || todo.all_day);
+    todo.ReminderKind = todo.ReminderKind ?? todo.reminder_kind ?? "none";
+    todo.ReminderOffsetMins = Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 0);
+    todo.ReminderDesktop = todo.ReminderDesktop ?? todo.reminder_desktop ?? true;
+    todo.ReminderDialog = todo.ReminderDialog ?? todo.reminder_dialog ?? false;
     return todo;
 }
 
@@ -448,7 +452,7 @@ export function todoSavePayload(todo) {
         RecurEnd: todo.RecurEnd ?? todo.recur_end ?? "never",
         RecurUntil: todo.RecurUntil ?? todo.recur_until ?? "",
         RecurTimesLeft: Number(todo.RecurTimesLeft ?? todo.recur_times_left ?? 0),
-        ReminderKind: todo.ReminderKind ?? todo.reminder_kind ?? "before_start",
+        ReminderKind: todo.ReminderKind ?? todo.reminder_kind ?? "none",
         ReminderOffsetMins: Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 15),
         ReminderDesktop: todo.ReminderDesktop ?? todo.reminder_desktop ?? true,
         ReminderDialog: todo.ReminderDialog ?? todo.reminder_dialog ?? false,
@@ -472,7 +476,7 @@ export function blankTodo() {
         RecurEnd: "never",
         RecurUntil: "",
         RecurTimesLeft: 0,
-        ReminderKind: "before_start",
+        ReminderKind: "none",
         ReminderOffsetMins: 15,
         ReminderDesktop: true,
         ReminderDialog: false,
@@ -529,6 +533,7 @@ const mockSettings = {
     UILanguage: "auto",
     WindowMode: "normal",
     LogLevel: "auto",
+    LogRetentionDays: 14,
     OverlayAlpha: 220,
     OverlayTextAlpha: 255,
     OverlayListLimit: 0,

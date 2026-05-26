@@ -4,6 +4,7 @@ package wailsapp
 import (
 	"embed"
 	"os"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -18,9 +19,12 @@ import (
 //go:embed all:frontend/dist
 var frontend embed.FS
 
+const autostartArg = "--shirashi-autostart"
+
 // Run 创建 App 服务、配置单实例与资源服务，打开主窗口并进入事件循环；阻塞直到应用退出。
 func Run() error {
 	disableExternalFrontendServer()
+	autostartLaunch := isAutostartLaunch(os.Args)
 	service, err := NewApp()
 	if err != nil {
 		return err
@@ -34,7 +38,11 @@ func Run() error {
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "vanilla.xin.shirashi",
-			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if isAutostartLaunch(data.Args) {
+					service.RestoreFloatingIfNeeded()
+					return
+				}
 				service.OpenMain()
 			},
 			ExitCode: 0,
@@ -55,6 +63,7 @@ func Run() error {
 		MinWidth:                   760,
 		MinHeight:                  520,
 		Frameless:                  true,
+		Hidden:                     autostartLaunch,
 		BackgroundType:             application.BackgroundTypeSolid,
 		BackgroundColour:           application.NewRGB(209, 209, 214),
 		DevToolsEnabled:            false,
@@ -70,7 +79,20 @@ func Run() error {
 	})
 	setupTray(app, service)
 	setupDockMenu(app)
+	go func() {
+		time.Sleep(350 * time.Millisecond)
+		service.RestoreFloatingIfNeeded()
+	}()
 	return app.Run()
+}
+
+func isAutostartLaunch(args []string) bool {
+	for _, arg := range args[1:] {
+		if arg == autostartArg {
+			return true
+		}
+	}
+	return false
 }
 
 // disableExternalFrontendServer 在打包运行时清掉外部前端开发服务器地址，避免误连 dev server。
