@@ -5,127 +5,144 @@ import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
 let settings = {};
-let draft = null;
 let i18n = {};
+let activeTab = "general";
+let saving = false;
 installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
+const tabs = [
+    ["general", "⚙️", "General"],
+    ["overlay", "🪟", "Overlay"],
+    ["system", "🔌", "Logs"],
+];
+
 function render(options = {}) {
-    const scroll = document.querySelector(".scroll-area");
+    const scroll = document.querySelector(".settings-tab-panel");
     const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
     applyStoredTheme();
     applyI18n(i18n);
-    const st = ensureDraft();
-    const overlayAlpha = settingValue(st, "OverlayAlpha", "overlay_alpha", 220);
-    const textAlpha = settingValue(st, "OverlayTextAlpha", "overlay_text_alpha", 255);
-    const windowMode = settingValue(st, "WindowMode", "window_mode", "normal");
-    const uiLanguage = settingValue(st, "UILanguage", "ui_language", "auto");
-    const closeAction = settingValue(st, "CloseAction", "close_action", "ask");
-    const logLevel = settingValue(st, "LogLevel", "log_level", "auto");
-    const overlayThroughButtonEnabled = Boolean(settingValue(st, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
-    const overlayListLimitVal = (() => {
-        const v = Math.floor(Number(st.OverlayListLimit ?? st.overlay_list_limit ?? 0));
-        if (!Number.isFinite(v) || v < 0) return 0;
-        return Math.min(500, v);
-    })();
     document.querySelector("#settingsApp").innerHTML = `
-    <section class="window editor-window">
+    <section class="window editor-window settings-window">
       <header class="titlebar">
-        <div class="brand"><span class="brand-mark">${icon("archive", 11)}</span><span class="brand-text">SHIRASHI</span></div>
-        <div class="titlebar-title">${t("settings.title", "Settings")}</div>
-        <div class="window-controls">
-          <button class="control-btn" data-window="Minimise" title="${t("window.minimise", "Minimise")}">${icon("minimize", 12)}</button>
+        <div class="titlebar-left">
+          ${icon("settings", 16)}
+          <div class="titlebar-title">${t("settings.title", "设置中心")}</div>
+        </div>
+        <div class="titlebar-actions window-controls">
           <button class="control-btn close" data-window="Close" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
         </div>
       </header>
-      <div class="scroll-area">
-        <section class="panel">
-          <header class="panel-head">
-            <h1 class="page-title">${t("settings.title", "Settings")}</h1>
-            ${settingActionButtons()}
-          </header>
-          <div class="section-title muted-title">${t("settings.group_basic", "General")}</div>
-          <div class="settings-list">
-            <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${st.Autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
-            <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${st.NotifyDesktop !== false ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
-            <div class="setting-line"><span>${t("settings.ui_lang", "Language")}</span><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
-            <div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
-              <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
-              <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
-              <option value="quit" ${closeAction === "quit" ? "selected" : ""}>${t("close.default_quit", "Exit app")}</option>
-            </select></div>
-            <div class="setting-line"><span>${t("settings.log_level", "Log level")}</span><select id="logLevel">
-              <option value="off" ${logLevel === "off" ? "selected" : ""}>off</option>
-              <option value="auto" ${logLevel === "auto" ? "selected" : ""}>auto</option>
-              <option value="debug" ${logLevel === "debug" ? "selected" : ""}>debug</option>
-              <option value="info" ${logLevel === "info" ? "selected" : ""}>info</option>
-              <option value="warn" ${logLevel === "warn" ? "selected" : ""}>warn</option>
-              <option value="error" ${logLevel === "error" ? "selected" : ""}>error</option>
-            </select></div>
-          </div>
-          <div class="section-title muted-title">${t("settings.group_overlay", "Overlay")}</div>
-          <div class="settings-list">
-            <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="40" max="255" value="${overlayAlpha}"/><strong>${Math.round((overlayAlpha / 255) * 100)}%</strong></div>
-            <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="40" max="255" value="${textAlpha}"/><strong>${Math.round((textAlpha / 255) * 100)}%</strong></div>
-            <div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
-              <option value="topmost" ${windowMode === "topmost" ? "selected" : ""}>${t("settings.mode.top", "Always on top")}</option>
-              <option value="normal" ${windowMode === "normal" ? "selected" : ""}>${t("settings.mode.normal", "Normal")}</option>
-              <option value="desktop" ${windowMode === "desktop" ? "selected" : ""}>${t("settings.mode.desktop", "Desktop")}</option>
-            </select></div>
-            <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
-            <div class="setting-line"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><label for="overlayThroughButtonEnabled">${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</label></div>
-            <div class="setting-line muted-title" style="font-size:12px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks.")}</span></div>
-          </div>
-        </section>
+      <div class="settings-layout">
+        <div class="settings-tabs">
+          ${tabs.map(([id, emoji, label]) => `<button class="settings-tab-btn ${activeTab === id ? "active" : ""}" data-settings-tab="${id}" type="button">${emoji} ${t(`settings.tab.${id}`, label)}</button>`).join("")}
+        </div>
+        <div class="settings-tab-panel">${tabContent()}</div>
       </div>
+      <footer class="settings-footer">
+        <span>${t("settings.footer", "底层架构: Go + SQLite + Wails v3")}</span>
+      </footer>
     </section>
   `;
     bindEvents();
     if (options.preserveScroll) {
-        const nextScroll = document.querySelector(".scroll-area");
+        const nextScroll = document.querySelector(".settings-tab-panel");
         if (nextScroll) nextScroll.scrollTop = scrollTop;
     }
     call("RefreshWindowHitArea", "settings").catch(() => {
     });
 }
 
-function bindEvents() {
-    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
-    document.querySelector("#autostart").addEventListener("change", updateDraftFromForm);
-    document.querySelector("#notify").addEventListener("change", updateDraftFromForm);
-    document.querySelector("#uiLanguage").addEventListener("change", updateDraftFromForm);
-    document.querySelector("#closeAction").addEventListener("change", updateDraftFromForm);
-    document.querySelector("#logLevel").addEventListener("change", updateDraftFromForm);
-    document.querySelector("#windowMode").addEventListener("change", updateDraftFromForm);
-    document.querySelector("#overlayListLimit")?.addEventListener("change", updateDraftFromForm);
-    document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", updateDraftFromForm);
-    document.querySelectorAll("[data-settings-action]").forEach((btn) => btn.addEventListener("click", handleSettingsAction));
-    document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
-        updateRangeLabel(event);
-        updateDraftFromForm();
-    }));
+function tabContent() {
+    if (activeTab === "overlay") return overlayTab();
+    if (activeTab === "system") return systemTab();
+    return generalTab();
 }
 
-function settingActionButtons() {
-    return `<div class="setting-actions title-actions">
-    <button class="icon-only" data-settings-action="save" title="${t("settings.save", "Save")}">${icon("check", 16)}</button>
-    <button class="icon-only" data-settings-action="cancel" title="${t("settings.cancel", "Cancel")}">${icon("close", 16)}</button>
-    <button class="icon-only" data-settings-action="reset" title="${t("settings.reset", "Reset")}">${icon("reset", 16)}</button>
-  </div>`;
+function generalTab() {
+    const uiLanguage = settingValue(settings, "UILanguage", "ui_language", "auto");
+    const closeAction = settingValue(settings, "CloseAction", "close_action", "ask");
+    return `<div class="settings-list">
+      <span class="setting-group-title">${t("settings.ui_lang", "默认语言 (Language)")}</span>
+      <div class="setting-line"><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
+      <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${settings.Autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
+      <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${settings.NotifyDesktop !== false ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
+      <div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
+        <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
+        <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
+        <option value="quit" ${closeAction === "quit" ? "selected" : ""}>${t("close.default_quit", "Exit app")}</option>
+      </select></div>
+      <div class="setting-line settings-reset-line">
+        <button class="settings-reset-btn" data-settings-action="reset" type="button">${icon("reset", 14)} ${t("settings.reset", "Reset")}</button>
+        <div class="muted-title" style="font-size:11px;margin-top:8px">${t("settings.reset_hint", "恢复语言、自启、通知与关闭行为等常规设置为默认值。")}</div>
+      </div>
+    </div>`;
+}
+
+function overlayTab() {
+    const overlayAlpha = settingValue(settings, "OverlayAlpha", "overlay_alpha", 220);
+    const textAlpha = settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255);
+    const windowMode = settingValue(settings, "WindowMode", "window_mode", "normal");
+    const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
+    const overlayListLimitVal = (() => {
+        const v = Math.floor(Number(settings.OverlayListLimit ?? settings.overlay_list_limit ?? 0));
+        if (!Number.isFinite(v) || v < 0) return 0;
+        return Math.min(500, v);
+    })();
+    return `<div class="settings-list">
+      <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="40" max="255" value="${overlayAlpha}"/><strong>${Math.round((overlayAlpha / 255) * 100)}%</strong></div>
+      <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="40" max="255" value="${textAlpha}"/><strong>${Math.round((textAlpha / 255) * 100)}%</strong></div>
+      <div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
+        <option value="topmost" ${windowMode === "topmost" ? "selected" : ""}>${t("settings.mode.top", "Always on top")}</option>
+        <option value="normal" ${windowMode === "normal" ? "selected" : ""}>${t("settings.mode.normal", "Normal")}</option>
+        <option value="desktop" ${windowMode === "desktop" ? "selected" : ""}>${t("settings.mode.desktop", "Desktop")}</option>
+      </select></div>
+      <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
+      <div class="setting-line"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><label for="overlayThroughButtonEnabled">${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</label></div>
+      <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks.")}</span></div>
+    </div>`;
+}
+
+function systemTab() {
+    const logLevel = settingValue(settings, "LogLevel", "log_level", "auto");
+    return `<div class="settings-list">
+      <span class="setting-group-title">${t("settings.log_level", "SQLite 日志调试级别")}</span>
+      <div class="setting-line"><select id="logLevel">
+        <option value="off" ${logLevel === "off" ? "selected" : ""}>off</option>
+        <option value="auto" ${logLevel === "auto" ? "selected" : ""}>auto</option>
+        <option value="debug" ${logLevel === "debug" ? "selected" : ""}>debug</option>
+        <option value="info" ${logLevel === "info" ? "selected" : ""}>info</option>
+        <option value="warn" ${logLevel === "warn" ? "selected" : ""}>warn</option>
+        <option value="error" ${logLevel === "error" ? "selected" : ""}>error</option>
+      </select></div>
+      <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.log_hint", "日志能极佳地定位任务提醒偏移问题。")}</span></div>
+    </div>`;
+}
+
+function bindEvents() {
+    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
+    document.querySelectorAll("[data-settings-tab]").forEach((btn) => btn.addEventListener("click", () => {
+        activeTab = btn.dataset.settingsTab;
+        render({preserveScroll: false});
+    }));
+    document.querySelector("#autostart")?.addEventListener("change", persistFromForm);
+    document.querySelector("#notify")?.addEventListener("change", persistFromForm);
+    document.querySelector("#uiLanguage")?.addEventListener("change", persistFromForm);
+    document.querySelector("#closeAction")?.addEventListener("change", persistFromForm);
+    document.querySelector("#logLevel")?.addEventListener("change", persistFromForm);
+    document.querySelector("#windowMode")?.addEventListener("change", persistFromForm);
+    document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
+    document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelector("[data-settings-action='reset']")?.addEventListener("click", resetGeneralSettings);
+    document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
+        updateRangeLabel(event);
+        persistFromForm();
+    }));
 }
 
 function settingValue(source, pascalKey, snakeKey, fallback) {
     const value = source?.[pascalKey] ?? source?.[snakeKey];
     return value === undefined || value === null || value === "" ? fallback : value;
-}
-
-function cloneSettings(source) {
-    return {...(source || {})};
-}
-
-function ensureDraft() {
-    if (!draft) draft = cloneSettings(settings);
-    return draft;
 }
 
 function visibleSettingsDefaults() {
@@ -134,22 +151,10 @@ function visibleSettingsDefaults() {
         NotifyDesktop: true,
         UILanguage: "auto",
         ui_language: "auto",
-        OverlayAlpha: 220,
-        overlay_alpha: 220,
-        OverlayTextAlpha: 255,
-        overlay_text_alpha: 255,
-        WindowMode: "normal",
-        window_mode: "normal",
         CloseAction: "ask",
         close_action: "ask",
         CloseRemember: false,
         close_remember: false,
-        LogLevel: "auto",
-        log_level: "auto",
-        OverlayListLimit: 0,
-        overlay_list_limit: 0,
-        OverlayThroughButtonEnabled: true,
-        overlay_through_button_enabled: true,
     };
 }
 
@@ -159,22 +164,23 @@ function updateRangeLabel(event) {
     if (label) label.textContent = `${Math.round((Number(input.value) / 255) * 100)}%`;
 }
 
-function updateDraftFromForm() {
-    const base = ensureDraft();
-    const overlayAlpha = Number(document.querySelector("#overlayAlpha")?.value || settingValue(base, "OverlayAlpha", "overlay_alpha", 220));
-    const overlayTextAlpha = Number(document.querySelector("#overlayTextAlpha")?.value || settingValue(base, "OverlayTextAlpha", "overlay_text_alpha", 255));
-    const windowMode = document.querySelector("#windowMode")?.value || settingValue(base, "WindowMode", "window_mode", "normal");
-    const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(base, "UILanguage", "ui_language", "auto");
-    const closeAction = document.querySelector("#closeAction")?.value || settingValue(base, "CloseAction", "close_action", "ask");
-    const logLevel = document.querySelector("#logLevel")?.value || settingValue(base, "LogLevel", "log_level", "auto");
-    let overlayListLimit = Math.floor(Number(document.querySelector("#overlayListLimit")?.value ?? ""));
+function collectFormSettings() {
+    const overlayAlpha = Number(document.querySelector("#overlayAlpha")?.value || settingValue(settings, "OverlayAlpha", "overlay_alpha", 220));
+    const overlayTextAlpha = Number(document.querySelector("#overlayTextAlpha")?.value || settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255));
+    const windowMode = document.querySelector("#windowMode")?.value || settingValue(settings, "WindowMode", "window_mode", "normal");
+    const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(settings, "UILanguage", "ui_language", "auto");
+    const closeAction = document.querySelector("#closeAction")?.value || settingValue(settings, "CloseAction", "close_action", "ask");
+    const logLevel = document.querySelector("#logLevel")?.value || settingValue(settings, "LogLevel", "log_level", "auto");
+    let overlayListLimit = Math.floor(Number(document.querySelector("#overlayListLimit")?.value ?? settingValue(settings, "OverlayListLimit", "overlay_list_limit", 0)));
     if (!Number.isFinite(overlayListLimit) || overlayListLimit < 0) overlayListLimit = 0;
     overlayListLimit = Math.min(500, overlayListLimit);
-    const overlayThroughButtonEnabled = Boolean(document.querySelector("#overlayThroughButtonEnabled")?.checked);
-    draft = {
-        ...base,
-        Autostart: document.querySelector("#autostart").checked,
-        NotifyDesktop: document.querySelector("#notify").checked,
+    const overlayThroughButtonEnabled = document.querySelector("#overlayThroughButtonEnabled")
+        ? Boolean(document.querySelector("#overlayThroughButtonEnabled").checked)
+        : Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
+    return {
+        ...settings,
+        Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settings.Autostart),
+        NotifyDesktop: document.querySelector("#notify") ? Boolean(document.querySelector("#notify").checked) : settings.NotifyDesktop !== false,
         UILanguage: uiLanguage,
         ui_language: uiLanguage,
         OverlayAlpha: overlayAlpha,
@@ -194,34 +200,69 @@ function updateDraftFromForm() {
         OverlayThroughButtonEnabled: overlayThroughButtonEnabled,
         overlay_through_button_enabled: overlayThroughButtonEnabled,
     };
-    return draft;
 }
 
-async function handleSettingsAction(event) {
-    const action = event.currentTarget.dataset.settingsAction;
-    if (action === "cancel") {
-        draft = cloneSettings(settings);
-        render({preserveScroll: true});
-        return;
-    }
-    if (action === "reset") {
-        draft = {...ensureDraft(), ...visibleSettingsDefaults()};
-        render({preserveScroll: true});
-        return;
-    }
-    if (action === "save") {
-        await save();
-        render({preserveScroll: true});
+async function persistFromForm() {
+    if (saving) return;
+    saving = true;
+    try {
+        const next = collectFormSettings();
+        settings = await call("SaveSettings", next);
+        const fresh = await call("State");
+        settings = fresh.Settings || settings;
+        i18n = fresh.I18N || fresh.i18n || i18n;
+        applyI18n(i18n);
+    } finally {
+        saving = false;
     }
 }
 
-async function save() {
-    const next = updateDraftFromForm();
-    settings = await call("SaveSettings", {...settings, ...next});
-    const fresh = await call("State");
-    settings = fresh.Settings || settings;
-    draft = cloneSettings(settings);
-    i18n = fresh.I18N || fresh.i18n || i18n;
+async function resetGeneralSettings() {
+    const ok = await showConfirm(
+        t("settings.reset_title", "恢复默认设置？"),
+        t("settings.reset_confirm", "将常规偏好恢复为默认值，浮窗与日志设置不受影响。"),
+    );
+    if (!ok) return;
+    settings = {...settings, ...visibleSettingsDefaults()};
+    await persistFromForm();
+    render({preserveScroll: true});
+}
+
+function showConfirm(title, message) {
+    return new Promise((resolve) => {
+        const layer = document.createElement("div");
+        layer.className = "confirm-choice";
+        layer.innerHTML = `
+      <div class="confirm-dialog">
+        <strong>${escapeHtml(title)}</strong>
+        <p>${escapeHtml(message)}</p>
+        <div class="close-dialog-actions">
+          <button class="cancel-btn" data-confirm="cancel" type="button">${t("settings.cancel", "Cancel")}</button>
+          <button class="danger-btn" data-confirm="ok" type="button">${t("settings.reset", "Reset")}</button>
+        </div>
+      </div>
+    `;
+        document.body.appendChild(layer);
+        const done = (value) => {
+            layer.remove();
+            resolve(value);
+        };
+        layer.querySelector("[data-confirm='cancel']").addEventListener("click", () => done(false));
+        layer.querySelector("[data-confirm='ok']").addEventListener("click", () => done(true));
+        layer.addEventListener("click", (event) => {
+            if (event.target === layer) done(false);
+        });
+    });
+}
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    }[ch]));
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -229,7 +270,6 @@ watchThemeChanges(() => render({preserveScroll: true}));
 render();
 callWithTimeout("State", 9000).then((state) => {
     settings = state.Settings || {};
-    draft = cloneSettings(settings);
     i18n = state.I18N || state.i18n || {};
     render();
 }).catch(() => render());

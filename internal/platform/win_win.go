@@ -237,8 +237,11 @@ func ApplyDockRoundedRegion(hwnd uintptr) {
 		dpi = d
 	}
 	radius := int32((13 * int32(dpi)) / 96)
-	if radius < 8 {
-		radius = 8
+	if h <= 36 {
+		radius = h / 2
+	}
+	if radius < 4 {
+		radius = 4
 	}
 	hrgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(radius*2), uintptr(radius*2))
 	if hrgn != 0 {

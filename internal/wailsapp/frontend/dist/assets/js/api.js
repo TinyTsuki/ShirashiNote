@@ -225,7 +225,7 @@ export function blankTodo() {
         DueAt: "",
         EndAt: "",
         AllDay: false,
-        ItemColor: "#0d9488",
+        ItemColor: "#EC407A",
         ListBgColor: "",
         Recur: "",
         RecurEnd: "never",
@@ -247,7 +247,7 @@ let mockTodos = [
         Done: false,
         DueAt: new Date().toISOString(),
         EndAt: new Date(Date.now() + 45 * 60000).toISOString(),
-        ItemColor: "#0d9488",
+        ItemColor: "#EC407A",
         ReminderKind: "before_start",
         ReminderOffsetMins: 15
     },
@@ -276,7 +276,7 @@ let mockTodos = [
         Priority: 3,
         Done: false,
         EndAt: new Date(Date.now() - 3600000).toISOString(),
-        ItemColor: "#0d9488"
+        ItemColor: "#1565C0"
     },
 ];
 

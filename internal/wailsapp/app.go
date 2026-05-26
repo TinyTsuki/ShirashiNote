@@ -30,6 +30,18 @@ import (
 
 // 本文件实现 Wails Service「App」：前端通过绑定调用这些方法完成业务与窗口操作。
 
+// dockTitleStripPx 浮窗标题栏高度（与前端 .dock-title、Win32 命中条一致）。
+const dockTitleStripPx = 28
+
+// dockListVerticalPadPx 列表区上下内边距之和（与 .dock-list padding 一致）。
+const dockListVerticalPadPx = 8
+
+// dockRowMinPx 单行待办卡片高度（与 .dock-list .todo-card min-height 一致）。
+const dockRowMinPx = 48
+
+// dockMinExpandedHeightPx 展开态最小窗口高度 = 标题 + 列表边距 + 一行卡片。
+const dockMinExpandedHeightPx = dockTitleStripPx + dockListVerticalPadPx + dockRowMinPx
+
 // App 聚合 SQLite 存储、后台提醒循环，以及任务浮窗相关的窗口状态与 Win32 命中区域。
 type App struct {
 	store     *storage.Store
@@ -84,12 +96,14 @@ type TodoInput struct {
 	ReminderDialog     bool
 }
 
-// AppState 是主界面初始化时一次性拉取的聚合状态：列表、设置、文案与浮窗置顶标记。
+// AppState 是主界面初始化时一次性拉取的聚合状态：列表、设置、文案与浮窗置顶/可见/折叠标记。
 type AppState struct {
-	Todos      []model.Todo
-	Settings   model.Settings
-	I18N       loc.Bundle
-	DockPinned bool
+	Todos           []model.Todo
+	Settings        model.Settings
+	I18N            loc.Bundle
+	DockPinned      bool
+	FloatingVisible bool
+	DockFolded      bool
 }
 
 // NewApp 打开默认路径下的 SQLite，失败则返回错误；此时尚未启动 Wails Service（未跑提醒循环）。
@@ -232,8 +246,10 @@ func (a *App) State() (AppState, error) {
 	}
 	a.mu.Lock()
 	pinned := a.effectiveDockTopLocked(set)
+	visible := a.floatingVisible
+	folded := a.dockFolded
 	a.mu.Unlock()
-	return AppState{Todos: todos, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned}, nil
+	return AppState{Todos: todos, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned, FloatingVisible: visible, DockFolded: folded}, nil
 }
 
 // SaveSettings 校验并归一化设置后写入数据库；同步更新自动启动、日志级别、提醒策略与任务浮窗 Win32 属性。
@@ -427,7 +443,7 @@ func (a *App) openTaskDockSync() {
 	if win != nil {
 		a.restoreTaskDockGeometry(win, set)
 		a.applyTaskDockWindowOptions(win, set)
-		win.SetMinSize(288, 110)
+		win.SetMinSize(288, dockMinExpandedHeightPx)
 		a.mu.Lock()
 		hooked := a.dockResizeHooked
 		if !hooked {
@@ -504,7 +520,7 @@ func (a *App) restoreTaskDockGeometry(win application.Window, set model.Settings
 		Height: set.OverlayH,
 	})
 	a.mu.Lock()
-	if set.OverlayH >= 110 {
+	if set.OverlayH >= dockMinExpandedHeightPx {
 		a.dockExpandedHeight = set.OverlayH
 	}
 	a.mu.Unlock()
@@ -535,8 +551,8 @@ func (a *App) saveTaskDockGeometry() {
 	set.OverlayX = b.X
 	set.OverlayY = b.Y
 	set.OverlayW = b.Width
-	if folded && set.OverlayH < 110 {
-		if expandedHeight >= 110 {
+	if folded && set.OverlayH < dockMinExpandedHeightPx {
+		if expandedHeight >= dockMinExpandedHeightPx {
 			set.OverlayH = expandedHeight
 		} else {
 			set.OverlayH = 360
@@ -562,21 +578,33 @@ func (a *App) SetTaskDockFolded(folded bool) {
 	clickThrough := a.floatingClickThrough
 	a.dockHit.AllowEdgeResize.Store(!clickThrough)
 	a.dockHit.AllowHeightResize.Store(!folded && !clickThrough)
-	if !folded && a.dockExpandedHeight < 110 {
+	if !folded && a.dockExpandedHeight < dockMinExpandedHeightPx {
 		a.dockExpandedHeight = 360
 	}
 	if folded {
 		if bounds.Height > 80 {
 			a.dockExpandedHeight = bounds.Height
 		}
-		bounds.Height = 40
+		bounds.Height = dockTitleStripPx
 	} else {
 		bounds.Height = a.dockExpandedHeight
 	}
 	a.mu.Unlock()
 	a.applyTaskDockResizeConstraints(win, folded, clickThrough)
 	win.SetBounds(bounds)
-	a.RefreshWindowHitArea("taskdock")
+	a.refreshTaskDockChrome(win)
+}
+
+func (a *App) refreshTaskDockChrome(win application.Window) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	set, err := a.store.Settings(ctx)
+	if err != nil {
+		set = model.DefaultSettings()
+	}
+	a.configureDockHit(set)
+	a.applyTaskDockWindowOptions(win, set)
+	a.installDockSubclass(win)
 }
 
 // ToggleFloatingMode 显示/隐藏任务浮窗；阻塞等待 goroutine 内窗口操作结束并返回折叠后的可见性。
@@ -888,16 +916,7 @@ func (a *App) RefreshWindowHitArea(name string) {
 			clickThrough := a.floatingClickThrough
 			a.mu.Unlock()
 			a.applyTaskDockResizeConstraints(win, folded, clickThrough)
-			if folded {
-				bounds := win.Bounds()
-				if bounds.Height != 40 {
-					bounds.Height = 40
-					win.SetBounds(bounds)
-				}
-			}
 		}
-		bounds := win.Bounds()
-		win.SetBounds(bounds)
 		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 			if name == "taskdock" {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -922,7 +941,7 @@ func (a *App) RefreshWindowHitArea(name string) {
 // configureDockHit 将设置中的穿透与窗口模式写入 platform.OverlayHitState，供子类钩子判定可点区域。
 func (a *App) configureDockHit(set model.Settings) {
 	a.dockHit.StripTopPadPx.Store(0)
-	a.dockHit.StripHeightPx.Store(40)
+	a.dockHit.StripHeightPx.Store(dockTitleStripPx)
 	a.dockHit.HeaderLeadPx.Store(160)
 	a.dockHit.HeaderTrailPx.Store(128)
 	if set.OverlayThroughButtonEnabled {
@@ -941,13 +960,13 @@ func (a *App) configureDockHit(set model.Settings) {
 }
 
 func (a *App) applyTaskDockResizeConstraints(win application.Window, folded bool, clickThrough bool) {
+	win.DisableSizeConstraints()
 	if folded {
-		win.SetMinSize(288, 40)
-		win.SetMaxSize(10000, 40)
+		win.SetMinSize(288, dockTitleStripPx)
+		win.SetMaxSize(0, dockTitleStripPx)
 	} else {
-		win.DisableSizeConstraints()
-		win.SetMinSize(288, 110)
-		win.SetMaxSize(10000, 10000)
+		win.SetMinSize(288, dockMinExpandedHeightPx)
+		win.SetMaxSize(0, 0)
 	}
 	win.SetResizable(!clickThrough)
 }
@@ -1083,7 +1102,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 	minHeight := 420
 	if name == "taskdock" {
 		minWidth = 288
-		minHeight = 110
+		minHeight = dockMinExpandedHeightPx
 	}
 	backgroundType := application.BackgroundTypeSolid
 	backgroundColour := application.NewRGB(244, 244, 245)

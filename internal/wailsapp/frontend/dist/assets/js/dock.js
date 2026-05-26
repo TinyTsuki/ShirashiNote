@@ -21,14 +21,23 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     document.querySelector("#dockApp").innerHTML = `
     <section class="dock-window" style="--dock-alpha:.92;--dock-text-alpha:1;">
       <header class="dock-title">
-        <div class="brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.float_title", "Shirashi · Overlay"))}</span></div>
+        <div class="dock-title-brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
+        <div class="dock-title-center">${escapeHtml(dockCountCaption(0))}</div>
+        <div class="window-controls"></div>
       </header>
       <div class="dock-list"><div class="empty-state">${icon("archive", 42)}<strong>${escapeHtml(message)}</strong></div></div>
     </section>
   `;
 }
 
+function dockCountCaption(count) {
+    if (count <= 0) return t("dock.count_empty", "今天空空如也，休息一下吧~");
+    if (count === 1) return t("dock.count_one", "还有 1 件事等着你呢~");
+    return t("dock.count_many", "还有 {n} 件事，加油鸭~").replace("{n}", String(count));
+}
+
 function render() {
+    document.documentElement.classList.toggle("dock-folded", folded);
     applyStoredTheme();
     applyI18n(i18n);
     const limit = overlayListLimit(settings);
@@ -36,47 +45,42 @@ function render() {
     const sorted = [...openTodos].sort(compareDockTodos);
     const rows = limit > 0 ? sorted.slice(0, limit) : sorted;
     const pendingCount = openTodos.length;
-    const clickThrough = Boolean(settingValue(settings, "ClickThrough", "click_through", false));
+    const clickThrough = isClickThrough();
     const throughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     const alpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayAlpha", "overlay_alpha", 220)))) / 255;
     const textAlpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255)))) / 255;
     document.querySelector("#dockApp").innerHTML = `
     <section class="dock-window ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-text-alpha:${textAlpha};">
-      <header class="dock-title" title="${t("dock.float_title", "Shirashi · Overlay")}">
-        <div class="brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.float_title", "Shirashi · Overlay"))} \u00B7 ${pendingCount}</span></div>
+      <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
+        <div class="dock-title-brand"><span class="brand-mark"></span><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
+        <div class="dock-title-center">${escapeHtml(dockCountCaption(pendingCount))}</div>
         <div class="window-controls">
-          <button class="control-btn" id="foldBtn" ${clickThrough ? "disabled" : ""} title="${folded ? t("dock.fold_expand_tip", "Expand") : t("dock.fold_collapse_tip", "Collapse")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
-          <button class="control-btn ${dockPinned ? "active" : ""}" id="pinBtn" ${clickThrough ? "disabled" : ""} title="${dockPinned ? t("dock.unpin", "Unpin") : t("dock.pin", "Pin on top")}">${icon(dockPinned ? "pinOff" : "pin", 12)}</button>
-          ${throughButtonEnabled ? `<button class="control-btn ${clickThrough ? "active" : ""}" id="throughBtn" title="${clickThrough ? t("tray.through_disable", "Disable click-through") : t("tray.through_enable", "Enable click-through")}">${icon(clickThrough ? "pointerOff" : "pointer", 12)}</button>` : ""}
+          <button class="control-btn" id="foldBtn" type="button" ${clickThrough ? "disabled" : ""} title="${folded ? t("dock.fold_expand_tip", "Expand") : t("dock.fold_collapse_tip", "Collapse")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
+          <button class="control-btn ${dockPinned ? "active" : ""}" id="pinBtn" type="button" ${clickThrough ? "disabled" : ""} title="${dockPinned ? t("dock.unpin", "Unpin") : t("dock.pin", "Pin on top")}">${icon(dockPinned ? "pinOff" : "pin", 12)}</button>
+          ${throughButtonEnabled ? `<button class="control-btn ${clickThrough ? "active" : ""}" id="throughBtn" type="button" title="${clickThrough ? t("tray.through_disable", "Disable click-through") : t("tray.through_enable", "Enable click-through")}">${icon(clickThrough ? "pointerOff" : "pointer", 12)}</button>` : ""}
         </div>
       </header>
       ${folded ? "" : `<div class="dock-list">${rows.length ? rows.map(todoCard).join("") : `<div class="empty-state">${icon("archive", 42)}<strong>${t("dock.empty_open", "No open tasks")}</strong></div>`}</div>`}
-      <div class="dock-toast" id="dockToast"></div>
-      <div class="resize-edge resize-edge-right"></div>
+      ${folded ? "" : `<div class="dock-toast" id="dockToast"></div><div class="resize-edge resize-edge-right"></div>`}
     </section>
   `;
-    document.querySelector("#foldBtn").addEventListener("click", () => {
-        folded = !folded;
-        render();
-        call("SetTaskDockFolded", folded).catch(() => {
-        });
-    });
-    document.querySelector("#pinBtn").addEventListener("click", async () => {
-        dockPinned = await call("ToggleTaskDockPinned");
-        render();
-    });
-    document.querySelector("#throughBtn")?.addEventListener("click", async () => {
-        const enabled = await call("ToggleFloatingClickThrough");
-        settings.ClickThrough = enabled;
-        settings.click_through = enabled;
-        render();
-    });
+    document.querySelector("#foldBtn")?.addEventListener("click", () => toggleFold());
+    document.querySelector("#pinBtn")?.addEventListener("click", () => togglePin());
+    document.querySelector("#throughBtn")?.addEventListener("click", () => toggleThrough());
     document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
 }
 
 function settingValue(source, pascalKey, snakeKey, fallback) {
     const value = source?.[pascalKey] ?? source?.[snakeKey];
     return value === undefined || value === null || value === "" ? fallback : value;
+}
+
+function isClickThrough() {
+    return Boolean(settingValue(settings, "ClickThrough", "click_through", false));
+}
+
+function isInteractiveTarget(target) {
+    return Boolean(target.closest("button, .control-btn, .check-btn, a, input, select, textarea"));
 }
 
 /** 后端 bool 与 JSON 可能为 Done / done */
@@ -122,32 +126,36 @@ function overlayListLimit(settings) {
     return Math.min(500, n);
 }
 
+function dockPriorityMeta(priority) {
+    const value = Math.max(0, Math.min(3, Number(priority ?? 1) || 0));
+    const tips = [
+        t("priority.low", "低"),
+        t("priority.normal", "普通"),
+        t("priority.high", "高"),
+        t("priority.urgent", "紧急"),
+    ];
+    const mark = value >= 3 ? "🔥" : value >= 2 ? "🥕" : "🌱";
+    return {mark, tip: tips[value]};
+}
+
 function todoCard(todo) {
     const status = deadlineStatus(todo, t);
     const title = todo.Title ?? todo.title ?? "";
-    return `<article class="todo-card" style="--item-color:${todo.ItemColor || todo.item_color || "#0d9488"};${todo.ListBgColor || todo.list_bg_color ? `background:${todo.ListBgColor || todo.list_bg_color};` : ""}">
+    const {mark, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
+    const itemColor = todo.ItemColor || todo.item_color || "";
+    return `<article class="todo-card" style="${itemColor ? `--item-color:${itemColor};` : ""}">
     <div class="todo-main">
-      <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" title="${t("todo.complete", "Complete")}">${icon("circle", 18)}</button>
+      <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" title="${t("todo.complete", "Complete")}" type="button">${icon("circle", 16)}</button>
       <div class="todo-copy">
         <div class="todo-title"><strong>${escapeHtml(title)}</strong></div>
         <div class="todo-detail">${escapeHtml(todo.Detail || todo.detail || scheduleText(todo))}</div>
       </div>
     </div>
-    <div class="todo-tools">${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">${icon("warn", 15)}</span>` : ""}</div>
+    <div class="todo-tools">
+      <span class="dock-priority-mark" title="${escapeHtml(tip)}">${mark}</span>
+      ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">⚠️</span>` : ""}
+    </div>
   </article>`;
-}
-
-async function handleDockAction(event) {
-    if (settingValue(settings, "ClickThrough", "click_through", false)) return;
-    const action = event.currentTarget.dataset.dockAction;
-    const id = Number(event.currentTarget.dataset.id || 0);
-    const todo = todos.find((item) => (item.ID ?? item.id) === id);
-    if (!todo) return;
-    if (action === "toggle") {
-        await call("ToggleDone", id, true);
-        showToast(t("todo.done_toast", "Todo completed"));
-        await reloadState();
-    }
 }
 
 function scheduleText(todo) {
@@ -158,6 +166,59 @@ function scheduleText(todo) {
     if (end) return `${t("todo.ends", "Ends")} ${fmtDate(end, allDay)}`;
     if (due) return `${t("todo.starts", "Starts")} ${fmtDate(due, allDay)}`;
     return t("todo.no_date", "No date");
+}
+
+async function toggleFold() {
+    if (isClickThrough()) return;
+    const next = !folded;
+    try {
+        await call("SetTaskDockFolded", next);
+        folded = next;
+        render();
+    } catch {
+        // ignore
+    }
+}
+
+async function togglePin() {
+    if (isClickThrough()) return;
+    dockPinned = await call("ToggleTaskDockPinned");
+    render();
+}
+
+async function toggleThrough() {
+    const enabled = await call("ToggleFloatingClickThrough");
+    settings.ClickThrough = enabled;
+    settings.click_through = enabled;
+    render();
+}
+
+async function closeDock() {
+    await call("CloseTaskDock").catch(() => {
+    });
+}
+
+function closeDockContextMenu() {
+    call("DockMenuHide").catch(() => {
+    });
+}
+
+function showDockContextMenu(x, y) {
+    call("ShowDockContextMenu", Math.round(x), Math.round(y)).catch(() => {
+    });
+}
+
+async function handleDockAction(event) {
+    if (isClickThrough()) return;
+    const action = event.currentTarget.dataset.dockAction;
+    const id = Number(event.currentTarget.dataset.id || 0);
+    const todo = todos.find((item) => (item.ID ?? item.id) === id);
+    if (!todo) return;
+    if (action === "toggle") {
+        await call("ToggleDone", id, true);
+        showToast(t("todo.done_toast", "Todo completed"));
+        await reloadState();
+    }
 }
 
 function escapeHtml(value) {
@@ -188,6 +249,7 @@ async function reloadState() {
             settings = state.Settings || {};
             i18n = state.I18N || state.i18n || {};
             dockPinned = Boolean(state.DockPinned ?? state.dockPinned ?? (settingValue(settings, "WindowMode", "window_mode", "normal") === "topmost"));
+            folded = Boolean(state.DockFolded ?? state.dockFolded);
             render();
             setTimeout(() => call("RefreshWindowHitArea", "taskdock").catch(() => {
             }), 0);
@@ -201,10 +263,28 @@ async function reloadState() {
     renderBoot(lastErr?.message || t("app.load_failed", "Load failed"));
 }
 
-document.addEventListener("contextmenu", (event) => event.preventDefault());
+document.addEventListener("contextmenu", (event) => {
+    if (!event.target.closest(".dock-window")) return;
+    event.preventDefault();
+    if (isClickThrough()) return;
+    if (isInteractiveTarget(event.target)) return;
+    showDockContextMenu(event.clientX, event.clientY);
+});
+document.addEventListener("click", () => {
+    closeDockContextMenu();
+});
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeDockContextMenu();
+});
+
 window.shirashiDockToast = showToast;
-window.addEventListener("resize", () => call("RefreshWindowHitArea", "taskdock").catch(() => {
-}));
+window.addEventListener("resize", () => {
+    if (folded) {
+        return;
+    }
+    call("RefreshWindowHitArea", "taskdock").catch(() => {
+    });
+});
 window.addEventListener("shirashi-settings-change", () => reloadState().catch(() => {
 }));
 watchThemeChanges(() => render());

@@ -1,4 +1,8 @@
 import {call} from "./api.js";
+import {applyStoredTheme, watchThemeChanges} from "./themes.js";
+
+applyStoredTheme();
+watchThemeChanges();
 
 function apply(labels) {
     if (!labels || typeof labels !== "object") return;

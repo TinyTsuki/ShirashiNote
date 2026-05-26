@@ -1,7 +1,7 @@
-import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge, priorityName} from "./api.js";
-import {icon} from "./icons.js";
-import {applyI18n, langOptions, t} from "./i18n.js";
-import {applyStoredTheme, currentThemeId, setThemeId, themes, watchThemeChanges} from "./themes.js";
+import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
+import {icon, mascotIcon} from "./icons.js";
+import {applyI18n, t} from "./i18n.js";
+import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
 window.__shirashiBootStarted = true;
@@ -11,10 +11,10 @@ installFirstClickBridge("main");
 const state = {
     todos: [],
     settings: {},
-    settingsDraft: null,
     i18n: {},
     active: "all",
     themeId: currentThemeId(),
+    floatVisible: false,
     holidays: [
         ["spring_festival", "Spring Festival", "holiday", true],
         ["qingming", "Qingming", "holiday", true],
@@ -25,18 +25,23 @@ const state = {
     ],
 };
 
+const navEmoji = {
+    all: "🌱",
+    today: "☀️",
+    upcoming: "📅",
+    done: "✨",
+    holidays: "🎁",
+};
+
 const navTop = [
     ["all", "All todos", "list"],
     ["today", "Today", "calendar"],
     ["upcoming", "Next 7 days", "calendar"],
     ["done", "Completed", "clock"],
-    ["holidays", "Subscriptions", "gift"],
 ];
 
 const navBottom = [
-    ["float", "Overlay", "layout"],
-    ["themes", "Themes", "palette"],
-    ["settings", "Settings", "settings"],
+    ["holidays", "Subscriptions", "gift"],
 ];
 
 function render(options = {}) {
@@ -45,23 +50,26 @@ function render(options = {}) {
     applyStoredTheme();
     applyI18n(state.i18n);
     state.themeId = currentThemeId();
+    const listViewActive = ["all", "today", "upcoming", "done"].includes(state.active);
     document.querySelector("#app").innerHTML = `
     <section class="window main-window">
       ${titlebar()}
       <div class="body-grid">
         <aside class="sidebar">
-          <button class="create-btn" data-action="new">${icon("plus", 20)} ${t("main.add_todo", "New todo")}</button>
           <div class="sidebar-scroll">
+            <span class="sidebar-label">${t("main.filter_view", "分类视图")}</span>
             <nav class="nav">${navTop.map(navButton).join("")}</nav>
-            <nav class="nav nav-bottom">${navBottom.map(navButton).join("")}</nav>
+            <nav class="nav nav-bottom nav-tools">${navBottom.map(navButton).join("")}</nav>
           </div>
+          ${sidebarSticker()}
         </aside>
         <section class="content">
           <header class="content-head">
-            <h1 class="page-title">${pageTitle()}</h1>
+            <h1 class="page-title">${pageTitle()}${listViewActive ? `<span class="page-stats">${listStats()}</span>` : ""}</h1>
             <div class="head-actions">${headActions()}</div>
           </header>
           <div class="scroll-area">${activeView()}</div>
+          ${state.active === "all" ? mainFooter() : ""}
         </section>
       </div>
       <div class="resize-edge resize-edge-right"></div>
@@ -76,14 +84,68 @@ function render(options = {}) {
 
 function titlebar() {
     return `<header class="titlebar">
-    <div class="brand"><span class="brand-mark">${icon("archive", 11)}</span><span class="brand-text">SHIRASHI</span></div>
-    <div class="titlebar-title">${t("app.title", "ShirashiNote")}</div>
-    <div class="window-controls">
+    <div class="titlebar-left">
+      ${mascotIcon(20)}
+      <div class="titlebar-title">${t("main.workbench_title", "白芷笺 ShirashiNote 工作台")}</div>
+    </div>
+    <div class="titlebar-actions window-controls">
+      <button class="titlebar-icon-btn ${state.floatVisible ? "active" : ""}" data-action="open-float" title="${t("main.nav.float", "浮窗模式")}">${icon("float", 16)}</button>
+      <button class="titlebar-icon-btn ${state.active === "themes" ? "active" : ""}" data-action="open-themes" title="${t("main.nav.themes", "主题中心")}">${icon("palette", 16)}</button>
+      <button class="titlebar-icon-btn" data-action="open-settings-window" title="${t("main.nav.settings", "软件设置")}">${icon("settings", 16)}</button>
+      <span class="titlebar-divider"></span>
       <button class="control-btn" data-main-window="minimise" title="${t("window.minimise", "Minimise")}">${icon("minimize", 12)}</button>
       <button class="control-btn" data-main-window="maximise" title="${t("window.maximise", "Maximise")}">${icon("maximize", 12)}</button>
       <button class="control-btn close" data-main-window="close" data-skip-activate="true" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
     </div>
   </header>`;
+}
+
+function sidebarSticker() {
+    return `<div class="sidebar-sticker">
+    <div class="sidebar-sticker-mark">${mascotIcon(64)}</div>
+    <strong>${t("main.sticker_quote", "“今日事，今日毕”")}</strong>
+    <span>${t("main.sticker_hint", "白芷在一旁默默守护你的高效时间哦~")}</span>
+  </div>`;
+}
+
+function mainFooter() {
+    return `<footer class="main-footer">
+    <div class="main-footer-left">
+      <span class="status-dot"></span>
+      <span>${t("main.db_hint", "本地数据文件")}: <code>shirashi.db</code></span>
+    </div>
+    <div class="main-footer-actions">
+      <button class="footer-link" data-action="export" type="button">📤 ${t("nav.export", "导出 JSON")}</button>
+      <button class="footer-link" data-action="import" type="button">📥 ${t("nav.import", "导入 JSON")}</button>
+    </div>
+  </footer>`;
+}
+
+function listStats() {
+    const open = state.todos.filter((todo) => !todo.Done).length;
+    const done = state.todos.filter((todo) => todo.Done).length;
+    return t("main.list_stats", "({open} 未完成 / {done} 已完成)")
+        .replace("{open}", String(open))
+        .replace("{done}", String(done));
+}
+
+function navCounts() {
+    const todayRows = state.todos.filter((todo) => {
+        if (todo.Done) return false;
+        const span = scheduleSpan(todo);
+        return span.hasDate && span.startDay <= 0 && span.endDay >= 0;
+    });
+    const upcomingRows = state.todos.filter((todo) => {
+        if (todo.Done) return false;
+        const span = scheduleSpan(todo);
+        return span.hasDate && span.endDay >= 0 && span.startDay <= 7;
+    });
+    return {
+        all: state.todos.filter((todo) => !todo.Done).length || state.todos.length,
+        today: todayRows.length,
+        upcoming: upcomingRows.length,
+        done: state.todos.filter((todo) => todo.Done).length,
+    };
 }
 
 function pageTitle() {
@@ -94,25 +156,26 @@ function pageTitle() {
         done: t("main.nav.done", "Completed"),
         holidays: t("main.nav.holidays", "Subscriptions"),
         themes: t("main.nav.themes", "Themes"),
-        settings: t("main.nav.settings", "Settings"),
     }[state.active] || t("main.nav.all", "All todos");
 }
 
-function navButton([id, label, iconName]) {
-    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}">${icon(iconName, 16)} ${t(`main.nav.${id}`, label)}</button>`;
+function navButton([id, label]) {
+    const counts = navCounts();
+    const countHtml = counts[id] !== undefined ? `<span class="nav-count">${counts[id]}</span>` : "";
+    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}"><span class="nav-btn-label">${navEmoji[id] || ""} ${t(`main.nav.${id}`, label)}</span>${countHtml}</button>`;
 }
 
 function headActions() {
     if (state.active === "themes") return `<button class="outline-btn" data-action="custom-theme">${icon("plus", 14)} ${t("theme.custom", "Custom theme")}</button>`;
-    if (state.active === "all") return `<button class="text-btn" data-action="export">${t("nav.export", "Export")}</button><button class="text-btn" data-action="import">${t("nav.import", "Import")}</button>`;
-    if (state.active === "settings") return settingActionButtons();
+    if (["all", "today", "upcoming", "done"].includes(state.active)) {
+        return `<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
+    }
     return "";
 }
 
 function activeView() {
     if (state.active === "themes") return themeView();
     if (state.active === "holidays") return holidayView();
-    if (state.active === "settings") return settingsView();
     return listView();
 }
 
@@ -156,54 +219,111 @@ function dayValue(value) {
 function listView() {
     const rows = filteredTodos();
     if (!rows.length) {
-        return `<div class="empty-state">${icon("archive", 64)}<strong>${t("main.empty.title", "No todos yet")}</strong><span>${t("main.empty.hint", "Use the new todo button to start recording tasks.")}</span></div>`;
+        return `<div class="empty-state">${mascotIcon(48)}<strong>${t("main.empty.title", "这一栏空空如也哦~")}</strong><span>${t("main.empty.hint", "点击 “记下一笔” 添加今天需要完成的白芷笺吧！")}</span></div>`;
     }
-    const grouped = new Map();
-    rows.forEach((todo) => {
-        const label = groupTitle(todo);
-        if (!grouped.has(label)) grouped.set(label, []);
-        grouped.get(label).push(todo);
-    });
-    return Array.from(grouped.entries()).map(([label, todos]) => `
-    <section class="timeline-group">
-      <h2 class="group-label">${label}</h2>
-      <div class="todo-list">${todos.map(todoCard).join("")}</div>
-    </section>
-  `).join("");
-}
-
-function groupTitle(todo) {
-    const value = todo.EndAt || todo.DueAt;
-    if (!value) return t("todo.no_date", "No date");
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return t("todo.no_date", "No date");
-    const today = new Date();
-    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const delta = Math.round((day - start) / 86400000);
-    if (delta === 0) return t("date.today", "Today");
-    if (delta === 1) return t("date.tomorrow", "Tomorrow");
-    if (delta === -1) return t("date.yesterday", "Yesterday");
-    return d.toLocaleDateString(langCode(), {month: "short", day: "numeric"});
+    return `<div class="todo-list">${rows.map(todoCard).join("")}</div>`;
 }
 
 function todoCard(todo) {
     const status = deadlineStatus(todo, t);
-    const style = `--item-color:${todo.ItemColor || "#0d9488"};${todo.ListBgColor ? `background:${todo.ListBgColor};` : ""}`;
-    return `<article class="todo-card ${todo.Done ? "done" : ""}" style="${style}">
-    <div class="todo-main">
-      <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}">${icon(todo.Done ? "check" : "circle", 18)}</button>
-      <div class="todo-copy">
-        <div class="todo-title"><strong>${escapeHtml(todo.Title)}</strong>${priorityBadge(todo.Priority)}</div>
-        <div class="todo-detail">${escapeHtml(todo.Detail || scheduleText(todo))}</div>
+    const priority = priorityMeta(todo.Priority);
+    const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
+    return `<article class="todo-card ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
+    <div class="todo-card-top">
+      <div class="todo-main">
+        <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
+        <div class="todo-copy">
+          <div class="todo-title"><strong>${escapeHtml(todo.Title)}</strong></div>
+          ${todo.Detail && !todo.Done ? `<div class="todo-detail">${escapeHtml(todo.Detail)}</div>` : ""}
+        </div>
+      </div>
+      <div class="todo-tools">
+        <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
+        <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" type="button">${t("todo.delete", "删除")}</button>
       </div>
     </div>
-    <div class="todo-tools">
-      ${status ? `<span class="deadline ${status.kind === "overdue" ? "overdue" : ""}" title="${escapeHtml(status.text)}">${status.kind === "overdue" ? icon("warn", 15) : escapeHtml(status.text)}</span>` : ""}
-      <button class="icon-only" data-action="edit" data-id="${todo.ID}" title="${t("todo.edit", "Edit")}">${icon("edit", 15)}</button>
-      <button class="icon-only" data-action="delete" data-id="${todo.ID}" title="${t("todo.delete", "Delete")}">${icon("trash", 15)}</button>
+    <div class="todo-card-footer">
+      <div class="todo-meta-left">
+        <span class="priority-tag ${priority.cls}">${priority.emoji} ${priority.label}</span>
+        ${datePill(todo, status)}
+      </div>
+      <div class="todo-meta-right">${todoBadges(todo)}</div>
     </div>
   </article>`;
+}
+
+function priorityMeta(priority) {
+    const value = Number(priority);
+    if (value >= 3) return {cls: "high", emoji: "🔥", label: t("priority.high", "高")};
+    if (value >= 2) return {cls: "medium", emoji: "🥕", label: t("priority.medium", "中")};
+    return {cls: "low", emoji: "🌱", label: t("priority.low", "低")};
+}
+
+function datePill(todo, status) {
+    const allDay = Boolean(todo.AllDay ?? todo.all_day);
+    if (allDay && (todo.DueAt || todo.EndAt || todo.due_at || todo.end_at)) {
+        return `<span class="todo-pill">📆 ${t("todo.all_day", "全天任务")}</span>`;
+    }
+    if (status) {
+        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}">${status.kind === "overdue" ? "⚠️" : "⏰"} ${escapeHtml(status.text)}</span>`;
+    }
+    const text = scheduleText(todo);
+    if (!text || text === t("todo.no_date", "No date")) return "";
+    return `<span class="todo-pill">⏰ ${escapeHtml(text)}</span>`;
+}
+
+function todoRecur(todo) {
+    return todo.Recur ?? todo.recurrence ?? todo.RepeatRule ?? todo.repeat ?? "";
+}
+
+function todoBadges(todo) {
+    const badges = [];
+    const recur = todoRecur(todo);
+    if (recur && recur !== "none") {
+        badges.push(`<span class="todo-badge repeat">🔁 ${escapeHtml(repeatLabel(recur))}</span>`);
+    }
+    const reminder = reminderLabel(todo);
+    if (reminder) {
+        badges.push(`<span class="todo-badge remind">🔔 ${escapeHtml(reminder)}</span>`);
+    }
+    return badges.join("");
+}
+
+function repeatLabel(rule) {
+    if (String(rule).startsWith("custom:")) {
+        const parts = String(rule).split(":");
+        const unit = parts[1] || "day";
+        const count = parts[2] || "1";
+        const unitLabel = {
+            day: t("recur.unit.day", "天"),
+            week: t("recur.unit.week", "周"),
+            month: t("recur.unit.month", "月"),
+            year: t("recur.unit.year", "年"),
+        }[unit] || unit;
+        return `${count}${unitLabel}`;
+    }
+    const map = {
+        daily: t("recur.daily", "每日"),
+        weekly: t("recur.weekly", "每周"),
+        monthly: t("recur.monthly", "每月"),
+        yearly: t("recur.yearly", "每年"),
+    };
+    return map[rule] || rule;
+}
+
+function reminderLabel(todo) {
+    const kind = todo.ReminderKind ?? todo.reminder_kind ?? "none";
+    if (!kind || kind === "none") return "";
+    const mins = Number(todo.ReminderOffsetMins ?? todo.reminder_offset_mins ?? 0);
+    const prefix = {
+        before_start: t("editor.remind.before_start", "开始前"),
+        after_start: t("editor.remind.after_start", "开始后"),
+        before_end: t("editor.remind.before_end", "结束前"),
+        after_end: t("editor.remind.after_end", "结束后"),
+    }[kind];
+    if (!prefix) return t("editor.remind", "提醒");
+    if (mins <= 0) return prefix;
+    return `${prefix}${mins}${t("time.minute_short", "分")}`;
 }
 
 function scheduleText(todo) {
@@ -213,20 +333,20 @@ function scheduleText(todo) {
     return t("todo.no_date", "No date");
 }
 
-function priorityBadge(priority) {
-    if (Number(priority) < 2) return "";
-    return `<span class="deadline">${priorityName(priority)}</span>`;
-}
-
 function themeView() {
+    const groups = themeGroups.map((group) => {
+        const cards = group.themes.map((id) => themes[id]).filter(Boolean).map((theme) => `<button class="theme-card ${state.themeId === theme.id ? "active" : ""}" data-theme="${theme.id}" style="--theme-bg:${theme.bg};--theme-text:${theme.text};--theme-accent:${theme.accent}">
+        <span class="theme-dot" style="background:${theme.mint || theme.accent}"></span>
+        <span><span class="theme-name">${theme.name}</span><span class="theme-card-desc">${theme.desc || ""}</span></span>
+      </button>`).join("");
+        return `<div class="theme-group">
+        <h3 class="theme-group-title">${t(group.nameKey, group.id === "plant" ? "植物系列" : "季节系列")}</h3>
+        <div class="theme-grid theme-grid-wide">${cards}</div>
+      </div>`;
+    }).join("");
     return `<section class="panel">
-    <div class="section-title">${t("theme.library", "Theme library")}</div>
-    <div class="theme-grid">
-      ${Object.values(themes).map((theme) => `<button class="theme-card ${state.themeId === theme.id ? "active" : ""}" data-theme="${theme.id}" style="--theme-bg:${theme.bg};--theme-text:${theme.text};--theme-accent:${theme.accent}">
-        <span class="theme-dot">${icon(theme.dark ? "moon" : "sun", 18)}</span>
-        <span><span class="theme-name">${theme.name}</span><span class="theme-accent">ACCENT: ${theme.accent}</span></span>
-      </button>`).join("")}
-    </div>
+    <div class="section-title">${t("theme.library", "外观主题")}</div>
+    ${groups}
   </section>`;
 }
 
@@ -240,139 +360,9 @@ function holidayView() {
     return `<section class="panel">${section("holiday", t("holiday.traditional", "Traditional and public holidays"), "gift")}${section("solar", t("holiday.solar_terms", "Solar terms"), "sun")}</section>`;
 }
 
-function settingsView() {
-    const st = ensureSettingsDraft();
-    const overlayAlpha = settingValue(st, "OverlayAlpha", "overlay_alpha", 220);
-    const textAlpha = settingValue(st, "OverlayTextAlpha", "overlay_text_alpha", 255);
-    const windowMode = settingValue(st, "WindowMode", "window_mode", "normal");
-    const uiLanguage = settingValue(st, "UILanguage", "ui_language", "auto");
-    const closeAction = settingValue(st, "CloseAction", "close_action", "ask");
-    const logLevel = settingValue(st, "LogLevel", "log_level", "auto");
-    const overlayThroughButtonEnabled = Boolean(settingValue(st, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
-    const overlayListLimitVal = (() => {
-        const v = Math.floor(Number(st.OverlayListLimit ?? st.overlay_list_limit ?? 0));
-        if (!Number.isFinite(v) || v < 0) return 0;
-        return Math.min(500, v);
-    })();
-    return `<section class="panel">
-    <div class="section-title muted-title">${t("settings.group_basic", "General")}</div>
-    <div class="settings-list">
-      <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${st.Autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${st.NotifyDesktop !== false ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
-      <div class="setting-line"><span>${t("settings.ui_lang", "Language")}</span><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
-      <div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
-        <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
-        <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
-        <option value="quit" ${closeAction === "quit" ? "selected" : ""}>${t("close.default_quit", "Exit app")}</option>
-      </select></div>
-      <div class="setting-line"><span>${t("settings.log_level", "Log level")}</span><select id="logLevel">
-        <option value="off" ${logLevel === "off" ? "selected" : ""}>off</option>
-        <option value="auto" ${logLevel === "auto" ? "selected" : ""}>auto</option>
-        <option value="debug" ${logLevel === "debug" ? "selected" : ""}>debug</option>
-        <option value="info" ${logLevel === "info" ? "selected" : ""}>info</option>
-        <option value="warn" ${logLevel === "warn" ? "selected" : ""}>warn</option>
-        <option value="error" ${logLevel === "error" ? "selected" : ""}>error</option>
-      </select></div>
-    </div>
-    <div class="section-title muted-title">${t("settings.group_overlay", "Overlay")}</div>
-    <div class="settings-list">
-      <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="40" max="255" value="${overlayAlpha}"/><strong>${Math.round((overlayAlpha / 255) * 100)}%</strong></div>
-      <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="40" max="255" value="${textAlpha}"/><strong>${Math.round((textAlpha / 255) * 100)}%</strong></div>
-      <div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
-        <option value="topmost" ${windowMode === "topmost" ? "selected" : ""}>${t("settings.mode.top", "Always on top")}</option>
-        <option value="normal" ${windowMode === "normal" ? "selected" : ""}>${t("settings.mode.normal", "Normal")}</option>
-        <option value="desktop" ${windowMode === "desktop" ? "selected" : ""}>${t("settings.mode.desktop", "Desktop")}</option>
-      </select></div>
-      <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><label for="overlayThroughButtonEnabled">${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</label></div>
-      <div class="setting-line muted-title" style="font-size:12px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks; positive = max count.")}</span></div>
-    </div>
-  </section>`;
-}
-
-function settingActionButtons() {
-    return `<div class="setting-actions title-actions">
-    <button class="icon-only" data-settings-action="save" title="${t("settings.save", "Save")}">${icon("check", 16)}</button>
-    <button class="icon-only" data-settings-action="cancel" title="${t("settings.cancel", "Cancel")}">${icon("close", 16)}</button>
-    <button class="icon-only" data-settings-action="reset" title="${t("settings.reset", "Reset")}">${icon("reset", 16)}</button>
-  </div>`;
-}
-
 function settingValue(source, pascalKey, snakeKey, fallback) {
     const value = source?.[pascalKey] ?? source?.[snakeKey];
     return value === undefined || value === null || value === "" ? fallback : value;
-}
-
-function cloneSettings(source) {
-    return {...(source || {})};
-}
-
-function ensureSettingsDraft() {
-    if (!state.settingsDraft) state.settingsDraft = cloneSettings(state.settings);
-    return state.settingsDraft;
-}
-
-function visibleSettingsDefaults() {
-    return {
-        Autostart: false,
-        NotifyDesktop: true,
-        UILanguage: "auto",
-        ui_language: "auto",
-        OverlayAlpha: 220,
-        overlay_alpha: 220,
-        OverlayTextAlpha: 255,
-        overlay_text_alpha: 255,
-        WindowMode: "normal",
-        window_mode: "normal",
-        CloseAction: "ask",
-        close_action: "ask",
-        CloseRemember: false,
-        close_remember: false,
-        LogLevel: "auto",
-        log_level: "auto",
-        OverlayListLimit: 0,
-        overlay_list_limit: 0,
-        OverlayThroughButtonEnabled: true,
-        overlay_through_button_enabled: true,
-    };
-}
-
-function updateSettingsDraftFromForm() {
-    const base = ensureSettingsDraft();
-    const overlayAlpha = Number(document.querySelector("#overlayAlpha")?.value || settingValue(base, "OverlayAlpha", "overlay_alpha", 220));
-    const overlayTextAlpha = Number(document.querySelector("#overlayTextAlpha")?.value || settingValue(base, "OverlayTextAlpha", "overlay_text_alpha", 255));
-    const windowMode = document.querySelector("#windowMode")?.value || settingValue(base, "WindowMode", "window_mode", "normal");
-    const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(base, "UILanguage", "ui_language", "auto");
-    const closeAction = document.querySelector("#closeAction")?.value || settingValue(base, "CloseAction", "close_action", "ask");
-    const logLevel = document.querySelector("#logLevel")?.value || settingValue(base, "LogLevel", "log_level", "auto");
-    let overlayListLimit = Math.floor(Number(document.querySelector("#overlayListLimit")?.value ?? ""));
-    if (!Number.isFinite(overlayListLimit) || overlayListLimit < 0) overlayListLimit = 0;
-    overlayListLimit = Math.min(500, overlayListLimit);
-    const overlayThroughButtonEnabled = Boolean(document.querySelector("#overlayThroughButtonEnabled")?.checked);
-    state.settingsDraft = {
-        ...base,
-        Autostart: Boolean(document.querySelector("#autostart")?.checked),
-        NotifyDesktop: Boolean(document.querySelector("#notify")?.checked),
-        UILanguage: uiLanguage,
-        ui_language: uiLanguage,
-        OverlayAlpha: overlayAlpha,
-        overlay_alpha: overlayAlpha,
-        OverlayTextAlpha: overlayTextAlpha,
-        overlay_text_alpha: overlayTextAlpha,
-        WindowMode: windowMode,
-        window_mode: windowMode,
-        CloseAction: closeAction,
-        close_action: closeAction,
-        CloseRemember: closeAction !== "ask",
-        close_remember: closeAction !== "ask",
-        LogLevel: logLevel,
-        log_level: logLevel,
-        OverlayListLimit: overlayListLimit,
-        overlay_list_limit: overlayListLimit,
-        OverlayThroughButtonEnabled: overlayThroughButtonEnabled,
-        overlay_through_button_enabled: overlayThroughButtonEnabled,
-    };
-    return state.settingsDraft;
 }
 
 function bindEvents() {
@@ -381,10 +371,7 @@ function bindEvents() {
         btn.addEventListener("shirashi-direct-click", handleMainWindowAction);
     });
     document.querySelectorAll("[data-nav]").forEach((btn) => btn.addEventListener("click", () => {
-        const id = btn.dataset.nav;
-        if (id === "float") return call("OpenTaskDock");
-        state.active = id;
-        if (id === "settings") state.settingsDraft = cloneSettings(state.settings);
+        state.active = btn.dataset.nav;
         render();
     }));
     document.querySelectorAll("[data-theme]").forEach((btn) => btn.addEventListener("click", () => {
@@ -398,42 +385,10 @@ function bindEvents() {
         render();
     }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
-    document.querySelector("#autostart")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#notify")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#uiLanguage")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#closeAction")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#logLevel")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#windowMode")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#overlayListLimit")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", updateSettingsDraftFromForm);
-    document.querySelectorAll("[data-settings-action]").forEach((btn) => btn.addEventListener("click", handleSettingsAction));
-    document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", () => {
-        const label = input.parentElement?.querySelector("strong");
-        if (label) label.textContent = `${Math.round((Number(input.value) / 255) * 100)}%`;
-        updateSettingsDraftFromForm();
-    }));
     document.querySelector(".titlebar")?.addEventListener("dblclick", (event) => {
         if (event.target.closest("button")) return;
         toggleMainMaximise();
     });
-}
-
-async function handleSettingsAction(event) {
-    const action = event.currentTarget.dataset.settingsAction;
-    if (action === "cancel") {
-        state.settingsDraft = cloneSettings(state.settings);
-        render({preserveScroll: true});
-        return;
-    }
-    if (action === "reset") {
-        state.settingsDraft = {...ensureSettingsDraft(), ...visibleSettingsDefaults()};
-        render({preserveScroll: true});
-        return;
-    }
-    if (action === "save") {
-        await saveSettings();
-        render({preserveScroll: true});
-    }
 }
 
 async function handleMainWindowAction(event) {
@@ -459,7 +414,7 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     <section class="window main-window boot-window">
       ${titlebar()}
       <div class="boot-state">
-        <div class="boot-mark">${icon("archive", 34)}</div>
+        <div class="boot-mark">${mascotIcon(34)}</div>
         <strong>${escapeHtml(message)}</strong>
       </div>
     </section>
@@ -558,19 +513,37 @@ async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
     if (action === "new") await call("OpenEditor", 0);
+    if (action === "open-themes") {
+        state.active = "themes";
+        render();
+    }
+    if (action === "open-float") {
+        state.floatVisible = await call("ToggleFloatingMode");
+        render({preserveScroll: true});
+    }
+    if (action === "open-settings-window") await call("OpenSettings");
     if (action === "toggle") {
         const todo = state.todos.find((item) => item.ID === id);
         const wasDone = Boolean(todo?.Done);
         await call("ToggleDone", id, !wasDone);
-        showToast(wasDone ? t("todo.restore_toast", "Todo restored") : t("todo.done_toast", "Todo completed"));
-        await load();
+        const card = document.querySelector(`[data-todo-id="${id}"]`);
+        if (card) {
+            card.classList.add("cute-pop-active");
+            setTimeout(() => card.classList.remove("cute-pop-active"), 300);
+        }
+        showToast(
+            wasDone ? t("todo.restore_toast", "任务已恢复") : t("todo.done_toast", "任务完成了！"),
+            wasDone ? t("todo.restore_hint", "白芷帮你把它重新放回了待办列表。") : t("todo.done_hint", "白芷给你送出了一朵小红花！加油哦~"),
+            wasDone ? "🌱" : "🎉",
+        );
+        await load({preserveScroll: true});
     }
     if (action === "edit") await call("OpenEditor", id);
     if (action === "delete") {
         const ok = await showConfirm(t("todo.delete_title", "Delete todo?"), t("todo.delete_message", "This todo will be removed from the current list."));
         if (ok) {
             await call("DeleteTodo", id);
-            showToast(t("todo.delete_toast", "Todo deleted"));
+            showToast(t("todo.delete_toast", "任务已移去"), t("todo.delete_hint", "该待办已被静静地移出本地数据库。"), "🗑️");
             await load();
         }
     }
@@ -579,17 +552,24 @@ async function handleAction(event) {
     if (action === "custom-theme") showToast(t("theme.custom_pending", "Custom theme packs will be available later."));
 }
 
-function showToast(message) {
+function showToast(title, message, emoji = "🌿") {
+    if (message === undefined && emoji === "🌿") {
+        message = title;
+        title = t("app.toast_default", "白芷温馨提醒");
+    }
     let toast = document.querySelector(".app-toast");
     if (!toast) {
         toast = document.createElement("div");
         toast.className = "app-toast";
+        toast.innerHTML = `<span class="app-toast-emoji"></span><div class="app-toast-copy"><strong></strong><span></span></div>`;
         document.body.appendChild(toast);
     }
-    toast.textContent = message;
+    toast.querySelector(".app-toast-emoji").textContent = emoji;
+    toast.querySelector(".app-toast-copy strong").textContent = title;
+    toast.querySelector(".app-toast-copy span").textContent = message || "";
     toast.classList.add("show");
     clearTimeout(showToast.timer);
-    showToast.timer = setTimeout(() => toast.classList.remove("show"), 1600);
+    showToast.timer = setTimeout(() => toast.classList.remove("show"), 3200);
 }
 
 function showConfirm(title, message) {
@@ -619,23 +599,11 @@ function showConfirm(title, message) {
     });
 }
 
-async function saveSettings() {
-    const draft = updateSettingsDraftFromForm();
-    state.settings = await call("SaveSettings", {
-        ...state.settings,
-        ...draft,
-    });
-    const fresh = await call("State");
-    state.i18n = fresh.I18N || fresh.i18n || state.i18n;
-    state.settings = fresh.Settings || state.settings;
-    state.settingsDraft = cloneSettings(state.settings);
-}
-
 function applyState(next, options = {}) {
     state.todos = next.Todos || next.todos || [];
     state.settings = next.Settings || {};
     state.i18n = next.I18N || next.i18n || {};
-    if (!options.keepSettingsDraft) state.settingsDraft = cloneSettings(state.settings);
+    state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
     render({preserveScroll: options.preserveScroll});
 }
 
@@ -664,7 +632,6 @@ function escapeHtml(value) {
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 window.addEventListener("focus", () => {
-    if (state.active === "settings") return;
     load({preserveScroll: true}).catch(() => {
     });
 });

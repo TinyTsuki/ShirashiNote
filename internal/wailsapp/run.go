@@ -66,6 +66,7 @@ func Run() error {
 		service.RefreshWindowHitArea("main")
 	})
 	setupTray(app, service)
+	setupDockMenu(app)
 	return app.Run()
 }
 
@@ -124,4 +125,38 @@ func setupTray(app *application.App, service *App) {
 	tray.OnRightClick(func() {
 		go service.showTrayMenuPopup()
 	})
+}
+
+// setupDockMenu 注册浮窗右键菜单 popup（屏幕坐标定位，不受浮窗 WebView 高度限制）。
+func setupDockMenu(app *application.App) {
+	dockMenuWin := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:                       "dockmenu",
+		Title:                      loc.T("app.title"),
+		URL:                        "/dockmenu.html",
+		Width:                      172,
+		Height:                     168,
+		MinWidth:                   172,
+		MinHeight:                  120,
+		Frameless:                  true,
+		AlwaysOnTop:                true,
+		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
+		Hidden:                     true,
+		DisableResize:              true,
+		HideOnFocusLost:            true,
+		DevToolsEnabled:            false,
+		DefaultContextMenuDisabled: true,
+		Windows: application.WindowsWindow{
+			HiddenOnTaskbar:                   true,
+			DisableFramelessWindowDecorations: true,
+		},
+	})
+	dockMenuWin.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		dockMenuWin.Hide()
+		e.Cancel()
+	})
+	if hwnd := platform.RootWindowHandle(uintptr(dockMenuWin.NativeWindow())); hwnd != 0 {
+		_ = platform.ApplyDockBorderless(hwnd, nil)
+		platform.RefreshDockWindowFrame(hwnd)
+	}
 }

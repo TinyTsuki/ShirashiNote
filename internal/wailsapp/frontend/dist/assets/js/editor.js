@@ -28,12 +28,13 @@ function renderBootEditor() {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#editorApp").innerHTML = `
-    <section class="window editor-window">
+    <section class="window editor-window ${todo.ID ? "" : "editor-new"}">
       <header class="titlebar">
-        <div class="brand"><span class="brand-mark">${icon("archive", 11)}</span><span class="brand-text">SHIRASHI</span></div>
-        <div class="titlebar-title">${t("editor.window_title", "Todo editor")}</div>
-        <div class="window-controls">
-          <button class="control-btn" data-window="Minimise" type="button" title="${t("window.minimise", "Minimise")}">${icon("minimize", 12)}</button>
+        <div class="titlebar-left">
+          <span aria-hidden="true">📝</span>
+          <div class="titlebar-title">${todo.ID ? t("editor.edit_title", "编辑白芷笺详情") : t("editor.new_title", "记下一笔新白芷笺")}</div>
+        </div>
+        <div class="titlebar-actions window-controls">
           <button class="control-btn close" data-window="Close" type="button" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
         </div>
       </header>
@@ -47,7 +48,7 @@ function render() {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#editorApp").innerHTML = `
-    <section class="window editor-window">
+    <section class="window editor-window ${todo.ID ? "" : "editor-new"}">
       ${titlebar()}
       <form class="editor-modal editor-standalone" id="editorForm">
         <div class="editor-body editor-scroll">
@@ -75,10 +76,11 @@ function render() {
 
 function titlebar() {
     return `<header class="titlebar">
-    <div class="brand"><span class="brand-mark">${icon("archive", 11)}</span><span class="brand-text">SHIRASHI</span></div>
-    <div class="titlebar-title">${todo.ID ? t("editor.edit_title", "Edit todo") : t("editor.new_title", "New todo")}</div>
-    <div class="window-controls">
-      <button class="control-btn" data-window="Minimise" type="button" title="${t("window.minimise", "Minimise")}">${icon("minimize", 12)}</button>
+    <div class="titlebar-left">
+      <span aria-hidden="true">📝</span>
+      <div class="titlebar-title">${todo.ID ? t("editor.edit_title", "编辑白芷笺详情") : t("editor.new_title", "记下一笔新白芷笺")}</div>
+    </div>
+    <div class="titlebar-actions window-controls">
       <button class="control-btn close" data-window="Close" type="button" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
     </div>
   </header>`;
@@ -111,7 +113,7 @@ function panelMarkup(panel) {
   </div>`;
     if (panel === "color") return `<div class="editor-panel">
     <div class="panel-caption">${icon("palette", 12)} ${t("editor.color", "Color")}</div>
-    <div class="color-row">${["#0d9488", "#6366f1", "#f59e0b", "#e11d48", "#a855f7"].map((c) => `<button type="button" class="color-dot ${todo.ItemColor === c ? "active" : ""}" data-color="${c}" style="--color:${c}"></button>`).join("")}</div>
+    <div class="color-row">${["#54BAB9", "#F7A4A4", "#B1D0E0", "#FAF4E3", "#E8F9FD"].map((c) => `<button type="button" class="color-dot ${todo.ItemColor === c ? "active" : ""}" data-color="${c}" style="--color:${c}"></button>`).join("")}</div>
   </div>`;
     return "";
 }

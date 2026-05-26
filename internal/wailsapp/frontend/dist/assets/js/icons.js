@@ -25,8 +25,19 @@ const paths = {
     moon: '<path d="M20 14.7A8.5 8.5 0 0 1 9.3 4a7 7 0 1 0 10.7 10.7Z"/>',
     trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>',
     warn: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',
+    float: '<path d="M8 7h12m0 0-4-4m4 4-4 4m0 6H4m0 0 4 4-4-4 4-4"/>',
 };
 
 export function icon(name, size = 18) {
     return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.circle}</svg>`;
+}
+
+export function mascotIcon(size = 20) {
+    return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none">
+    <path d="M12 2C11.5 2 11 3 11 4.5C11 7 13 9 13 11C13 13 11 15 8 15C5 15 3 13.5 3 11.5C3 10.5 4 10 5 10.5C6 11 7 12 7 12C7 12 6.5 9 8 7C9.5 5 12 2 12 2Z" fill="#9ED2C6"/>
+    <path d="M12 2C12.5 2 13 3 13 4.5C13 7 11 9 11 11C11 13 13 15 16 15C19 15 21 13.5 21 11.5C21 10.5 20 10 19 10.5C18 11 17 12 17 12C17 12 17.5 9 16 7C14.5 5 12 2 12 2Z" fill="#88C4B6"/>
+    <path d="M12 22V10" stroke="#6B4F4F" stroke-width="2" stroke-linecap="round"/>
+    <path d="M12 22C11 20 9 18 6 18" stroke="#6B4F4F" stroke-width="2" stroke-linecap="round"/>
+    <path d="M12 19C13.5 17.5 16 17 18 18" stroke="#6B4F4F" stroke-width="2" stroke-linecap="round"/>
+  </svg>`;
 }
