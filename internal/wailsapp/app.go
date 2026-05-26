@@ -341,17 +341,27 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	var out model.Todo
 	if td.ID == 0 {
 		id, err := a.store.InsertTodo(ctx, td)
 		if err != nil {
 			return model.Todo{}, err
 		}
-		return a.store.GetTodo(ctx, id)
+		out, err = a.store.GetTodo(ctx, id)
+		if err != nil {
+			return model.Todo{}, err
+		}
+	} else {
+		if err := a.store.UpdateTodo(ctx, td); err != nil {
+			return model.Todo{}, err
+		}
+		out, err = a.store.GetTodo(ctx, td.ID)
+		if err != nil {
+			return model.Todo{}, err
+		}
 	}
-	if err := a.store.UpdateTodo(ctx, td); err != nil {
-		return model.Todo{}, err
-	}
-	return a.store.GetTodo(ctx, td.ID)
+	a.notifyTodosUI()
+	return out, nil
 }
 
 // ToggleDone 标记完成状态并写回数据库。
@@ -366,14 +376,38 @@ func (a *App) ToggleDone(id int64, done bool) (model.Todo, error) {
 	if err := a.store.UpdateTodo(ctx, td); err != nil {
 		return model.Todo{}, err
 	}
-	return a.store.GetTodo(ctx, id)
+	out, err := a.store.GetTodo(ctx, id)
+	if err != nil {
+		return model.Todo{}, err
+	}
+	a.notifyTodosUI()
+	return out, nil
 }
 
 // DeleteTodo 删除指定 ID 的待办。
 func (a *App) DeleteTodo(id int64) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return a.store.DeleteTodo(ctx, id)
+	if err := a.store.DeleteTodo(ctx, id); err != nil {
+		return err
+	}
+	a.notifyTodosUI()
+	return nil
+}
+
+// notifyTodosUI 在待办增删改后通知主窗口与浮窗刷新列表。
+func (a *App) notifyTodosUI() {
+	const js = `window.dispatchEvent(new Event('shirashi-todos-change'))`
+	application.InvokeAsync(func() {
+		defer logx.RecoverPanic("notifyTodosUI")
+		app := application.Get()
+		if win, ok := app.Window.GetByName("main"); ok {
+			win.ExecJS(js)
+		}
+		if win, ok := app.Window.GetByName("taskdock"); ok {
+			win.ExecJS(js)
+		}
+	})
 }
 
 // OpenEditor 在独立子窗口打开编辑器页；id>0 时带查询参数以编辑已有待办。
@@ -1249,7 +1283,12 @@ func (a *App) ImportBackup() (AppState, error) {
 		a.loop.ResetSeen()
 	}
 	logx.Apply(set.LogLevel)
-	return a.State()
+	state, err := a.State()
+	if err != nil {
+		return AppState{}, err
+	}
+	a.notifyTodosUI()
+	return state, nil
 }
 
 // todoFromInput 把前端表单转为领域模型并完成校验与时间解析。

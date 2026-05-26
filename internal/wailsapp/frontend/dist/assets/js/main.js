@@ -631,6 +631,10 @@ function escapeHtml(value) {
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("shirashi-todos-change", () => {
+    load({preserveScroll: true}).catch(() => {
+    });
+});
 window.addEventListener("focus", () => {
     load({preserveScroll: true}).catch(() => {
     });

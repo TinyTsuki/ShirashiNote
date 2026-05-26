@@ -282,6 +282,8 @@ document.addEventListener("keydown", (event) => {
 window.shirashiDockToast = showToast;
 window.addEventListener("shirashi-settings-change", () => reloadState().catch(() => {
 }));
+window.addEventListener("shirashi-todos-change", () => reloadState().catch(() => {
+}));
 watchThemeChanges(() => render());
 renderBoot();
 reloadState().catch((err) => {
