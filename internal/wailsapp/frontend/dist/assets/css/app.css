@@ -841,6 +841,13 @@ button:disabled {
     flex-wrap: wrap;
     gap: 4px;
     justify-content: flex-end;
+    opacity: 0;
+    transition: opacity 0.14s ease;
+}
+
+.todo-sub-row:hover .todo-sub-tools,
+.todo-sub-row:focus-within .todo-sub-tools {
+    opacity: 1;
 }
 
 .todo-sub-row .check-btn {
@@ -858,11 +865,6 @@ button:disabled {
 .todo-sub-row .todo-tool-link {
     font-size: 11px;
     padding: 2px 4px;
-}
-
-.todo-pill.sub-progress {
-    background: color-mix(in srgb, var(--mint) 12%, transparent);
-    border-color: color-mix(in srgb, var(--mint) 28%, transparent);
 }
 
 .editor-parent-hint {
@@ -1137,6 +1139,10 @@ button:disabled {
     opacity: 1;
 }
 
+.todo-card:focus-within .todo-tools {
+    opacity: 1;
+}
+
 .todo-tool-link {
     background: transparent;
     border-radius: 6px;
@@ -1217,6 +1223,118 @@ button:disabled {
     background: #eef2ff;
     border-color: #e0e7ff;
     color: #6366f1;
+}
+
+.todo-pill.done-pill {
+    background: color-mix(in srgb, var(--success, #22c55e) 12%, transparent);
+    border-color: color-mix(in srgb, var(--success, #22c55e) 28%, transparent);
+    color: var(--success, #16a34a);
+}
+
+.todo-focus-highlight {
+    animation: todo-focus-pulse 0.9s ease-in-out 4;
+    border-color: color-mix(in srgb, var(--accent) 65%, var(--card-border, var(--line)));
+    position: relative;
+    z-index: 2;
+}
+
+.todo-focus-frame {
+    animation: todo-focus-frame-pulse 0.9s ease-in-out 4;
+    border-radius: 12px;
+    position: relative;
+    z-index: 2;
+}
+
+@keyframes todo-focus-pulse {
+    0%, 100% {
+        box-shadow: inset 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+    }
+    50% {
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+}
+
+@keyframes todo-focus-frame-pulse {
+    0%, 100% {
+        filter: drop-shadow(0 0 0 color-mix(in srgb, var(--accent) 0%, transparent));
+    }
+    50% {
+        filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 42%, transparent));
+    }
+}
+
+.todo-detail-modal {
+    align-items: center;
+    background: rgba(0, 0, 0, 0.28);
+    bottom: 0;
+    display: flex;
+    justify-content: center;
+    left: 0;
+    padding: 18px;
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: 100;
+}
+
+.todo-detail-dialog {
+    background: var(--card, var(--bg));
+    border: 1px solid var(--card-border, var(--line));
+    border-radius: 8px;
+    box-shadow: 0 20px 55px rgba(24, 24, 27, 0.22);
+    box-sizing: border-box;
+    color: var(--text);
+    display: grid;
+    gap: 12px;
+    max-height: min(520px, 86vh);
+    max-width: 520px;
+    overflow: auto;
+    padding: 18px;
+    width: min(520px, 100%);
+}
+
+.todo-detail-dialog header,
+.todo-detail-dialog footer {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+}
+
+.todo-detail-dialog .icon-only {
+    flex: 0 0 auto;
+    height: 30px;
+    width: 30px;
+}
+
+.todo-detail-dialog h2 {
+    font-size: 18px;
+    line-height: 1.35;
+    margin: 0;
+    word-break: break-word;
+}
+
+.todo-detail-dialog p {
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.todo-detail-dialog-meta {
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 12px;
+    gap: 6px;
+}
+
+.todo-detail-dialog-meta span {
+    background: var(--surface-soft);
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    padding: 3px 7px;
 }
 
 .icon-only {
@@ -1844,7 +1962,7 @@ button:disabled {
     align-items: center;
     display: grid;
     gap: 8px;
-    grid-template-columns: minmax(118px, 1.2fr) 64px minmax(72px, 0.8fr) auto 28px;
+    grid-template-columns: minmax(118px, 1.2fr) 64px minmax(72px, 0.8fr) auto minmax(112px, 1fr) 28px;
 }
 
 .notice-line input {
@@ -1854,6 +1972,34 @@ button:disabled {
 
 .notice-rule input {
     text-align: center;
+}
+
+.reminder-channels {
+    align-items: center;
+    display: inline-flex;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
+.reminder-channels label {
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    display: inline-flex;
+    font-size: 11px;
+    font-weight: 700;
+    gap: 4px;
+    min-height: 28px;
+    padding: 3px 7px;
+}
+
+.reminder-channels input {
+    accent-color: var(--accent);
+    height: 13px;
+    margin: 0;
+    width: 13px;
 }
 
 .notice-line select {
@@ -1869,7 +2015,9 @@ button:disabled {
 .notice-add-btn,
 .notice-remove-btn {
     align-items: center;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
+    background: var(--accent-soft);
     color: var(--accent);
     display: inline-flex;
     font-size: 11px;
@@ -1878,12 +2026,25 @@ button:disabled {
     justify-content: center;
     min-height: 28px;
     padding: 4px 8px;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.notice-add-btn:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 .notice-remove-btn {
-    color: var(--muted);
+    background: color-mix(in srgb, #e95420 12%, transparent);
+    color: #e95420;
     padding: 0;
     width: 28px;
+}
+
+.notice-remove-btn:hover {
+    background: #e95420;
+    border-color: #e95420;
+    color: #fff;
 }
 
 .priority-row {
@@ -2206,11 +2367,19 @@ button:disabled {
     }
 
     .notice-rule {
-        grid-template-columns: 1fr 64px 84px 28px;
+        grid-template-columns: 1fr 56px 74px minmax(96px, 1fr) 28px;
     }
 
-    .notice-rule span {
+    .notice-rule > span {
         display: none;
+    }
+
+    .reminder-channels {
+        justify-content: flex-start;
+    }
+
+    .reminder-channels span {
+        display: inline;
     }
 
     .theme-grid,
@@ -2475,7 +2644,9 @@ select {
 .outline-btn,
 .cancel-btn,
 .primary-btn,
-.danger-btn {
+.danger-btn,
+.notice-add-btn,
+.notice-remove-btn {
     --wails-draggable: no-drag;
 }
 
@@ -2634,6 +2805,16 @@ body.confirm-window-page {
     width: 100vw;
 }
 
+html.reminder-root,
+html.reminder-root body.reminder-window-page {
+    background: var(--card, var(--bg));
+    box-sizing: border-box;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+    width: 100vw;
+}
+
 .confirm-window-page {
     display: flex;
     flex-direction: column;
@@ -2690,6 +2871,124 @@ body.confirm-window-page {
 
 .confirm-window-page .confirm-dialog.confirm-window-card .close-dialog-actions {
     margin-top: auto;
+}
+
+.reminder-window-page {
+    background: var(--card, var(--bg));
+    display: flex;
+    min-height: 0;
+    padding: 0;
+}
+
+.reminder-window-shell,
+.reminder-window {
+    height: 100%;
+    width: 100%;
+}
+
+.reminder-window {
+    align-items: stretch;
+    background: var(--card, var(--bg));
+    box-shadow: none;
+    box-sizing: border-box;
+    display: flex;
+    padding: 0;
+}
+
+.reminder-card {
+    --wails-draggable: drag;
+    align-items: center;
+    background: var(--card, var(--bg));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    box-sizing: border-box;
+    color: var(--text);
+    display: grid;
+    gap: 8px;
+    grid-template-columns: 34px 1fr auto;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding: 8px 12px;
+    width: 100%;
+}
+
+.reminder-mark {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 8px;
+    color: var(--accent);
+    display: inline-flex;
+    height: 34px;
+    justify-content: center;
+    width: 34px;
+}
+
+.reminder-copy {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.reminder-copy strong,
+.reminder-copy span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reminder-copy strong {
+    font-size: 14px;
+    line-height: 1.25;
+}
+
+.reminder-copy span {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.reminder-actions {
+    --wails-draggable: no-drag;
+    align-items: center;
+    display: flex;
+    gap: 6px;
+}
+
+.reminder-open,
+.reminder-close {
+    --wails-draggable: no-drag;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    font-size: 12px;
+    font-weight: 700;
+    height: 30px;
+    justify-content: center;
+    padding: 0 10px;
+    white-space: nowrap;
+}
+
+.reminder-open {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.reminder-close {
+    background: color-mix(in srgb, var(--muted) 10%, transparent);
+    color: var(--muted);
+}
+
+.reminder-open:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.reminder-close:hover {
+    background: var(--surface-hover);
+    color: var(--text);
 }
 
 button.deadline {

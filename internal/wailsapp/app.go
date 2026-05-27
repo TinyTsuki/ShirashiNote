@@ -276,7 +276,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
-	a.loop = reminder.NewLoop(wailsNotifier{}, a.store, reminder.PolicyFromSettings(set))
+	a.loop = reminder.NewLoop(wailsNotifier{app: a}, a.store, reminder.PolicyFromSettings(set))
 	a.floatingClickThrough = set.ClickThrough
 	a.configureDockHit(set)
 	a.mu.Lock()
@@ -393,6 +393,9 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 		a.applyTaskDockWindowOptions(win, out)
 		win.ExecJS("window.dispatchEvent(new Event('shirashi-settings-change'))")
 	}
+	if win, ok := application.Get().Window.GetByName("main"); ok {
+		win.ExecJS("window.dispatchEvent(new Event('shirashi-settings-change'))")
+	}
 	a.notifyTrayMenuUI()
 	return out, nil
 }
@@ -449,7 +452,19 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 		}
 	}
 	a.notifyTodosUI()
+	a.wakeReminderLoop()
 	return out, nil
+}
+
+func (a *App) wakeReminderLoop() {
+	if a.loop == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		a.loop.TickNow(ctx)
+	}()
 }
 
 // ConfirmCompleteTodo 弹出确认子窗口；用户确认后在同一后端流程内标记完成并级联子项。
@@ -1030,6 +1045,30 @@ func (a *App) OpenMain() {
 					win.Focus()
 				}
 				a.traceLogf("OpenMain", "stage=invoke done")
+			})
+		})
+	})
+}
+
+// OpenMainTodo 前置主窗口，并通知前端滚动高亮指定待办。
+func (a *App) OpenMainTodo(id int64) {
+	a.traceWindowOp("OpenMainTodo", func() {
+		invokeWindowAsync("OpenMainTodo", func() {
+			a.traceWindowOp("OpenMainTodoInvoke", func() {
+				a.traceLogf("OpenMainTodo", "stage=invoke entered id=%d", id)
+				if win, ok := application.Get().Window.GetByName("main"); ok {
+					win.SetIgnoreMouseEvents(false)
+					win.Show()
+					if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
+						platform.ShowWindow(hwnd)
+						platform.ActivateWindow(hwnd)
+					}
+					win.Focus()
+					if id > 0 {
+						win.ExecJS(fmt.Sprintf(`window.dispatchEvent(new CustomEvent('shirashi-focus-todo',{detail:{id:%d}}))`, id))
+					}
+				}
+				a.traceLogf("OpenMainTodo", "stage=invoke done id=%d", id)
 			})
 		})
 	})

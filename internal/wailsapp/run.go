@@ -8,6 +8,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"vanilla.xin/shirashi/internal/assets"
 	"vanilla.xin/shirashi/internal/loc"
@@ -49,6 +50,7 @@ func Run() error {
 		},
 		Services: []application.Service{
 			application.NewService(service),
+			application.NewService(notifications.New()),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(frontend),

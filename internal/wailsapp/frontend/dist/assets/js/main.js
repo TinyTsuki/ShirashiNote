@@ -89,8 +89,9 @@ function render(options = {}) {
       </div>
       <div class="resize-edge resize-edge-right"></div>
     </section>
-  `;
+    `;
     bindEvents();
+    syncTodoTooltips();
     layoutMainTodoMasonry();
     if (options.preserveScroll) {
         const nextScroll = document.querySelector(".scroll-area");
@@ -274,13 +275,28 @@ function filteredRootTodos() {
     return roots.filter((root) => rootMatchesView(root, state.active) && rootMatchesSearch(root));
 }
 
-function subtaskProgress(todo) {
+function subtaskStats(todo) {
     const kids = childrenOf(todo);
-    if (!kids.length) return "";
+    if (!kids.length) return null;
     const done = kids.filter((item) => item.Done).length;
-    return t("todo.subtasks", "{done}/{total} 子项")
-        .replace("{done}", String(done))
-        .replace("{total}", String(kids.length));
+    return {done, open: kids.length - done, total: kids.length};
+}
+
+function subtaskCountLabel(stats) {
+    const template = t("todo.sub_count", "{done}/{total} 子项");
+    if (template.includes("{done}") || template.includes("{total}")) {
+        return template
+            .replace("{done}", String(stats.done))
+            .replace("{total}", String(stats.total))
+            .replace("{n}", String(stats.total));
+    }
+    const suffix = template.replace("{n}", "").trim() || t("todo.subtasks_label", "子项");
+    return `${stats.done}/${stats.total} ${suffix}`;
+}
+
+function subtaskCountTooltip(stats, collapsed) {
+    const status = collapsed ? t("todo.subs_collapsed", "当前已折叠，点击展开") : t("todo.subs_expanded", "当前已展开，点击折叠");
+    return `${t("todo.subtasks_label", "子项")}：${t("main.nav.done", "已完成")} ${stats.done} ${t("todo.unit.items", "项")}，${t("todo.open", "未完成")} ${stats.open} ${t("todo.unit.items", "项")}，${t("todo.total", "共")} ${stats.total} ${t("todo.unit.items", "项")}。${status}`;
 }
 
 function scheduleSpan(todo) {
@@ -329,10 +345,12 @@ function subFoldControl(todo) {
     const kids = childrenOf(todo);
     if (!kids.length) return "";
     const collapsed = isSubsCollapsed(todo.ID);
-    const label = t("todo.sub_count", "{n} 个子项").replace("{n}", String(kids.length));
-    return `<button type="button" class="sub-fold-btn" data-action="toggle-subs" data-id="${todo.ID}" aria-expanded="${collapsed ? "false" : "true"}" title="${label}">
+    const stats = subtaskStats(todo);
+    const label = subtaskCountLabel(stats);
+    const tooltip = subtaskCountTooltip(stats, collapsed);
+    return `<button type="button" class="sub-fold-btn" data-action="toggle-subs" data-id="${todo.ID}" aria-expanded="${collapsed ? "false" : "true"}" title="${escapeAttr(tooltip)}">
       <span class="sub-fold-icon" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>
-      <span>${escapeHtml(label)}</span>
+      <span class="sub-fold-count">${escapeHtml(label)}</span>
     </button>`;
 }
 
@@ -344,6 +362,12 @@ function todoGroup(todo) {
 
 function findTodoById(id) {
     return state.todos.find((item) => Number(item.ID ?? item.id) === Number(id));
+}
+
+function findRootTodo(todo) {
+    if (!todo) return null;
+    const pid = parentId(todo);
+    return pid > 0 ? findTodoById(pid) || todo : todo;
 }
 
 function nestedSubList(subs) {
@@ -372,7 +396,6 @@ function parentTodoCard(todo, subs, collapsed) {
     const status = deadlineStatus(todo, t);
     const priority = priorityMeta(todo.Priority);
     const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
-    const progress = subtaskProgress(todo);
     const subCount = childrenOf(todo).length;
     const openSubs = childrenOf(todo).filter((item) => !item.Done).length;
     const subBlock = subs.length && !collapsed ? nestedSubList(subs) : "";
@@ -394,9 +417,9 @@ function parentTodoCard(todo, subs, collapsed) {
     <div class="todo-card-footer">
       <div class="todo-meta-left">
         ${subFoldControl(todo)}
-        <span class="priority-tag ${priority.cls}">${priority.emoji} ${priority.label}</span>
+        <span class="priority-tag ${priority.cls}" data-tooltip="${escapeAttr(`${t("todo.priority", "优先级")}：${priority.label}`)}">${priority.emoji} ${priority.label}</span>
         ${datePill(todo, status)}
-        ${progress ? `<span class="todo-pill sub-progress">${escapeHtml(progress)}</span>` : ""}
+        ${todo.Done ? `<span class="todo-pill done-pill" data-tooltip="${escapeAttr(doneTooltip(todo))}">✓ ${t("main.nav.done", "Completed")}</span>` : ""}
       </div>
       <div class="todo-meta-right">${todoBadges(todo)}</div>
     </div>
@@ -412,17 +435,53 @@ function priorityMeta(priority) {
     return {cls: "low", emoji: "🧊", label: t("priority.low", "低")};
 }
 
+function durationLabel(ms, detailed = false) {
+    const mins = Math.max(1, Math.ceil(Math.abs(ms) / 60000));
+    const days = Math.floor(mins / 1440);
+    const hours = Math.floor((mins % 1440) / 60);
+    const minutes = mins % 60;
+    const parts = [];
+    if (days) parts.push(`${days}${t("recur.unit.day", "天")}`);
+    if (hours && (detailed || !days)) parts.push(`${hours}${t("todo.unit.hours", "小时")}`);
+    if (!days && !hours) parts.push(`${minutes}${t("todo.unit.mins", "分钟")}`);
+    return parts.slice(0, detailed ? 2 : 1).join("");
+}
+
+function scheduleTarget(todo) {
+    const now = Date.now();
+    const due = todoDueAt(todo);
+    const end = todoEndAt(todo);
+    const dueTime = due ? new Date(due).getTime() : NaN;
+    const endTime = end ? new Date(end).getTime() : NaN;
+    if (!Number.isNaN(dueTime) && now < dueTime) return {value: due, kind: "start"};
+    if (!Number.isNaN(endTime)) return {value: end, kind: "end"};
+    if (!Number.isNaN(dueTime)) return {value: due, kind: "start"};
+    return null;
+}
+
+function scheduleTooltip(todo, target, diff) {
+    const kindText = target.kind === "end" ? t("todo.ends", "结束") : t("todo.starts", "开始");
+    const when = fmtDate(target.value, todo.AllDay, langCode());
+    const span = durationLabel(diff, true);
+    if (diff < 0) return `${t("todo.deadline.overdue", "已逾期 %s", span)}，原定${kindText}：${when}`;
+    return `还有 ${span} ${kindText}，时间：${when}`;
+}
+
 function datePill(todo, status) {
     const allDay = Boolean(todo.AllDay ?? todo.all_day);
     if (allDay && (todo.DueAt || todo.EndAt || todo.due_at || todo.end_at)) {
-        return `<span class="todo-pill">📆 ${t("todo.all_day", "全天任务")}</span>`;
+        return `<span class="todo-pill" data-tooltip="${escapeAttr(`${t("todo.all_day", "全天任务")}：${scheduleText(todo)}`)}">📆 ${t("todo.all_day", "全天任务")}</span>`;
     }
-    if (status) {
-        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}">${status.kind === "overdue" ? "⚠️" : "⏰"} ${escapeHtml(status.text)}</span>`;
+    const target = scheduleTarget(todo);
+    if (status && target) {
+        const diff = new Date(target.value).getTime() - Date.now();
+        const short = durationLabel(diff);
+        const tooltip = scheduleTooltip(todo, target, diff);
+        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}" data-tooltip="${escapeAttr(tooltip)}">${status.kind === "overdue" ? "⚠️" : "⏰"} ${escapeHtml(short)}</span>`;
     }
     const text = scheduleText(todo);
     if (!text || text === t("todo.no_date", "No date")) return "";
-    return `<span class="todo-pill">⏰ ${escapeHtml(text)}</span>`;
+    return `<span class="todo-pill" data-tooltip="${escapeAttr(text)}">⏰ ${escapeHtml(text)}</span>`;
 }
 
 function todoRecur(todo) {
@@ -433,11 +492,12 @@ function todoBadges(todo) {
     const badges = [];
     const recur = todoRecur(todo);
     if (recur && recur !== "none") {
-        badges.push(`<span class="todo-badge repeat">🔁 ${escapeHtml(repeatLabel(recur))}</span>`);
+        const label = repeatLabel(recur);
+        badges.push(`<span class="todo-badge repeat" data-tooltip="${escapeAttr(`${t("editor.repeat", "重复")}：${label}`)}">🔁 ${escapeHtml(label)}</span>`);
     }
     const reminder = reminderLabel(todo);
     if (reminder) {
-        badges.push(`<span class="todo-badge remind">🔔 ${escapeHtml(reminder)}</span>`);
+        badges.push(`<span class="todo-badge remind" data-tooltip="${escapeAttr(reminderTooltip(todo))}">🔔 ${escapeHtml(reminderTagLabel(todo))}</span>`);
     }
     return badges.join("");
 }
@@ -481,6 +541,36 @@ function reminderLabel(todo) {
     if (!prefix) return t("editor.remind", "提醒");
     if (mins <= 0) return prefix;
     return `${prefix}${mins}${t("time.minute_short", "分")}`;
+}
+
+function reminderTagLabel(todo) {
+    const rules = normalizeReminderRules(todo);
+    if (rules.length > 1) return `${rules.length}${t("todo.unit.items", "项")}`;
+    return t("editor.remind", "提醒");
+}
+
+function reminderRuleText(rule) {
+    const kind = rule.Kind ?? rule.kind ?? "none";
+    const mins = Number(rule.OffsetMins ?? rule.offset_mins ?? 0);
+    const prefix = {
+        before_start: t("editor.remind.before_start", "开始前"),
+        after_start: t("editor.remind.after_start", "开始后"),
+        before_end: t("editor.remind.before_end", "结束前"),
+        after_end: t("editor.remind.after_end", "结束后"),
+    }[kind] || t("editor.remind", "提醒");
+    const channels = [
+        (rule.Desktop ?? rule.desktop) ? t("editor.remind_system", "系统") : "",
+        (rule.Dialog ?? rule.dialog) ? t("editor.remind_popup", "弹窗") : "",
+    ].filter(Boolean).join(" + ");
+    const next = rule.NextAt || rule.next_at ? `，下次：${fmtDate(rule.NextAt || rule.next_at, false, langCode())}` : "";
+    return `${prefix}${mins > 0 ? `${mins}${t("time.minute_short", "分")}` : ""}${channels ? `，方式：${channels}` : ""}${next}`;
+}
+
+function reminderTooltip(todo) {
+    const rules = normalizeReminderRules(todo);
+    if (!rules.length) return "";
+    if (rules.length === 1) return `${t("editor.remind", "提醒")}：${reminderRuleText(rules[0])}`;
+    return `${t("editor.remind", "提醒")}：${rules.length}${t("todo.unit.items", "项")}\n${rules.map((rule, index) => `${index + 1}. ${reminderRuleText(rule)}`).join("\n")}`;
 }
 
 function scheduleText(todo) {
@@ -548,6 +638,7 @@ function bindEvents() {
         render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
+    document.querySelectorAll(".todo-card, .todo-sub-row").forEach((el) => el.addEventListener("dblclick", handleTodoDblClick));
     document.querySelector(".titlebar")?.addEventListener("dblclick", (event) => {
         if (event.target.closest("button")) return;
         toggleMainMaximise();
@@ -766,6 +857,95 @@ function showConfirm(title, message) {
     });
 }
 
+function syncTodoTooltips() {
+    document.querySelectorAll(".todo-card-footer .priority-tag, .todo-card-footer .todo-pill, .todo-card-footer .todo-badge").forEach((el) => {
+        const text = el.dataset.tooltip || el.textContent?.trim();
+        if (text) el.title = text;
+    });
+    document.querySelectorAll(".todo-card.done .done-pill").forEach((el) => {
+        if (el.dataset.tooltip) return;
+        const card = el.closest("[data-todo-id]");
+        const todo = findTodoById(Number(card?.dataset?.todoId || 0));
+        el.title = doneTooltip(todo);
+    });
+}
+
+function doneTooltip(todo) {
+    const updated = todo?.UpdatedAt ?? todo?.updated_at ?? "";
+    if (!updated) return t("main.nav.done", "Completed");
+    return `${t("main.nav.done", "Completed")} · ${fmtDate(updated, false, langCode())}`;
+}
+
+function handleTodoDblClick(event) {
+    if (event.target?.closest?.("button,a,input,select,textarea,[data-action]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showTodoDetail(Number(event.currentTarget.dataset.todoId || 0));
+}
+
+function showTodoDetail(id) {
+    const todo = findTodoById(id);
+    if (!todo) return;
+    document.querySelector(".todo-detail-modal")?.remove();
+    const priority = priorityMeta(todo.Priority);
+    const detail = String(todo.Detail ?? todo.detail ?? "").trim();
+    const layer = document.createElement("div");
+    layer.className = "todo-detail-modal";
+    layer.innerHTML = `
+    <article class="todo-detail-dialog">
+      <header>
+        <span class="priority-tag ${priority.cls}">${priority.emoji} ${priority.label}</span>
+        <button class="icon-only" data-detail-close type="button">${icon("close", 14)}</button>
+      </header>
+      <h2>${escapeHtml(todo.Title ?? todo.title ?? "")}</h2>
+      <div class="todo-detail-dialog-meta">
+        <span>${escapeHtml(scheduleText(todo))}</span>
+        ${todo.Done ? `<span>${escapeHtml(doneTooltip(todo))}</span>` : ""}
+        ${reminderLabel(todo) ? `<span>${escapeHtml(reminderLabel(todo))}</span>` : ""}
+      </div>
+      <p>${detail ? escapeHtml(detail) : escapeHtml(t("editor.detail_ph", "Notes (optional)"))}</p>
+      <footer>
+        <button class="cancel-btn" data-detail-close type="button">${t("settings.cancel", "Cancel")}</button>
+        <button class="outline-btn" data-detail-edit type="button">${t("todo.edit", "编辑")}</button>
+      </footer>
+    </article>`;
+    document.body.appendChild(layer);
+    const close = () => layer.remove();
+    layer.querySelectorAll("[data-detail-close]").forEach((btn) => btn.addEventListener("click", close));
+    layer.querySelector("[data-detail-edit]")?.addEventListener("click", async () => {
+        close();
+        await call("OpenEditor", id, 0);
+    });
+    layer.addEventListener("click", (event) => {
+        if (event.target === layer) close();
+    });
+}
+
+function focusTodoById(id, retry = true) {
+    const todo = findTodoById(id);
+    if (!todo) {
+        if (retry) load({preserveScroll: true}).then(() => focusTodoById(id, false)).catch(() => {});
+        return;
+    }
+    const root = findRootTodo(todo);
+    state.active = "all";
+    state.search = "";
+    if (root?.ID) state.collapsedParents.delete(Number(root.ID));
+    render();
+    requestAnimationFrame(() => {
+        const target = document.querySelector(`.todo-card[data-todo-id="${id}"], .todo-sub-row[data-todo-id="${id}"]`);
+        if (!target) return;
+        target.scrollIntoView({block: "center", behavior: "smooth"});
+        const frame = target.closest(".todo-group") || target;
+        frame.classList.add("todo-focus-frame");
+        target.classList.add("todo-focus-highlight");
+        setTimeout(() => {
+            target.classList.remove("todo-focus-highlight");
+            frame.classList.remove("todo-focus-frame");
+        }, 4200);
+    });
+}
+
 function applyState(next, options = {}) {
     state.todos = (next.Todos || next.todos || []).map((item) => normalizeTodoFields({...item}));
     state.settings = next.Settings || {};
@@ -805,6 +985,14 @@ document.addEventListener("contextmenu", (event) => event.preventDefault());
 window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
+});
+window.addEventListener("shirashi-settings-change", () => {
+    load({preserveScroll: true}).catch(() => {
+    });
+});
+window.addEventListener("shirashi-focus-todo", (event) => {
+    const id = Number(event.detail?.id || 0);
+    if (id > 0) focusTodoById(id);
 });
 setInterval(() => {
     if (!["all", "today", "upcoming", "done"].includes(state.active)) return;

@@ -12,7 +12,7 @@ import (
 
 // Notifier 抽象系统通知发送，便于单元测试或在非 Wails 环境替换实现。
 type Notifier interface {
-	SendNotification(title, body string)
+	Notify(title, body string, todoID int64, desktop, dialog bool) bool
 }
 
 // Policy 从设置派生的通知偏好：静音窗口与全局默认桌面/对话框。
@@ -75,9 +75,10 @@ func (l *Loop) ResetSeen() {
 	l.mu.Unlock()
 }
 
-// Run 阻塞直至 ctx 取消：每 30 秒唤醒一次调用 tick。
+// Run 阻塞直至 ctx 取消：启动时先扫一次，之后短间隔唤醒检查到期提醒。
 func (l *Loop) Run(ctx context.Context) {
-	t := time.NewTicker(30 * time.Second)
+	l.TickNow(ctx)
+	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
 		select {
@@ -87,6 +88,11 @@ func (l *Loop) Run(ctx context.Context) {
 			l.tick(ctx, now)
 		}
 	}
+}
+
+// TickNow 立即检查一次到期提醒，用于保存任务后尽快触发已到点的提醒。
+func (l *Loop) TickNow(ctx context.Context) {
+	l.tick(ctx, time.Now())
 }
 
 // tick 拉取已到期的未完成待办列表；静音则跳过；逐条仅在首次出现时发通知并重算 next_reminder_at。
@@ -122,8 +128,15 @@ func (l *Loop) tick(ctx context.Context, now time.Time) {
 		if !desktop && !dialogOn {
 			desktop = true
 		}
+		delivered := false
 		if (desktop || dialogOn) && l.notify != nil {
-			l.notify.SendNotification("白芷笺 · 提醒", td.Title)
+			delivered = l.notify.Notify("白芷笺 · 提醒", td.Title, td.ID, desktop, dialogOn)
+		}
+		if !delivered {
+			l.mu.Lock()
+			delete(l.seen, rule.ID)
+			l.mu.Unlock()
+			continue
 		}
 		if err := l.store.AdvanceReminderRule(ctx, td, rule, now); err == nil {
 			l.Forget(rule.ID)

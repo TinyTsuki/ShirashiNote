@@ -63,11 +63,13 @@ function tabContent() {
 function generalTab() {
     const uiLanguage = settingValue(settings, "UILanguage", "ui_language", "auto");
     const closeAction = settingValue(settings, "CloseAction", "close_action", "ask");
+    const autostart = Boolean(settingValue(settings, "Autostart", "autostart", false));
+    const notifyDesktop = settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false;
     return `<div class="settings-list">
       <span class="setting-group-title">${t("settings.ui_lang", "默认语言 (Language)")}</span>
       <div class="setting-line"><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${settings.Autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${settings.NotifyDesktop !== false ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
+      <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
+      <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
       <div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
         <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
         <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
@@ -186,8 +188,10 @@ function collectFormSettings() {
         : Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     return {
         ...settings,
-        Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settings.Autostart),
-        NotifyDesktop: document.querySelector("#notify") ? Boolean(document.querySelector("#notify").checked) : settings.NotifyDesktop !== false,
+        Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settingValue(settings, "Autostart", "autostart", false)),
+        autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settingValue(settings, "Autostart", "autostart", false)),
+        NotifyDesktop: document.querySelector("#notify") ? Boolean(document.querySelector("#notify").checked) : settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false,
+        notify_desktop: document.querySelector("#notify") ? Boolean(document.querySelector("#notify").checked) : settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false,
         UILanguage: uiLanguage,
         ui_language: uiLanguage,
         OverlayAlpha: overlayAlpha,
@@ -217,6 +221,8 @@ async function persistFromForm() {
         return;
     }
     saving = true;
+    const previousLanguage = settingValue(settings, "UILanguage", "ui_language", "auto");
+    let shouldRender = false;
     try {
         do {
             saveQueued = false;
@@ -230,6 +236,8 @@ async function persistFromForm() {
     } finally {
         saving = false;
     }
+    shouldRender = previousLanguage !== settingValue(settings, "UILanguage", "ui_language", "auto");
+    if (shouldRender) render({preserveScroll: true});
 }
 
 async function resetGeneralSettings() {
