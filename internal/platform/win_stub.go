@@ -5,7 +5,7 @@ package platform
 import "vanilla.xin/shirashi/internal/model"
 
 // ApplyOverlayWin32 非 Windows 无操作
-func ApplyOverlayWin32(_ uintptr, _ model.WindowMode, _ uint8) error {
+func ApplyOverlayWin32(_ uintptr, _ model.WindowMode, _ uint8, _ model.OverlayBackdropMode) error {
 	return nil
 }
 

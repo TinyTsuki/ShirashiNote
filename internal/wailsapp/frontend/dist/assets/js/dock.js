@@ -21,7 +21,7 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window" style="--dock-alpha:.92;--dock-alpha-pct:92%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;">
+    <section class="dock-window backdrop-normal" style="--dock-alpha:.86;--dock-alpha-pct:86%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;--dock-button-bg-alpha-pct:72%;">
       <header class="dock-title">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(0)}</div>
@@ -60,12 +60,15 @@ function render() {
     const pendingCount = openTodos.length;
     const clickThrough = isClickThrough();
     const throughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
-    const alpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayAlpha", "overlay_alpha", 220)))) / 255;
-    const textAlpha = Math.max(40, Math.min(255, Number(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255)))) / 255;
+    const alpha = normalizeOpacityPercent(settingValue(settings, "OverlayAlpha", "overlay_alpha", 86)) / 100;
+    const textAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100)) / 100;
+    const buttonBgAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
+    const backdropMode = normalizeBackdropMode(settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal"));
     const alphaPct = `${Math.round(alpha * 10000) / 100}%`;
     const textAlphaPct = `${Math.round(textAlpha * 10000) / 100}%`;
+    const buttonBgAlphaPct = `${buttonBgAlpha}%`;
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};">
+    <section class="dock-window backdrop-${backdropMode} ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>
@@ -120,6 +123,17 @@ function bindDockShellResize() {
 function settingValue(source, pascalKey, snakeKey, fallback) {
     const value = source?.[pascalKey] ?? source?.[snakeKey];
     return value === undefined || value === null || value === "" ? fallback : value;
+}
+
+function normalizeOpacityPercent(value) {
+    let n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 100;
+    if (n > 100) n = Math.round((n / 255) * 100);
+    return Math.max(1, Math.min(100, n));
+}
+
+function normalizeBackdropMode(value) {
+    return ["normal", "blur", "acrylic"].includes(value) ? value : "normal";
 }
 
 function isClickThrough() {

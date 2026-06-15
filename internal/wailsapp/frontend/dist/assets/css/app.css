@@ -910,8 +910,8 @@ button:disabled {
 
 .dock-sub-row {
     align-items: center;
-    background: color-mix(in srgb, var(--panel, var(--bg)) 50%, transparent);
-    border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+    background: color-mix(in srgb, var(--panel, var(--bg)) 26%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
     border-left: 3px solid var(--item-color, var(--accent));
     border-radius: 6px;
     box-sizing: border-box;
@@ -3165,12 +3165,24 @@ button.deadline {
 
 .dock-window {
     background: color-mix(in srgb, var(--bg) var(--dock-alpha-pct, 94%), transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border-radius: 8px;
     color: color-mix(in srgb, var(--text) var(--dock-text-alpha-pct, 100%), transparent);
     height: 100%;
     min-height: 0;
     overflow: hidden;
     width: 100%;
+}
+
+.dock-window.backdrop-blur {
+    backdrop-filter: blur(14px) saturate(132%);
+    -webkit-backdrop-filter: blur(14px) saturate(132%);
+}
+
+.dock-window.backdrop-acrylic {
+    backdrop-filter: blur(22px) saturate(155%);
+    -webkit-backdrop-filter: blur(22px) saturate(155%);
 }
 
 .dock-window.folded {
@@ -3264,6 +3276,21 @@ button.deadline {
     background: #d84618;
     border-color: #d84618;
     color: #fff;
+}
+
+.dock-window .control-btn {
+    background: color-mix(in srgb, var(--panel) var(--dock-button-bg-alpha-pct, 72%), transparent);
+    border-color: color-mix(in srgb, var(--line) 62%, transparent);
+}
+
+.dock-window .control-btn:hover {
+    background: color-mix(in srgb, var(--card, var(--bg)) var(--dock-button-bg-alpha-pct, 72%), transparent);
+    border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.dock-window .control-btn.close {
+    background: color-mix(in srgb, #e95420 var(--dock-button-bg-alpha-pct, 72%), transparent);
+    border-color: color-mix(in srgb, #e95420 36%, transparent);
 }
 
 .dock-window,

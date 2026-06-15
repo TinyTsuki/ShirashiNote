@@ -27,6 +27,8 @@ var (
 	procGetCursorPosOV               = user32OV.NewProc("GetCursorPos")
 	procShowWindow                   = user32OV.NewProc("ShowWindow")
 	procSetWindowRgn                 = user32OV.NewProc("SetWindowRgn")
+	procIsZoomed                     = user32OV.NewProc("IsZoomed")
+	procSetWindowCompositionAttr     = user32OV.NewProc("SetWindowCompositionAttribute")
 	procCreateRoundRectRgn           = gdi32OV.NewProc("CreateRoundRectRgn")
 	procDwmSetWindowAttribute        = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	procDwmExtendFrameIntoClientArea = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmExtendFrameIntoClientArea")
@@ -64,10 +66,14 @@ const (
 
 	dwmwaNcRenderingPolicy      = 2
 	dwmwaWindowCornerPreference = 33
+	dwmwaSystemBackdropType     = 38
 	dwmncrpDisabled             = 2
 	dwmwcpDonotround            = 1
+	dwmsbtNone                  = 1
+	dwmsbtTransientWindow       = 3
 
-	dockCornerRadiusPx = 8
+	dockCornerRadiusPx   = 8
+	windowCornerRadiusPx = 12
 
 	dockFoldedCornerMaxPx = 6
 )
@@ -82,6 +88,19 @@ type w32RectOV struct {
 
 type w32PointOV struct {
 	X, Y int32
+}
+
+type accentPolicy struct {
+	AccentState   uint32
+	AccentFlags   uint32
+	GradientColor uint32
+	AnimationID   uint32
+}
+
+type windowCompositionAttribData struct {
+	Attrib uintptr
+	PvData uintptr
+	CbData uintptr
 }
 
 // CursorScreenPoint 返回光标屏幕坐标（物理像素），与 Win32 GetCursorPos 一致。
@@ -131,12 +150,13 @@ func HideWindow(hwnd uintptr) {
 	procShowWindow.Call(hwnd, uintptr(swHide))
 }
 
-func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8) error {
+func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8, backdrop model.OverlayBackdropMode) error {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return errZeroHWND
 	}
 	_ = alpha
+	applyOverlayBackdrop(hwnd, backdrop)
 
 	exr, _, _ := procGetWindowLongPtr.Call(hwnd, uintptr(int64(gwlExStyle)))
 	ex := exr
@@ -164,6 +184,40 @@ func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8) error {
 	}
 	procSetWindowPos.Call(hwnd, insert, 0, 0, 0, 0, flags)
 	return nil
+}
+
+func applyOverlayBackdrop(hwnd uintptr, mode model.OverlayBackdropMode) {
+	mode = model.NormalizeOverlayBackdropMode(string(mode))
+	if procSetWindowCompositionAttr.Find() == nil {
+		state := uint32(0)
+		gradient := uint32(0)
+		switch mode {
+		case model.OverlayBackdropBlur:
+			state = 3
+		case model.OverlayBackdropAcrylic:
+			state = 4
+			gradient = 0x20FFFFFF
+		}
+		accent := accentPolicy{AccentState: state, GradientColor: gradient}
+		data := windowCompositionAttribData{
+			Attrib: 19,
+			PvData: uintptr(unsafe.Pointer(&accent)),
+			CbData: unsafe.Sizeof(accent),
+		}
+		procSetWindowCompositionAttr.Call(hwnd, uintptr(unsafe.Pointer(&data)))
+	}
+	if procDwmSetWindowAttribute.Find() == nil {
+		backdrop := int32(dwmsbtNone)
+		if mode == model.OverlayBackdropAcrylic {
+			backdrop = int32(dwmsbtTransientWindow)
+		}
+		procDwmSetWindowAttribute.Call(
+			hwnd,
+			uintptr(dwmwaSystemBackdropType),
+			uintptr(unsafe.Pointer(&backdrop)),
+			unsafe.Sizeof(backdrop),
+		)
+	}
 }
 
 func ApplyDockBorderless(hwnd uintptr, hit *OverlayHitState) error {
@@ -252,10 +306,20 @@ func DisableDockShadow(hwnd uintptr) {
 	)
 }
 
-// SyncFramelessWindowDecorations 与 Wails 一致：仅扩展 1px DWM 帧以保留淡阴影与系统圆角。
+// SyncFramelessWindowDecorations keeps a subtle DWM shadow and adds Win10 rounded corners.
 func SyncFramelessWindowDecorations(hwnd uintptr) {
 	hwnd = RootWindowHandle(hwnd)
-	if hwnd == 0 || procDwmExtendFrameIntoClientArea.Find() != nil {
+	if hwnd == 0 {
+		return
+	}
+	if procIsZoomed.Find() == nil {
+		if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed != 0 {
+			ClearWindowRegion(hwnd)
+			return
+		}
+	}
+	ApplyWindowRoundedRegion(hwnd)
+	if procDwmExtendFrameIntoClientArea.Find() != nil {
 		return
 	}
 	margins := dwmMargins{
@@ -282,7 +346,15 @@ func ApplyDockRoundedRegionHeight(hwnd uintptr, height int32) {
 	applyDockRoundedRegion(hwnd, height)
 }
 
+func ApplyWindowRoundedRegion(hwnd uintptr) {
+	applyRoundedRegion(hwnd, 0, windowCornerRadiusPx)
+}
+
 func applyDockRoundedRegion(hwnd uintptr, clipHeight int32) {
+	applyRoundedRegion(hwnd, clipHeight, dockCornerRadiusPx)
+}
+
+func applyRoundedRegion(hwnd uintptr, clipHeight int32, cornerRadiusPx int32) {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return
@@ -305,7 +377,7 @@ func applyDockRoundedRegion(hwnd uintptr, clipHeight int32) {
 	if clipHeight > 0 {
 		radius = int32((dockFoldedCornerMaxPx * int32(dpi)) / 96)
 	} else {
-		radius = int32((dockCornerRadiusPx * int32(dpi)) / 96)
+		radius = int32((cornerRadiusPx * int32(dpi)) / 96)
 	}
 	if cap := h / 2; radius > cap {
 		radius = cap

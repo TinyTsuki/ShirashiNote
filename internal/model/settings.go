@@ -9,6 +9,14 @@ const (
 	WindowModeDesktop WindowMode = "desktop"
 )
 
+type OverlayBackdropMode string
+
+const (
+	OverlayBackdropNormal  OverlayBackdropMode = "normal"
+	OverlayBackdropBlur    OverlayBackdropMode = "blur"
+	OverlayBackdropAcrylic OverlayBackdropMode = "acrylic"
+)
+
 // ThemeSeason 内置季节色（auto 按月份换季）
 type ThemeSeason string
 
@@ -58,10 +66,12 @@ type Settings struct {
 	// WindowMode、ClickThrough：仅作用于「任务列表浮窗」，不作用主窗口
 	WindowMode   WindowMode
 	ClickThrough bool
-	// OverlayAlpha：浮窗不透明度 40–255，数值越大越不透明
+	// OverlayAlpha：浮窗不透明度 1–100，数值越大越不透明
 	OverlayAlpha int `json:"overlay_alpha,omitempty"`
-	// OverlayTextAlpha：浮窗文字不透明度 40–255，数值越大越不透明
-	OverlayTextAlpha int `json:"overlay_text_alpha,omitempty"`
+	// OverlayTextAlpha：浮窗文字不透明度 1–100，数值越大越不透明
+	OverlayTextAlpha     int                 `json:"overlay_text_alpha,omitempty"`
+	OverlayBackdropMode  OverlayBackdropMode `json:"overlay_backdrop_mode,omitempty"`
+	OverlayButtonBgAlpha int                 `json:"overlay_button_bg_alpha,omitempty"`
 	// OverlayListLimit：0=浮窗列出全部未完成待办；1–500=最多展示条数（仍按优先级与时间排序后截取）
 	OverlayListLimit int `json:"overlay_list_limit,omitempty"`
 	// OverlayShowDetail：浮窗列表是否显示第二行描述（否时仅标题、更矮、标题略大）
@@ -98,8 +108,10 @@ func DefaultSettings() Settings {
 		UILanguage:                  UILangAuto,
 		WindowMode:                  WindowModeNormal,
 		ClickThrough:                false,
-		OverlayAlpha:                220,
-		OverlayTextAlpha:            255,
+		OverlayAlpha:                86,
+		OverlayTextAlpha:            100,
+		OverlayBackdropMode:         OverlayBackdropNormal,
+		OverlayButtonBgAlpha:        72,
 		OverlayListLimit:            0,
 		OverlayShowDetail:           true,
 		OverlayThroughButtonEnabled: true,
@@ -123,26 +135,40 @@ func NormalizeLogRetentionDays(n int) int {
 	return n
 }
 
-// NormalizeOverlayAlpha 限制为合理区间 [40, 255]
+// NormalizeOverlayAlpha clamps the dock opacity to [1,100], converting legacy 0-255 values.
 func NormalizeOverlayAlpha(n int) int {
-	if n < 40 {
-		return 40
+	return normalizeOverlayPercent(n)
+}
+
+// NormalizeOverlayTextAlpha clamps the dock text opacity to [1,100], converting legacy 0-255 values.
+func NormalizeOverlayTextAlpha(n int) int {
+	return normalizeOverlayPercent(n)
+}
+
+func NormalizeOverlayButtonBgAlpha(n int) int {
+	return normalizeOverlayPercent(n)
+}
+
+func normalizeOverlayPercent(n int) int {
+	if n > 100 {
+		n = (n*100 + 127) / 255
 	}
-	if n > 255 {
-		return 255
+	if n < 1 {
+		return 1
+	}
+	if n > 100 {
+		return 100
 	}
 	return n
 }
 
-// NormalizeOverlayTextAlpha 将文字透明度钳制到 [40,255]，与主通道算法一致。
-func NormalizeOverlayTextAlpha(n int) int {
-	if n < 40 {
-		return 40
+func NormalizeOverlayBackdropMode(s string) OverlayBackdropMode {
+	switch OverlayBackdropMode(s) {
+	case OverlayBackdropNormal, OverlayBackdropBlur, OverlayBackdropAcrylic:
+		return OverlayBackdropMode(s)
+	default:
+		return OverlayBackdropNormal
 	}
-	if n > 255 {
-		return 255
-	}
-	return n
 }
 
 // NormalizeWindowMode 过滤未知值为 normal。

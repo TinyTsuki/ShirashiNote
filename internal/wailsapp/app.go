@@ -348,6 +348,7 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	in.ThemeVariant = model.NormalizeThemeVariant(string(in.ThemeVariant))
 	in.UILanguage = model.NormalizeUILang(string(in.UILanguage))
 	in.WindowMode = model.NormalizeWindowMode(string(in.WindowMode))
+	in.OverlayBackdropMode = model.NormalizeOverlayBackdropMode(string(in.OverlayBackdropMode))
 	in.CloseAction = model.NormalizeCloseAction(string(in.CloseAction))
 	in.LogRetentionDays = model.NormalizeLogRetentionDays(in.LogRetentionDays)
 	if in.OverlayAlpha == 0 {
@@ -356,8 +357,12 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	if in.OverlayTextAlpha == 0 {
 		in.OverlayTextAlpha = model.DefaultSettings().OverlayTextAlpha
 	}
+	if in.OverlayButtonBgAlpha == 0 {
+		in.OverlayButtonBgAlpha = model.DefaultSettings().OverlayButtonBgAlpha
+	}
 	in.OverlayAlpha = model.NormalizeOverlayAlpha(in.OverlayAlpha)
 	in.OverlayTextAlpha = model.NormalizeOverlayTextAlpha(in.OverlayTextAlpha)
+	in.OverlayButtonBgAlpha = model.NormalizeOverlayButtonBgAlpha(in.OverlayButtonBgAlpha)
 	in.OverlayListLimit = model.NormalizeOverlayListLimit(in.OverlayListLimit)
 	if err := a.store.SaveSettings(ctx, in); err != nil {
 		return model.Settings{}, err
@@ -1280,7 +1285,7 @@ func (a *App) applyTaskDockWindowOptions(win application.Window, set model.Setti
 	win.SetBackgroundColour(application.NewRGBA(0, 0, 0, 0))
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		_ = platform.ApplyDockBorderless(hwnd, &a.dockHit)
-		_ = platform.ApplyOverlayWin32(hwnd, mode, uint8(model.NormalizeOverlayAlpha(set.OverlayAlpha)))
+		_ = platform.ApplyOverlayWin32(hwnd, mode, uint8(model.NormalizeOverlayAlpha(set.OverlayAlpha)), set.OverlayBackdropMode)
 		if folded {
 			platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
 		}
@@ -1432,6 +1437,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: name == "taskdock",
 			HiddenOnTaskbar:                   name == "taskdock",
+			BackdropType:                      application.None,
 		},
 	})
 	if name != "taskdock" {

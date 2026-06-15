@@ -136,6 +136,18 @@ func normalizeImportedSettings(s model.Settings) model.Settings {
 		s.OverlayAlpha = d.OverlayAlpha
 	}
 	s.OverlayAlpha = model.NormalizeOverlayAlpha(s.OverlayAlpha)
+	if s.OverlayTextAlpha == 0 {
+		s.OverlayTextAlpha = d.OverlayTextAlpha
+	}
+	s.OverlayTextAlpha = model.NormalizeOverlayTextAlpha(s.OverlayTextAlpha)
+	if s.OverlayBackdropMode == "" {
+		s.OverlayBackdropMode = d.OverlayBackdropMode
+	}
+	s.OverlayBackdropMode = model.NormalizeOverlayBackdropMode(string(s.OverlayBackdropMode))
+	if s.OverlayButtonBgAlpha == 0 {
+		s.OverlayButtonBgAlpha = d.OverlayButtonBgAlpha
+	}
+	s.OverlayButtonBgAlpha = model.NormalizeOverlayButtonBgAlpha(s.OverlayButtonBgAlpha)
 	return s
 }
 

@@ -83,8 +83,10 @@ function generalTab() {
 }
 
 function overlayTab() {
-    const overlayAlpha = settingValue(settings, "OverlayAlpha", "overlay_alpha", 220);
-    const textAlpha = settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255);
+    const overlayAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayAlpha", "overlay_alpha", 86));
+    const textAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100));
+    const buttonBgAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
+    const backdropMode = settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal");
     const windowMode = settingValue(settings, "WindowMode", "window_mode", "normal");
     const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     const overlayListLimitVal = (() => {
@@ -93,8 +95,14 @@ function overlayTab() {
         return Math.min(500, v);
     })();
     return `<div class="settings-list">
-      <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="40" max="255" value="${overlayAlpha}"/><strong>${Math.round((overlayAlpha / 255) * 100)}%</strong></div>
-      <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="40" max="255" value="${textAlpha}"/><strong>${Math.round((textAlpha / 255) * 100)}%</strong></div>
+      <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="1" max="100" value="${overlayAlpha}"/><strong>${overlayAlpha}%</strong></div>
+      <div class="setting-line"><span>${t("settings.overlay_backdrop_mode", "Translucent mode")}</span><select id="overlayBackdropMode">
+        <option value="normal" ${backdropMode === "normal" ? "selected" : ""}>${t("settings.overlay_backdrop.normal", "Normal")}</option>
+        <option value="blur" ${backdropMode === "blur" ? "selected" : ""}>${t("settings.overlay_backdrop.blur", "Gaussian blur")}</option>
+        <option value="acrylic" ${backdropMode === "acrylic" ? "selected" : ""}>${t("settings.overlay_backdrop.acrylic", "Acrylic blur")}</option>
+      </select></div>
+      <div class="setting-line range-line"><span>${t("settings.overlay_button_bg_alpha", "Button background opacity")}</span><input id="overlayButtonBgAlpha" type="range" min="1" max="100" value="${buttonBgAlpha}"/><strong>${buttonBgAlpha}%</strong></div>
+      <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="1" max="100" value="${textAlpha}"/><strong>${textAlpha}%</strong></div>
       <div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
         <option value="topmost" ${windowMode === "topmost" ? "selected" : ""}>${t("settings.mode.top", "Always on top")}</option>
         <option value="normal" ${windowMode === "normal" ? "selected" : ""}>${t("settings.mode.normal", "Normal")}</option>
@@ -137,6 +145,7 @@ function bindEvents() {
     document.querySelector("#logLevel")?.addEventListener("change", persistFromForm);
     document.querySelector("#logRetentionDays")?.addEventListener("change", persistFromForm);
     document.querySelector("#windowMode")?.addEventListener("change", persistFromForm);
+    document.querySelector("#overlayBackdropMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='reset']")?.addEventListener("click", resetGeneralSettings);
@@ -167,12 +176,14 @@ function visibleSettingsDefaults() {
 function updateRangeLabel(event) {
     const input = event.currentTarget || event;
     const label = input.parentElement?.querySelector("strong");
-    if (label) label.textContent = `${Math.round((Number(input.value) / 255) * 100)}%`;
+    if (label) label.textContent = `${Math.round(Number(input.value))}%`;
 }
 
 function collectFormSettings() {
-    const overlayAlpha = Number(document.querySelector("#overlayAlpha")?.value || settingValue(settings, "OverlayAlpha", "overlay_alpha", 220));
-    const overlayTextAlpha = Number(document.querySelector("#overlayTextAlpha")?.value || settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 255));
+    const overlayAlpha = normalizeOpacityPercent(document.querySelector("#overlayAlpha")?.value || settingValue(settings, "OverlayAlpha", "overlay_alpha", 86));
+    const overlayTextAlpha = normalizeOpacityPercent(document.querySelector("#overlayTextAlpha")?.value || settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100));
+    const overlayButtonBgAlpha = normalizeOpacityPercent(document.querySelector("#overlayButtonBgAlpha")?.value || settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
+    const overlayBackdropMode = document.querySelector("#overlayBackdropMode")?.value || settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal");
     const windowMode = document.querySelector("#windowMode")?.value || settingValue(settings, "WindowMode", "window_mode", "normal");
     const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(settings, "UILanguage", "ui_language", "auto");
     const closeAction = document.querySelector("#closeAction")?.value || settingValue(settings, "CloseAction", "close_action", "ask");
@@ -198,6 +209,10 @@ function collectFormSettings() {
         overlay_alpha: overlayAlpha,
         OverlayTextAlpha: overlayTextAlpha,
         overlay_text_alpha: overlayTextAlpha,
+        OverlayBackdropMode: overlayBackdropMode,
+        overlay_backdrop_mode: overlayBackdropMode,
+        OverlayButtonBgAlpha: overlayButtonBgAlpha,
+        overlay_button_bg_alpha: overlayButtonBgAlpha,
         WindowMode: windowMode,
         window_mode: windowMode,
         CloseAction: closeAction,
@@ -213,6 +228,13 @@ function collectFormSettings() {
         OverlayThroughButtonEnabled: overlayThroughButtonEnabled,
         overlay_through_button_enabled: overlayThroughButtonEnabled,
     };
+}
+
+function normalizeOpacityPercent(value) {
+    let n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 100;
+    if (n > 100) n = Math.round((n / 255) * 100);
+    return Math.max(1, Math.min(100, n));
 }
 
 async function persistFromForm() {
