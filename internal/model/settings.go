@@ -72,6 +72,7 @@ type Settings struct {
 	OverlayTextAlpha     int                 `json:"overlay_text_alpha,omitempty"`
 	OverlayBackdropMode  OverlayBackdropMode `json:"overlay_backdrop_mode,omitempty"`
 	OverlayButtonBgAlpha int                 `json:"overlay_button_bg_alpha,omitempty"`
+	OverlayBlurStrength  int                 `json:"overlay_blur_strength,omitempty"`
 	// OverlayListLimit：0=浮窗列出全部未完成待办；1–500=最多展示条数（仍按优先级与时间排序后截取）
 	OverlayListLimit int `json:"overlay_list_limit,omitempty"`
 	// OverlayShowDetail：浮窗列表是否显示第二行描述（否时仅标题、更矮、标题略大）
@@ -112,6 +113,7 @@ func DefaultSettings() Settings {
 		OverlayTextAlpha:            100,
 		OverlayBackdropMode:         OverlayBackdropNormal,
 		OverlayButtonBgAlpha:        72,
+		OverlayBlurStrength:         14,
 		OverlayListLimit:            0,
 		OverlayShowDetail:           true,
 		OverlayThroughButtonEnabled: true,
@@ -147,6 +149,16 @@ func NormalizeOverlayTextAlpha(n int) int {
 
 func NormalizeOverlayButtonBgAlpha(n int) int {
 	return normalizeOverlayPercent(n)
+}
+
+func NormalizeOverlayBlurStrength(n int) int {
+	if n < 4 {
+		return 4
+	}
+	if n > 32 {
+		return 32
+	}
+	return n
 }
 
 func normalizeOverlayPercent(n int) int {

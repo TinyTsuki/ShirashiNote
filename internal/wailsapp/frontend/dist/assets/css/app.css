@@ -910,8 +910,8 @@ button:disabled {
 
 .dock-sub-row {
     align-items: center;
-    background: color-mix(in srgb, var(--panel, var(--bg)) 26%, transparent);
-    border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
+    background: color-mix(in srgb, var(--panel, var(--bg)) var(--dock-sub-fill-pct, 5%), transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
     border-left: 3px solid var(--item-color, var(--accent));
     border-radius: 6px;
     box-sizing: border-box;
@@ -931,7 +931,7 @@ button:disabled {
 }
 
 .dock-sub-title {
-    color: var(--text);
+    color: var(--dock-readable-text, var(--text));
     flex: 1;
     font-size: 11px;
     line-height: 1.35;
@@ -2290,7 +2290,7 @@ button:disabled {
 }
 
 .standalone-page {
-    background: var(--chrome);
+    background: transparent;
     height: 100vh;
     padding: 0;
 }
@@ -2299,9 +2299,9 @@ button:disabled {
 .standalone-page #editorApp {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    height: 100%;
     min-height: 0;
-    width: 100vw;
+    width: 100%;
 }
 
 .standalone-card {
@@ -2391,7 +2391,7 @@ button:disabled {
 html,
 body,
 :root {
-    background: var(--chrome);
+    background: transparent;
 }
 
 * {
@@ -2416,6 +2416,7 @@ select {
 .window.editor-window {
     border: 0;
     border-radius: 0;
+    box-shadow: none;
     height: 100vh;
     margin: 0;
     max-height: none;
@@ -2426,13 +2427,12 @@ select {
 }
 
 .main-window {
-    box-shadow: 0 16px 38px rgba(24, 24, 27, 0.11);
-    min-height: 520px;
-    min-width: 760px;
+    min-height: 0;
+    min-width: 0;
 }
 
 .window.editor-window {
-    box-shadow: 0 18px 46px rgba(24, 24, 27, 0.18);
+    box-shadow: none;
 }
 
 .titlebar-title {
@@ -2610,8 +2610,12 @@ select {
 .main-window,
 .window.editor-window,
 .dock-window {
-    border-radius: 12px;
     overflow: hidden;
+}
+
+.main-window,
+.window.editor-window {
+    border-radius: 0;
 }
 
 .dock-window {
@@ -2797,7 +2801,7 @@ select {
 
 html.confirm-root,
 body.confirm-window-page {
-    background: var(--card, var(--bg));
+    background: transparent;
     box-sizing: border-box;
     height: 100vh;
     margin: 0;
@@ -2807,7 +2811,7 @@ body.confirm-window-page {
 
 html.reminder-root,
 html.reminder-root body.reminder-window-page {
-    background: var(--card, var(--bg));
+    background: transparent;
     box-sizing: border-box;
     height: 100vh;
     margin: 0;
@@ -2874,7 +2878,7 @@ html.reminder-root body.reminder-window-page {
 }
 
 .reminder-window-page {
-    background: var(--card, var(--bg));
+    background: transparent;
     display: flex;
     min-height: 0;
     padding: 0;
@@ -3168,21 +3172,22 @@ button.deadline {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border-radius: 8px;
-    color: color-mix(in srgb, var(--text) var(--dock-text-alpha-pct, 100%), transparent);
+    color: color-mix(in srgb, var(--dock-readable-text, var(--text)) var(--dock-text-alpha-pct, 100%), transparent);
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    text-shadow: var(--dock-text-shadow, none);
     width: 100%;
 }
 
 .dock-window.backdrop-blur {
-    backdrop-filter: blur(14px) saturate(132%);
-    -webkit-backdrop-filter: blur(14px) saturate(132%);
+    backdrop-filter: blur(var(--dock-blur-px, 14px)) saturate(132%);
+    -webkit-backdrop-filter: blur(var(--dock-blur-px, 14px)) saturate(132%);
 }
 
 .dock-window.backdrop-acrylic {
-    backdrop-filter: blur(22px) saturate(155%);
-    -webkit-backdrop-filter: blur(22px) saturate(155%);
+    backdrop-filter: blur(calc(var(--dock-blur-px, 14px) * 1.5)) saturate(155%);
+    -webkit-backdrop-filter: blur(calc(var(--dock-blur-px, 14px) * 1.5)) saturate(155%);
 }
 
 .dock-window.folded {
@@ -3192,12 +3197,12 @@ button.deadline {
 }
 
 .dock-window .dock-title {
-    background: color-mix(in srgb, var(--sidebar) var(--dock-alpha-pct, 94%), transparent);
+    background: color-mix(in srgb, var(--sidebar) var(--dock-title-fill-pct, var(--dock-alpha-pct, 94%)), transparent);
 }
 
 .dock-list .todo-card {
-    background: color-mix(in srgb, var(--card, #fff) var(--dock-alpha-pct, 94%), transparent);
-    border-color: color-mix(in srgb, var(--card-border, var(--line)) 78%, transparent);
+    background: color-mix(in srgb, var(--card, #fff) var(--dock-card-fill-pct, 12%), transparent);
+    border-color: color-mix(in srgb, var(--card-border, var(--line)) 88%, transparent);
 }
 
 .dock-title,
@@ -3298,12 +3303,12 @@ button.deadline {
 .dock-window .todo-title,
 .dock-window .todo-title strong,
 .dock-window .control-btn {
-    color: color-mix(in srgb, var(--text) var(--dock-text-alpha-pct, 100%), transparent) !important;
+    color: color-mix(in srgb, var(--dock-readable-text, var(--text)) var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 .dock-window .todo-detail,
 .dock-window .check-btn {
-    color: color-mix(in srgb, var(--muted) var(--dock-text-alpha-pct, 100%), transparent) !important;
+    color: color-mix(in srgb, var(--dock-readable-muted, var(--muted)) var(--dock-text-alpha-pct, 100%), transparent) !important;
 }
 
 .dock-window .deadline,

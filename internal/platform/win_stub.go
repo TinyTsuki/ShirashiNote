@@ -19,6 +19,8 @@ func ShowWindow(_ uintptr) {}
 
 func HideWindow(_ uintptr) {}
 
+func SetCurrentProcessAppUserModelID(_ string) {}
+
 // CursorScreenPoint 非 Windows 不可用，返回 ok=false。
 func CursorScreenPoint() (x, y int32, ok bool) {
 	return 0, 0, false

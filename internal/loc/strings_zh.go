@@ -97,6 +97,7 @@ var stringsZH = map[string]string{
 	"settings.overlay_backdrop.blur":     "高斯模糊",
 	"settings.overlay_backdrop.acrylic":  "亚克力模糊",
 	"settings.overlay_button_bg_alpha":   "操作按钮背景不透明度",
+	"settings.overlay_blur_strength":     "模糊强度",
 	"settings.overlay_limit":             "浮窗展开列出条数",
 	"settings.overlay_through_button":    "在浮窗标题栏显示穿透切换按钮",
 	"settings.quiet_start":               "静音开始",

@@ -180,6 +180,6 @@ export function applyTheme(theme) {
         shadow: theme.dark ? "0 24px 64px rgba(0,0,0,.52)" : "0 8px 32px rgba(107,79,79,0.08)",
     };
     Object.entries(vars).forEach(([key, value]) => root.style.setProperty(`--${key}`, value));
-    document.documentElement.style.background = theme.chrome;
-    document.body.style.background = theme.chrome;
+    document.documentElement.style.background = "transparent";
+    document.body.style.background = "transparent";
 }

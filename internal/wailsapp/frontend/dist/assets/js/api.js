@@ -86,41 +86,111 @@ export function installFirstClickBridge(windowName) {
     let syntheticClick = false;
     let suppressedTarget = null;
     let suppressUntil = 0;
+    let pending = null;
+    let guardPending = null;
+    const canceledClicks = new WeakMap();
+
+    const fireSyntheticClick = (target) => {
+        syntheticClick = true;
+        try {
+            if (target.matches?.(directSelector)) {
+                target.dispatchEvent(new CustomEvent("shirashi-direct-click", {bubbles: true}));
+            } else {
+                target.click();
+            }
+        } finally {
+            syntheticClick = false;
+        }
+    };
+
+    const isPointerStillOnTarget = (event, target) => {
+        const rect = target.getBoundingClientRect?.();
+        if (!rect || event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+            return false;
+        }
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        if (!hit) return false;
+        const current = hit.closest?.(interactiveSelector);
+        return current === target || target.contains(hit);
+    };
+
+    const finishPending = (event) => {
+        if (guardPending && event.pointerId === guardPending.pointerId) {
+            const target = guardPending.target;
+            guardPending = null;
+            if (!isPointerStillOnTarget(event, target)) {
+                canceledClicks.set(target, performance.now() + 800);
+            }
+        }
+        if (!pending || event.pointerId !== pending.pointerId) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const target = pending.target;
+        target.releasePointerCapture?.(event.pointerId);
+        const shouldFire = isPointerStillOnTarget(event, target) && !target.disabled;
+        const activation = pending.activation;
+        pending = null;
+        if (!shouldFire) {
+            canceledClicks.set(target, performance.now() + 800);
+            return;
+        }
+        activation.finally(() => {
+            suppressedTarget = null;
+            suppressUntil = 0;
+            if (!target.isConnected || target.disabled) return;
+            fireSyntheticClick(target);
+        });
+    };
+
+    const cancelPending = (event) => {
+        if (guardPending && (event.pointerId === undefined || event.pointerId === guardPending.pointerId)) {
+            canceledClicks.set(guardPending.target, performance.now() + 800);
+            guardPending = null;
+        }
+        if (!pending || (event.pointerId !== undefined && event.pointerId !== pending.pointerId)) return;
+        canceledClicks.set(pending.target, performance.now() + 800);
+        pending = null;
+        suppressedTarget = null;
+        suppressUntil = 0;
+    };
 
     document.addEventListener("pointerdown", (event) => {
         if (event.button > 1) return;
         const target = event.target?.closest?.(interactiveSelector);
         if (!target || target.disabled) return;
-        if (target.dataset.noActivate === "true") return;
+        if (target.dataset.noActivate === "true") {
+            guardPending = {pointerId: event.pointerId, target};
+            return;
+        }
 
         event.preventDefault();
         event.stopImmediatePropagation();
         suppressedTarget = target;
         suppressUntil = performance.now() + 800;
-        const fireClick = () => {
-            syntheticClick = true;
-            try {
-                if (target.matches?.(directSelector)) {
-                    target.dispatchEvent(new CustomEvent("shirashi-direct-click", {bubbles: true}));
-                } else {
-                    target.click();
-                }
-            } finally {
-                syntheticClick = false;
-            }
+        pending = {
+            pointerId: event.pointerId,
+            target,
+            activation: Promise.race([
+                call("ActivateWindow", windowName).catch(() => {
+                }),
+                new Promise((resolve) => setTimeout(resolve, 40)),
+            ]).then(() => new Promise((resolve) => setTimeout(resolve, target.dataset.skipActivate ? 80 : 0))),
         };
-        Promise.race([
-            call("ActivateWindow", windowName).catch(() => {
-            }),
-            new Promise((resolve) => setTimeout(resolve, 40)),
-        ]).finally(() => {
-            setTimeout(fireClick, target.dataset.skipActivate ? 120 : 50);
-        });
+        target.setPointerCapture?.(event.pointerId);
     }, true);
+
+    document.addEventListener("pointerup", finishPending, true);
+    document.addEventListener("pointercancel", cancelPending, true);
 
     document.addEventListener("click", (event) => {
         if (syntheticClick) return;
         const target = event.target?.closest?.(interactiveSelector);
+        if (target && performance.now() < (canceledClicks.get(target) || 0)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            canceledClicks.delete(target);
+            return;
+        }
         if (target && target === suppressedTarget && performance.now() < suppressUntil) {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -605,6 +675,7 @@ const mockSettings = {
     OverlayTextAlpha: 100,
     OverlayBackdropMode: "normal",
     OverlayButtonBgAlpha: 72,
+    OverlayBlurStrength: 14,
     OverlayListLimit: 0,
     OverlayShowDetail: true,
     OverlayThroughButtonEnabled: true,

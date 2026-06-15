@@ -148,6 +148,10 @@ func normalizeImportedSettings(s model.Settings) model.Settings {
 		s.OverlayButtonBgAlpha = d.OverlayButtonBgAlpha
 	}
 	s.OverlayButtonBgAlpha = model.NormalizeOverlayButtonBgAlpha(s.OverlayButtonBgAlpha)
+	if s.OverlayBlurStrength == 0 {
+		s.OverlayBlurStrength = d.OverlayBlurStrength
+	}
+	s.OverlayBlurStrength = model.NormalizeOverlayBlurStrength(s.OverlayBlurStrength)
 	return s
 }
 

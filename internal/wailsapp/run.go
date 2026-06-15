@@ -21,10 +21,12 @@ import (
 var frontend embed.FS
 
 const autostartArg = "--shirashi-autostart"
+const windowsAppUserModelID = "Shirashi"
 
 // Run 创建 App 服务、配置单实例与资源服务，打开主窗口并进入事件循环；阻塞直到应用退出。
 func Run() error {
 	disableExternalFrontendServer()
+	platform.SetCurrentProcessAppUserModelID(windowsAppUserModelID)
 	autostartLaunch := isAutostartLaunch(os.Args)
 	service, err := NewApp()
 	if err != nil {
@@ -49,8 +51,8 @@ func Run() error {
 			ExitCode: 0,
 		},
 		Services: []application.Service{
-			application.NewService(service),
 			application.NewService(notifications.New()),
+			application.NewService(service),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(frontend),
@@ -66,17 +68,22 @@ func Run() error {
 		MinHeight:                  520,
 		Frameless:                  true,
 		Hidden:                     autostartLaunch,
-		BackgroundType:             application.BackgroundTypeSolid,
-		BackgroundColour:           application.NewRGB(209, 209, 214),
+		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		DevToolsEnabled:            false,
 		DefaultContextMenuDisabled: true,
+		Windows: application.WindowsWindow{
+			BackdropType: application.None,
+		},
 	})
-	mainWindow.SetMinSize(760, 520)
 	if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
 		platform.SyncFramelessWindowDecorations(hwnd)
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())))
 	mainWindow.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
+		if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
+			platform.SyncFramelessWindowDecorations(hwnd)
+		}
 		service.RefreshWindowHitArea("main")
 	})
 	setupTray(app, service)
@@ -130,6 +137,7 @@ func setupTray(app *application.App, service *App) {
 		Windows: application.WindowsWindow{
 			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
+			BackdropType:                      application.None,
 		},
 	})
 	trayMenuWin.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
@@ -176,6 +184,7 @@ func setupDockMenu(app *application.App) {
 		Windows: application.WindowsWindow{
 			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
+			BackdropType:                      application.None,
 		},
 	})
 	dockMenuWin.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {

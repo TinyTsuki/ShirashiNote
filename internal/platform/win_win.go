@@ -29,6 +29,7 @@ var (
 	procSetWindowRgn                 = user32OV.NewProc("SetWindowRgn")
 	procIsZoomed                     = user32OV.NewProc("IsZoomed")
 	procSetWindowCompositionAttr     = user32OV.NewProc("SetWindowCompositionAttribute")
+	procSetCurrentProcessAppUserID   = windows.NewLazySystemDLL("shell32.dll").NewProc("SetCurrentProcessExplicitAppUserModelID")
 	procCreateRoundRectRgn           = gdi32OV.NewProc("CreateRoundRectRgn")
 	procDwmSetWindowAttribute        = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	procDwmExtendFrameIntoClientArea = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmExtendFrameIntoClientArea")
@@ -148,6 +149,17 @@ func HideWindow(hwnd uintptr) {
 		return
 	}
 	procShowWindow.Call(hwnd, uintptr(swHide))
+}
+
+func SetCurrentProcessAppUserModelID(id string) {
+	if id == "" || procSetCurrentProcessAppUserID.Find() != nil {
+		return
+	}
+	p, err := windows.UTF16PtrFromString(id)
+	if err != nil {
+		return
+	}
+	procSetCurrentProcessAppUserID.Call(uintptr(unsafe.Pointer(p)))
 }
 
 func ApplyOverlayWin32(hwnd uintptr, mode model.WindowMode, alpha uint8, backdrop model.OverlayBackdropMode) error {
@@ -319,6 +331,7 @@ func SyncFramelessWindowDecorations(hwnd uintptr) {
 		}
 	}
 	ApplyWindowRoundedRegion(hwnd)
+	applyOverlayBackdrop(hwnd, model.OverlayBackdropNormal)
 	if procDwmExtendFrameIntoClientArea.Find() != nil {
 		return
 	}

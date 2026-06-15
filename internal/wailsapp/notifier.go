@@ -6,7 +6,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"vanilla.xin/shirashi/internal/logx"
 	"vanilla.xin/shirashi/internal/platform"
@@ -20,11 +19,7 @@ type wailsNotifier struct {
 func (n wailsNotifier) Notify(title, body string, todoID int64, desktop, dialog bool) bool {
 	delivered := false
 	if desktop {
-		if err := notifications.New().SendNotification(notifications.NotificationOptions{
-			ID:    "shirashi-reminder",
-			Title: title,
-			Body:  body,
-		}); err != nil {
+		if err := desktopNotify(title, body); err != nil {
 			logx.L.Warn("system reminder notification failed", "err", err)
 		} else {
 			delivered = true
@@ -59,14 +54,16 @@ func openReminderWindow(pageURL string) {
 	app := application.Get()
 	const name = "reminder"
 	if win, ok := app.Window.GetByName(name); ok {
+		hwnd := windowNativeRootHandle(win)
+		if hwnd == 0 {
+			return
+		}
 		win.SetURL(pageURL)
 		win.Show()
 		win.Focus()
-		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-			platform.ClearWindowRegion(hwnd)
-			platform.SyncFramelessWindowDecorations(hwnd)
-		}
-		platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+		platform.ClearWindowRegion(hwnd)
+		platform.SyncFramelessWindowDecorations(hwnd)
+		platform.InstallClickActivateSubclass(hwnd)
 		return
 	}
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -92,6 +89,7 @@ func openReminderWindow(pageURL string) {
 		Windows: application.WindowsWindow{
 			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
+			BackdropType:                      application.None,
 		},
 	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
@@ -109,11 +107,7 @@ func openReminderWindow(pageURL string) {
 
 // SendNotification 保留给旧调用路径；新提醒投递使用 Notify。
 func (n wailsNotifier) SendNotification(title, body string) {
-	if err := notifications.New().SendNotification(notifications.NotificationOptions{
-		ID:    "shirashi-reminder",
-		Title: title,
-		Body:  body,
-	}); err != nil {
+	if err := desktopNotify(title, body); err != nil {
 		logx.L.Warn("system notification failed", "err", err)
 	}
 }

@@ -21,7 +21,7 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window backdrop-normal" style="--dock-alpha:.86;--dock-alpha-pct:86%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;--dock-button-bg-alpha-pct:72%;">
+    <section class="dock-window backdrop-normal" style="--dock-alpha:.86;--dock-alpha-pct:86%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;--dock-button-bg-alpha-pct:72%;--dock-blur-px:14px;">
       <header class="dock-title">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(0)}</div>
@@ -63,12 +63,21 @@ function render() {
     const alpha = normalizeOpacityPercent(settingValue(settings, "OverlayAlpha", "overlay_alpha", 86)) / 100;
     const textAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100)) / 100;
     const buttonBgAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
+    const blurStrength = normalizeBlurStrength(settingValue(settings, "OverlayBlurStrength", "overlay_blur_strength", 14));
     const backdropMode = normalizeBackdropMode(settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal"));
     const alphaPct = `${Math.round(alpha * 10000) / 100}%`;
     const textAlphaPct = `${Math.round(textAlpha * 10000) / 100}%`;
     const buttonBgAlphaPct = `${buttonBgAlpha}%`;
+    const alphaPercent = Math.round(alpha * 100);
+    const titleFillPct = `${Math.max(8, Math.min(42, Math.round(alphaPercent * 0.42)))}%`;
+    const cardFillPct = `${Math.max(3, Math.min(16, Math.round(alphaPercent * 0.16)))}%`;
+    const subFillPct = `${Math.max(0, Math.min(7, Math.round(alphaPercent * 0.07)))}%`;
+    const lightTranslucent = document.documentElement.dataset.themeMode !== "dark" && alpha < 0.72;
+    const readableText = lightTranslucent ? "#f8fafc" : "var(--text)";
+    const readableMuted = lightTranslucent ? "rgba(248,250,252,.78)" : "var(--muted)";
+    const readableShadow = lightTranslucent ? "0 1px 2px rgba(0,0,0,.55)" : "none";
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window backdrop-${backdropMode} ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};">
+    <section class="dock-window backdrop-${backdropMode} ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>
@@ -134,6 +143,12 @@ function normalizeOpacityPercent(value) {
 
 function normalizeBackdropMode(value) {
     return ["normal", "blur", "acrylic"].includes(value) ? value : "normal";
+}
+
+function normalizeBlurStrength(value) {
+    let n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 14;
+    return Math.max(4, Math.min(32, n));
 }
 
 function isClickThrough() {

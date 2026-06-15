@@ -360,9 +360,13 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	if in.OverlayButtonBgAlpha == 0 {
 		in.OverlayButtonBgAlpha = model.DefaultSettings().OverlayButtonBgAlpha
 	}
+	if in.OverlayBlurStrength == 0 {
+		in.OverlayBlurStrength = model.DefaultSettings().OverlayBlurStrength
+	}
 	in.OverlayAlpha = model.NormalizeOverlayAlpha(in.OverlayAlpha)
 	in.OverlayTextAlpha = model.NormalizeOverlayTextAlpha(in.OverlayTextAlpha)
 	in.OverlayButtonBgAlpha = model.NormalizeOverlayButtonBgAlpha(in.OverlayButtonBgAlpha)
+	in.OverlayBlurStrength = model.NormalizeOverlayBlurStrength(in.OverlayBlurStrength)
 	in.OverlayListLimit = model.NormalizeOverlayListLimit(in.OverlayListLimit)
 	if err := a.store.SaveSettings(ctx, in); err != nil {
 		return model.Settings{}, err
@@ -1042,11 +1046,14 @@ func (a *App) OpenMain() {
 			a.traceWindowOp("OpenMainInvoke", func() {
 				a.traceLogf("OpenMain", "stage=invoke entered")
 				if win, ok := application.Get().Window.GetByName("main"); ok {
+					hwnd := windowNativeRootHandle(win)
+					if hwnd == 0 {
+						a.traceLogf("OpenMain", "stage=window not ready")
+						return
+					}
 					win.SetIgnoreMouseEvents(false)
 					win.Show()
-					if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-						platform.ShowWindow(hwnd)
-					}
+					platform.ShowWindow(hwnd)
 					win.Focus()
 				}
 				a.traceLogf("OpenMain", "stage=invoke done")
@@ -1062,12 +1069,15 @@ func (a *App) OpenMainTodo(id int64) {
 			a.traceWindowOp("OpenMainTodoInvoke", func() {
 				a.traceLogf("OpenMainTodo", "stage=invoke entered id=%d", id)
 				if win, ok := application.Get().Window.GetByName("main"); ok {
+					hwnd := windowNativeRootHandle(win)
+					if hwnd == 0 {
+						a.traceLogf("OpenMainTodo", "stage=window not ready id=%d", id)
+						return
+					}
 					win.SetIgnoreMouseEvents(false)
 					win.Show()
-					if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-						platform.ShowWindow(hwnd)
-						platform.ActivateWindow(hwnd)
-					}
+					platform.ShowWindow(hwnd)
+					platform.ActivateWindow(hwnd)
 					win.Focus()
 					if id > 0 {
 						win.ExecJS(fmt.Sprintf(`window.dispatchEvent(new CustomEvent('shirashi-focus-todo',{detail:{id:%d}}))`, id))
@@ -1086,12 +1096,15 @@ func (a *App) ActivateWindow(name string) {
 			a.traceWindowOp("ActivateWindowInvoke", func() {
 				a.traceLogf("ActivateWindow", "stage=invoke entered name=%q", name)
 				if win, ok := application.Get().Window.GetByName(name); ok {
+					hwnd := windowNativeRootHandle(win)
+					if hwnd == 0 {
+						a.traceLogf("ActivateWindow", "stage=window not ready name=%q", name)
+						return
+					}
 					win.SetIgnoreMouseEvents(false)
 					win.Show()
 					win.Focus()
-					if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-						platform.ActivateWindow(hwnd)
-					}
+					platform.ActivateWindow(hwnd)
 				}
 				a.traceLogf("ActivateWindow", "stage=invoke done name=%q", name)
 			})
@@ -1385,22 +1398,22 @@ func (a *App) installDockSubclass(win application.Window) {
 func openSingletonWindow(name, title, url string, width, height int) application.Window {
 	app := application.Get()
 	if win, ok := app.Window.GetByName(name); ok {
+		hwnd := windowNativeRootHandle(win)
+		if hwnd == 0 {
+			return win
+		}
 		if name != "taskdock" {
 			win.SetURL(url)
 		}
 		if name == "taskdock" {
-			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-				_ = platform.ApplyDockBorderless(hwnd, nil)
-				platform.RefreshDockWindowFrame(hwnd)
-			}
+			_ = platform.ApplyDockBorderless(hwnd, nil)
+			platform.RefreshDockWindowFrame(hwnd)
 		}
 		win.Show()
 		if name != "taskdock" {
 			win.Focus()
-			if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-				platform.SyncFramelessWindowDecorations(hwnd)
-			}
-			platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+			platform.SyncFramelessWindowDecorations(hwnd)
+			platform.InstallClickActivateSubclass(hwnd)
 		}
 		return win
 	}
@@ -1410,12 +1423,8 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		minWidth = 288
 		minHeight = dockMinExpandedHeightPx
 	}
-	backgroundType := application.BackgroundTypeSolid
-	backgroundColour := application.NewRGB(244, 244, 245)
-	if name == "taskdock" {
-		backgroundType = application.BackgroundTypeTranslucent
-		backgroundColour = application.NewRGBA(0, 0, 0, 0)
-	}
+	backgroundType := application.BackgroundTypeTranslucent
+	backgroundColour := application.NewRGBA(0, 0, 0, 0)
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       name,
 		Title:                      title,
@@ -1445,11 +1454,23 @@ func openSingletonWindow(name, title, url string, width, height int) application
 			platform.SyncFramelessWindowDecorations(hwnd)
 		}
 		platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+		win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
+			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
+				platform.SyncFramelessWindowDecorations(hwnd)
+			}
+		})
 	} else if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		_ = platform.ApplyDockBorderless(hwnd, nil)
 		platform.RefreshDockWindowFrame(hwnd)
 	}
 	return win
+}
+
+func windowNativeRootHandle(win application.Window) uintptr {
+	if win == nil {
+		return 0
+	}
+	return platform.RootWindowHandle(uintptr(win.NativeWindow()))
 }
 
 // ShowConfirm 打开独立确认子窗口并阻塞直到用户确认、取消或超时。
@@ -1532,15 +1553,17 @@ func openConfirmWindow(url string) {
 	app := application.Get()
 	title := loc.T("dialog.confirm")
 	if win, ok := app.Window.GetByName("confirm"); ok {
+		hwnd := windowNativeRootHandle(win)
+		if hwnd == 0 {
+			return
+		}
 		win.SetURL(url)
 		win.SetTitle(title)
 		win.Show()
 		win.Focus()
-		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-			platform.ClearWindowRegion(hwnd)
-			platform.SyncFramelessWindowDecorations(hwnd)
-		}
-		platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+		platform.ClearWindowRegion(hwnd)
+		platform.SyncFramelessWindowDecorations(hwnd)
+		platform.InstallClickActivateSubclass(hwnd)
 		return
 	}
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -1564,6 +1587,7 @@ func openConfirmWindow(url string) {
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
+			BackdropType:                      application.None,
 		},
 	})
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {

@@ -209,6 +209,10 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 			if n, err := strconv.Atoi(v); err == nil {
 				out.OverlayButtonBgAlpha = model.NormalizeOverlayButtonBgAlpha(n)
 			}
+		case "overlay_blur_strength":
+			if n, err := strconv.Atoi(v); err == nil {
+				out.OverlayBlurStrength = model.NormalizeOverlayBlurStrength(n)
+			}
 		case "autostart":
 			out.Autostart = v == "1" || v == "true"
 		case "window_mode":
@@ -281,6 +285,9 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	if out.OverlayButtonBgAlpha == 0 {
 		out.OverlayButtonBgAlpha = model.DefaultSettings().OverlayButtonBgAlpha
 	}
+	if out.OverlayBlurStrength == 0 {
+		out.OverlayBlurStrength = model.DefaultSettings().OverlayBlurStrength
+	}
 	out.LogRetentionDays = model.NormalizeLogRetentionDays(out.LogRetentionDays)
 	if !quietHoursKeySeen {
 		out.QuietHoursEnabled = strings.TrimSpace(out.QuietStart) != "" && strings.TrimSpace(out.QuietEnd) != ""
@@ -344,6 +351,13 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	}
 	obga = model.NormalizeOverlayButtonBgAlpha(obga)
 	if err := upsert("overlay_button_bg_alpha", strconv.Itoa(obga)); err != nil {
+		return err
+	}
+	obs := st.OverlayBlurStrength
+	if obs == 0 {
+		obs = model.DefaultSettings().OverlayBlurStrength
+	}
+	if err := upsert("overlay_blur_strength", strconv.Itoa(model.NormalizeOverlayBlurStrength(obs))); err != nil {
 		return err
 	}
 	ast := "false"
@@ -985,6 +999,13 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 	}
 	obga = model.NormalizeOverlayButtonBgAlpha(obga)
 	if err := upsert("overlay_button_bg_alpha", strconv.Itoa(obga)); err != nil {
+		return err
+	}
+	obs := st.OverlayBlurStrength
+	if obs == 0 {
+		obs = model.DefaultSettings().OverlayBlurStrength
+	}
+	if err := upsert("overlay_blur_strength", strconv.Itoa(model.NormalizeOverlayBlurStrength(obs))); err != nil {
 		return err
 	}
 	ast := "false"

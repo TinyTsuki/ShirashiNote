@@ -86,6 +86,7 @@ function overlayTab() {
     const overlayAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayAlpha", "overlay_alpha", 86));
     const textAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100));
     const buttonBgAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
+    const blurStrength = normalizeBlurStrength(settingValue(settings, "OverlayBlurStrength", "overlay_blur_strength", 14));
     const backdropMode = settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal");
     const windowMode = settingValue(settings, "WindowMode", "window_mode", "normal");
     const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
@@ -101,6 +102,7 @@ function overlayTab() {
         <option value="blur" ${backdropMode === "blur" ? "selected" : ""}>${t("settings.overlay_backdrop.blur", "Gaussian blur")}</option>
         <option value="acrylic" ${backdropMode === "acrylic" ? "selected" : ""}>${t("settings.overlay_backdrop.acrylic", "Acrylic blur")}</option>
       </select></div>
+      <div class="setting-line range-line"><span>${t("settings.overlay_blur_strength", "Blur strength")}</span><input id="overlayBlurStrength" type="range" min="4" max="32" value="${blurStrength}"/><strong>${blurStrength}px</strong></div>
       <div class="setting-line range-line"><span>${t("settings.overlay_button_bg_alpha", "Button background opacity")}</span><input id="overlayButtonBgAlpha" type="range" min="1" max="100" value="${buttonBgAlpha}"/><strong>${buttonBgAlpha}%</strong></div>
       <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="1" max="100" value="${textAlpha}"/><strong>${textAlpha}%</strong></div>
       <div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
@@ -176,13 +178,14 @@ function visibleSettingsDefaults() {
 function updateRangeLabel(event) {
     const input = event.currentTarget || event;
     const label = input.parentElement?.querySelector("strong");
-    if (label) label.textContent = `${Math.round(Number(input.value))}%`;
+    if (label) label.textContent = input.id === "overlayBlurStrength" ? `${Math.round(Number(input.value))}px` : `${Math.round(Number(input.value))}%`;
 }
 
 function collectFormSettings() {
     const overlayAlpha = normalizeOpacityPercent(document.querySelector("#overlayAlpha")?.value || settingValue(settings, "OverlayAlpha", "overlay_alpha", 86));
     const overlayTextAlpha = normalizeOpacityPercent(document.querySelector("#overlayTextAlpha")?.value || settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100));
     const overlayButtonBgAlpha = normalizeOpacityPercent(document.querySelector("#overlayButtonBgAlpha")?.value || settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
+    const overlayBlurStrength = normalizeBlurStrength(document.querySelector("#overlayBlurStrength")?.value || settingValue(settings, "OverlayBlurStrength", "overlay_blur_strength", 14));
     const overlayBackdropMode = document.querySelector("#overlayBackdropMode")?.value || settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal");
     const windowMode = document.querySelector("#windowMode")?.value || settingValue(settings, "WindowMode", "window_mode", "normal");
     const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(settings, "UILanguage", "ui_language", "auto");
@@ -213,6 +216,8 @@ function collectFormSettings() {
         overlay_backdrop_mode: overlayBackdropMode,
         OverlayButtonBgAlpha: overlayButtonBgAlpha,
         overlay_button_bg_alpha: overlayButtonBgAlpha,
+        OverlayBlurStrength: overlayBlurStrength,
+        overlay_blur_strength: overlayBlurStrength,
         WindowMode: windowMode,
         window_mode: windowMode,
         CloseAction: closeAction,
@@ -235,6 +240,12 @@ function normalizeOpacityPercent(value) {
     if (!Number.isFinite(n)) return 100;
     if (n > 100) n = Math.round((n / 255) * 100);
     return Math.max(1, Math.min(100, n));
+}
+
+function normalizeBlurStrength(value) {
+    let n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 14;
+    return Math.max(4, Math.min(32, n));
 }
 
 async function persistFromForm() {
