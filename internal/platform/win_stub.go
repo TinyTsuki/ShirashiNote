@@ -36,6 +36,8 @@ func RefreshDockWindowFrame(_ uintptr) {}
 
 func DisableDockShadow(_ uintptr) {}
 
+func ApplyDockBorderlessTransparent(_ uintptr, _ *OverlayHitState) error { return nil }
+
 func SyncFramelessWindowDecorations(_ uintptr) {}
 
 // DockStripTopPadPx 非 Windows 恒为 0

@@ -670,7 +670,7 @@ func (a *App) openTaskDockSync() {
 		if !hooked {
 			win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
 				a.markTaskDockGeometryDirty()
-				invokeWindowAsync("TaskDockRegionSync", a.syncTaskDockRoundedRegion)
+				invokeWindowAsync("TaskDockRegionSync", a.syncTaskDockTransparentRegion)
 			})
 		}
 		a.mu.Lock()
@@ -849,7 +849,7 @@ func (a *App) forceTaskDockFoldedOuterHeight(win application.Window) {
 	}
 	r.Bottom = r.Top + int32(dockFoldedStripPx)
 	platform.ApplyDockWindowOuterRect(hwnd, r)
-	platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
+	platform.ClearWindowRegion(hwnd)
 }
 
 func (a *App) refreshTaskDockChrome(win application.Window) {
@@ -993,7 +993,7 @@ func (a *App) markTaskDockGeometryDirty() {
 	a.dockGeomDirty.Store(true)
 }
 
-func (a *App) syncTaskDockRoundedRegion() {
+func (a *App) syncTaskDockTransparentRegion() {
 	win, ok := application.Get().Window.GetByName("taskdock")
 	if !ok {
 		return
@@ -1002,14 +1002,7 @@ func (a *App) syncTaskDockRoundedRegion() {
 	if hwnd == 0 {
 		return
 	}
-	a.mu.Lock()
-	folded := a.dockFolded
-	a.mu.Unlock()
-	if folded {
-		platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
-	} else {
-		platform.ApplyDockRoundedRegion(hwnd)
-	}
+	platform.ClearWindowRegion(hwnd)
 }
 
 // ToggleFloatingClickThrough 切换当前穿透状态（内存与设置）。
@@ -1297,11 +1290,9 @@ func (a *App) applyTaskDockWindowOptions(win application.Window, set model.Setti
 	win.SetAlwaysOnTop(top)
 	win.SetBackgroundColour(application.NewRGBA(0, 0, 0, 0))
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-		_ = platform.ApplyDockBorderless(hwnd, &a.dockHit)
+		_ = platform.ApplyDockBorderlessTransparent(hwnd, &a.dockHit)
 		_ = platform.ApplyOverlayWin32(hwnd, mode, uint8(model.NormalizeOverlayAlpha(set.OverlayAlpha)), set.OverlayBackdropMode)
-		if folded {
-			platform.ApplyDockRoundedRegionHeight(hwnd, int32(dockFoldedStripPx))
-		}
+		platform.ClearWindowRegion(hwnd)
 		if set.ClickThrough {
 			a.startDockPassthroughLoop(win, hwnd)
 		} else {
@@ -1406,8 +1397,8 @@ func openSingletonWindow(name, title, url string, width, height int) application
 			win.SetURL(url)
 		}
 		if name == "taskdock" {
-			_ = platform.ApplyDockBorderless(hwnd, nil)
-			platform.RefreshDockWindowFrame(hwnd)
+			_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
+			platform.ClearWindowRegion(hwnd)
 		}
 		win.Show()
 		if name != "taskdock" {
@@ -1425,9 +1416,6 @@ func openSingletonWindow(name, title, url string, width, height int) application
 	}
 	backgroundType := application.BackgroundTypeTransparent
 	backgroundColour := application.NewRGBA(0, 0, 0, 0)
-	if name == "taskdock" {
-		backgroundType = application.BackgroundTypeTranslucent
-	}
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       name,
 		Title:                      title,
@@ -1463,8 +1451,8 @@ func openSingletonWindow(name, title, url string, width, height int) application
 			}
 		})
 	} else if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-		_ = platform.ApplyDockBorderless(hwnd, nil)
-		platform.RefreshDockWindowFrame(hwnd)
+		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
+		platform.ClearWindowRegion(hwnd)
 	}
 	return win
 }

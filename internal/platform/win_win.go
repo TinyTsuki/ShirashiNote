@@ -233,6 +233,14 @@ func applyOverlayBackdrop(hwnd uintptr, mode model.OverlayBackdropMode) {
 }
 
 func ApplyDockBorderless(hwnd uintptr, hit *OverlayHitState) error {
+	return applyDockBorderless(hwnd, hit, true)
+}
+
+func ApplyDockBorderlessTransparent(hwnd uintptr, hit *OverlayHitState) error {
+	return applyDockBorderless(hwnd, hit, false)
+}
+
+func applyDockBorderless(hwnd uintptr, hit *OverlayHitState, roundedRegion bool) error {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return errZeroHWND
@@ -251,7 +259,11 @@ func ApplyDockBorderless(hwnd uintptr, hit *OverlayHitState) error {
 	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, flags)
 	procInvalidateRect.Call(hwnd, 0, 1)
 	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, flags)
-	ApplyDockRoundedRegion(hwnd)
+	if roundedRegion {
+		ApplyDockRoundedRegion(hwnd)
+	} else {
+		ClearWindowRegion(hwnd)
+	}
 	DisableDockShadow(hwnd)
 	return nil
 }
