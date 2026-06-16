@@ -3,42 +3,19 @@
 package wailsapp
 
 import (
-	"os"
-	"sync"
+	"strconv"
+	"sync/atomic"
 
-	toast "git.sr.ht/~jackmordaunt/go-toast/v2"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
-var (
-	desktopNotifyRegisterOnce sync.Once
-	desktopNotifyRegisterErr  error
-)
+var desktopNotifySeq atomic.Int64
 
 func desktopNotify(title, body string) error {
-	if err := ensureDesktopNotifyRegistered(); err != nil {
-		return err
-	}
-	n := toast.Notification{
-		AppID:               windowsAppUserModelID,
-		Title:               title,
-		Body:                body,
-		ActivationType:      toast.Foreground,
-		ActivationArguments: "shirashi-reminder",
-	}
-	return n.Push()
-}
-
-func ensureDesktopNotifyRegistered() error {
-	desktopNotifyRegisterOnce.Do(func() {
-		exe, err := os.Executable()
-		if err != nil {
-			desktopNotifyRegisterErr = err
-			return
-		}
-		desktopNotifyRegisterErr = toast.SetAppData(toast.AppData{
-			AppID:         windowsAppUserModelID,
-			ActivationExe: exe,
-		})
+	id := "shirashi-reminder-" + strconv.FormatInt(desktopNotifySeq.Add(1), 10)
+	return notifications.New().SendNotification(notifications.NotificationOptions{
+		ID:    id,
+		Title: title,
+		Body:  body,
 	})
-	return desktopNotifyRegisterErr
 }

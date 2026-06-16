@@ -173,9 +173,9 @@ export function installFirstClickBridge(windowName) {
             return;
         }
         activation.finally(() => {
-            suppressedTarget = null;
-            suppressUntil = 0;
             if (!target.isConnected || target.disabled) return;
+            suppressedTarget = target;
+            suppressUntil = performance.now() + 800;
             fireSyntheticClick(target);
         });
     };
