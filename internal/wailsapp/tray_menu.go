@@ -85,7 +85,7 @@ func (a *App) showTrayMenuPopup() {
 		}
 	}
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-		platform.RefreshDockWindowFrame(hwnd)
+		platform.ClearWindowRegion(hwnd)
 	}
 	win.Show()
 	win.Focus()

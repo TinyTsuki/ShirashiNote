@@ -15,11 +15,14 @@ import (
 
 const (
 	dockMenuWidthPx     = 172
+	dockMenuShellPadPx  = 8
 	dockMenuItemPx      = 36
 	dockMenuGapPx       = 2
 	dockMenuPadTopPx    = 6
 	dockMenuPadBottomPx = 10
 )
+
+const dockMenuWindowWidthPx = dockMenuWidthPx + dockMenuShellPadPx*2
 
 // DockMenuState 浮窗右键菜单文案与项数（供独立 popup 窗渲染）。
 type DockMenuState struct {
@@ -75,7 +78,7 @@ func dockMenuHeight(items int) int {
 	if items < 3 {
 		items = 3
 	}
-	return dockMenuPadTopPx + dockMenuPadBottomPx + items*dockMenuItemPx + (items-1)*dockMenuGapPx
+	return dockMenuShellPadPx*2 + dockMenuPadTopPx + dockMenuPadBottomPx + items*dockMenuItemPx + (items-1)*dockMenuGapPx
 }
 
 // ShowDockContextMenu 在屏幕光标附近弹出独立菜单窗，避免浮窗过小时 WebView 裁切菜单。
@@ -97,7 +100,7 @@ func (a *App) ShowDockContextMenu(clientX, clientY int) {
 		}
 		menuH := dockMenuHeight(items)
 		b := menuWin.Bounds()
-		b.Width = dockMenuWidthPx
+		b.Width = dockMenuWindowWidthPx
 		b.Height = menuH
 		px, py := dockWin.Position()
 		b.X = px + clientX
@@ -119,7 +122,7 @@ func (a *App) ShowDockContextMenu(clientX, clientY int) {
 		}
 		menuWin.SetBounds(b)
 		if hwnd := platform.RootWindowHandle(uintptr(menuWin.NativeWindow())); hwnd != 0 {
-			platform.RefreshDockWindowFrame(hwnd)
+			platform.ClearWindowRegion(hwnd)
 		}
 		menuWin.Show()
 		menuWin.Focus()

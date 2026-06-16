@@ -122,13 +122,13 @@ func setupTray(app *application.App, service *App) {
 		Name:                       "traymenu",
 		Title:                      loc.T("app.title"),
 		URL:                        "/traymenu.html",
-		Width:                      220,
-		Height:                     184,
-		MinWidth:                   220,
-		MinHeight:                  184,
+		Width:                      236,
+		Height:                     200,
+		MinWidth:                   236,
+		MinHeight:                  200,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
-		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		Hidden:                     true,
 		DisableResize:              true,
@@ -146,8 +146,8 @@ func setupTray(app *application.App, service *App) {
 		e.Cancel()
 	})
 	if hwnd := platform.RootWindowHandle(uintptr(trayMenuWin.NativeWindow())); hwnd != 0 {
-		_ = platform.ApplyDockBorderless(hwnd, nil)
-		platform.RefreshDockWindowFrame(hwnd)
+		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
+		platform.ClearWindowRegion(hwnd)
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(trayMenuWin.NativeWindow())))
 
@@ -169,13 +169,13 @@ func setupDockMenu(app *application.App) {
 		Name:                       "dockmenu",
 		Title:                      loc.T("app.title"),
 		URL:                        "/dockmenu.html",
-		Width:                      172,
-		Height:                     166,
-		MinWidth:                   172,
-		MinHeight:                  128,
+		Width:                      dockMenuWindowWidthPx,
+		Height:                     dockMenuHeight(4),
+		MinWidth:                   dockMenuWindowWidthPx,
+		MinHeight:                  dockMenuHeight(3),
 		Frameless:                  true,
 		AlwaysOnTop:                true,
-		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		Hidden:                     true,
 		DisableResize:              true,
@@ -193,8 +193,8 @@ func setupDockMenu(app *application.App) {
 		e.Cancel()
 	})
 	if hwnd := platform.RootWindowHandle(uintptr(dockMenuWin.NativeWindow())); hwnd != 0 {
-		_ = platform.ApplyDockBorderless(hwnd, nil)
-		platform.RefreshDockWindowFrame(hwnd)
+		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
+		platform.ClearWindowRegion(hwnd)
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(dockMenuWin.NativeWindow())))
 }

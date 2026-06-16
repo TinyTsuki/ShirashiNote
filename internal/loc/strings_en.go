@@ -96,7 +96,7 @@ var stringsEN = map[string]string{
 	"settings.overlay_backdrop.normal":   "Normal",
 	"settings.overlay_backdrop.blur":     "Gaussian blur",
 	"settings.overlay_backdrop.acrylic":  "Acrylic blur",
-	"settings.overlay_button_bg_alpha":   "Button background opacity",
+	"settings.overlay_button_bg_alpha":   "Button bg",
 	"settings.overlay_blur_strength":     "Blur strength",
 	"settings.overlay_limit":             "Overlay item limit",
 	"settings.overlay_through_button":    "Show click-through toggle button in overlay title bar",

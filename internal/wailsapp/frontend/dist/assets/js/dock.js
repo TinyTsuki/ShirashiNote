@@ -68,6 +68,7 @@ function render() {
     const alphaPct = `${Math.round(alpha * 10000) / 100}%`;
     const textAlphaPct = `${Math.round(textAlpha * 10000) / 100}%`;
     const buttonBgAlphaPct = `${buttonBgAlpha}%`;
+    const buttonIconAlphaPct = `${Math.max(58, Math.round(textAlpha * 100))}%`;
     const alphaPercent = Math.round(alpha * 100);
     const titleFillPct = `${Math.max(8, Math.min(42, Math.round(alphaPercent * 0.42)))}%`;
     const cardFillPct = `${Math.max(3, Math.min(16, Math.round(alphaPercent * 0.16)))}%`;
@@ -75,9 +76,9 @@ function render() {
     const lightTranslucent = document.documentElement.dataset.themeMode !== "dark" && alpha < 0.72;
     const readableText = lightTranslucent ? "#f8fafc" : "var(--text)";
     const readableMuted = lightTranslucent ? "rgba(248,250,252,.78)" : "var(--muted)";
-    const readableShadow = lightTranslucent ? "0 1px 2px rgba(0,0,0,.55)" : "none";
+    const readableShadow = lightTranslucent && textAlpha > 0.08 ? "0 1px 2px rgba(0,0,0,.55)" : "none";
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window backdrop-${backdropMode} ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
+    <section class="dock-window backdrop-${backdropMode} ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-button-icon-alpha-pct:${buttonIconAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>
