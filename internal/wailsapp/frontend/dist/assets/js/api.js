@@ -100,6 +100,18 @@ export function bindWindowResizeHandles(root = document) {
             });
         }, true);
     });
+    disableRuntimeOuterResize();
+}
+
+function disableRuntimeOuterResize() {
+    loadRuntime().then(() => {
+        const disable = () => window._wails?.setResizable?.(false);
+        disable();
+        requestAnimationFrame(disable);
+        setTimeout(disable, 80);
+        setTimeout(disable, 250);
+    }).catch(() => {
+    });
 }
 
 export function resetRuntime() {
