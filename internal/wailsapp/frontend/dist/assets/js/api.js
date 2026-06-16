@@ -76,6 +76,32 @@ export function windowAction(name) {
     return loadRuntime().then(({Window}) => Window?.[name]?.());
 }
 
+export function windowResizeHandlesMarkup() {
+    return `<div class="resize-edge resize-edge-top" data-resize-edge="n-resize"></div>
+      <div class="resize-edge resize-edge-right" data-resize-edge="e-resize"></div>
+      <div class="resize-edge resize-edge-bottom" data-resize-edge="s-resize"></div>
+      <div class="resize-edge resize-edge-left" data-resize-edge="w-resize"></div>
+      <div class="resize-edge resize-corner resize-corner-top-left" data-resize-edge="nw-resize"></div>
+      <div class="resize-edge resize-corner resize-corner-top-right" data-resize-edge="ne-resize"></div>
+      <div class="resize-edge resize-corner resize-corner-bottom-right" data-resize-edge="se-resize"></div>
+      <div class="resize-edge resize-corner resize-corner-bottom-left" data-resize-edge="sw-resize"></div>`;
+}
+
+export function bindWindowResizeHandles(root = document) {
+    root.querySelectorAll("[data-resize-edge]").forEach((handle) => {
+        if (handle.dataset.resizeBound === "true") return;
+        handle.dataset.resizeBound = "true";
+        handle.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const edge = handle.dataset.resizeEdge;
+            loadRuntime().then(() => window._wails?.invoke?.(`wails:resize:${edge}`)).catch(() => {
+            });
+        }, true);
+    });
+}
+
 export function resetRuntime() {
     runtimePromise = null;
 }

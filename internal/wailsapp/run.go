@@ -68,12 +68,13 @@ func Run() error {
 		MinHeight:                  520,
 		Frameless:                  true,
 		Hidden:                     autostartLaunch,
-		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		DevToolsEnabled:            false,
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
-			BackdropType: application.None,
+			DisableFramelessWindowDecorations: true,
+			BackdropType:                      application.None,
 		},
 	})
 	if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {

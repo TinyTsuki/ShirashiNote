@@ -2292,7 +2292,7 @@ button:disabled {
 .standalone-page {
     background: transparent;
     height: 100vh;
-    padding: 0;
+    padding: 12px;
 }
 
 .standalone-page #settingsApp,
@@ -2409,30 +2409,34 @@ select {
 .app-shell {
     align-items: stretch;
     background: transparent;
+    padding: 12px;
+}
+
+.app-shell:has(.main-window.maximized) {
     padding: 0;
 }
 
 .main-window,
 .window.editor-window {
     border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    height: 100vh;
+    border-radius: 12px;
+    height: 100%;
     margin: 0;
     max-height: none;
     max-width: none;
     min-height: 0;
     min-width: 0;
-    width: 100vw;
+    width: 100%;
 }
 
 .main-window {
+    box-shadow: 0 2px 6px rgba(24, 24, 27, 0.06), 0 8px 18px rgba(24, 24, 27, 0.12);
     min-height: 0;
     min-width: 0;
 }
 
 .window.editor-window {
-    box-shadow: none;
+    box-shadow: 0 2px 6px rgba(24, 24, 27, 0.06), 0 8px 18px rgba(24, 24, 27, 0.12);
 }
 
 .titlebar-title {
@@ -2615,7 +2619,7 @@ select {
 
 .main-window,
 .window.editor-window {
-    border-radius: 0;
+    border-radius: 12px;
 }
 
 .dock-window {
@@ -2624,6 +2628,7 @@ select {
 
 .main-window.maximized {
     border-radius: 0;
+    box-shadow: none;
 }
 
 .titlebar {
@@ -2784,12 +2789,92 @@ select {
     --wails-draggable: no-drag;
 }
 
-.resize-edge-right {
+.main-window .resize-edge-top,
+.main-window .resize-edge-bottom,
+.window.editor-window .resize-edge-top,
+.window.editor-window .resize-edge-bottom {
+    height: 7px;
+    left: 12px;
+    right: 12px;
+}
+
+.main-window .resize-edge-left,
+.main-window .resize-edge-right,
+.window.editor-window .resize-edge-left,
+.window.editor-window .resize-edge-right {
+    bottom: 12px;
+    top: 12px;
+    width: 7px;
+}
+
+.main-window .resize-edge-top,
+.window.editor-window .resize-edge-top {
+    cursor: n-resize;
+    top: 0;
+}
+
+.main-window .resize-edge-right,
+.window.editor-window .resize-edge-right {
+    cursor: e-resize;
+    right: 0;
+}
+
+.main-window .resize-edge-bottom,
+.window.editor-window .resize-edge-bottom {
+    bottom: 0;
+    cursor: s-resize;
+}
+
+.main-window .resize-edge-left,
+.window.editor-window .resize-edge-left {
+    cursor: w-resize;
+    left: 0;
+}
+
+.main-window .resize-corner,
+.window.editor-window .resize-corner {
+    height: 14px;
+    width: 14px;
+}
+
+.main-window .resize-corner-top-left,
+.window.editor-window .resize-corner-top-left {
+    cursor: nw-resize;
+    left: 0;
+    top: 0;
+}
+
+.main-window .resize-corner-top-right,
+.window.editor-window .resize-corner-top-right {
+    cursor: ne-resize;
+    right: 0;
+    top: 0;
+}
+
+.main-window .resize-corner-bottom-right,
+.window.editor-window .resize-corner-bottom-right {
+    bottom: 0;
+    cursor: se-resize;
+    right: 0;
+}
+
+.main-window .resize-corner-bottom-left,
+.window.editor-window .resize-corner-bottom-left {
+    bottom: 0;
+    cursor: sw-resize;
+    left: 0;
+}
+
+.dock-window .resize-edge-right {
     bottom: 0;
     cursor: e-resize;
     right: 0;
     top: 24px;
     width: 7px;
+}
+
+.main-window.maximized .resize-edge {
+    display: none;
 }
 
 .close-dialog-actions {
@@ -2823,7 +2908,7 @@ html.reminder-root body.reminder-window-page {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 0;
+    padding: 10px;
 }
 
 .confirm-window-shell {
@@ -2859,8 +2944,8 @@ html.reminder-root body.reminder-window-page {
 
 .confirm-window-page .confirm-dialog.confirm-window-card {
     border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(24, 24, 27, 0.06), 0 8px 18px rgba(24, 24, 27, 0.12);
     box-sizing: border-box;
     display: flex;
     flex: 1;
@@ -2881,7 +2966,7 @@ html.reminder-root body.reminder-window-page {
     background: transparent;
     display: flex;
     min-height: 0;
-    padding: 0;
+    padding: 8px;
 }
 
 .reminder-window-shell,
@@ -2904,8 +2989,8 @@ html.reminder-root body.reminder-window-page {
     align-items: center;
     background: var(--card, var(--bg));
     border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(24, 24, 27, 0.06), 0 8px 18px rgba(24, 24, 27, 0.12);
     box-sizing: border-box;
     color: var(--text);
     display: grid;

@@ -78,7 +78,7 @@ func openReminderWindow(pageURL string) {
 		MaxHeight:                  160,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
-		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		DisableResize:              true,
 		MinimiseButtonState:        application.ButtonHidden,

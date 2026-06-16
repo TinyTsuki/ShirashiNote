@@ -4,12 +4,14 @@ import {
     confirmDialog,
     deadlineStatus,
     fmtDate,
+    bindWindowResizeHandles,
     installFirstClickBridge,
     normalizeReminderRules,
     normalizeTodoFields,
     todoDeleteConfirmMessage,
     todoDueAt,
     todoEndAt,
+    windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
@@ -87,10 +89,11 @@ function render(options = {}) {
           ${state.active === "all" ? mainFooter() : ""}
         </section>
       </div>
-      <div class="resize-edge resize-edge-right"></div>
+      ${windowResizeHandlesMarkup()}
     </section>
     `;
     bindEvents();
+    bindWindowResizeHandles();
     syncTodoTooltips();
     layoutMainTodoMasonry();
     if (options.preserveScroll) {

@@ -1,5 +1,6 @@
 import {
     blankTodo,
+    bindWindowResizeHandles,
     call,
     callWithTimeout,
     fromScheduleInput,
@@ -16,6 +17,7 @@ import {
     todoEndAt,
     todoSavePayload,
     windowAction,
+    windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
@@ -87,9 +89,11 @@ function render(options = {}) {
           <button type="submit" class="primary-btn">${todo.ID ? t("editor.save_task", "Save task") : t("editor.create_task", "Create task")}</button>
         </footer>
       </form>
+      ${windowResizeHandlesMarkup()}
     </section>
   `;
     bindEvents();
+    bindWindowResizeHandles();
     call("RefreshWindowHitArea", "editor").catch(() => {
     });
     if (options.preserveScroll) {

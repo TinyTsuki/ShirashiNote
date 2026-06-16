@@ -1,4 +1,12 @@
-import {call, callWithTimeout, confirmDialog, installFirstClickBridge, windowAction} from "./api.js";
+import {
+    bindWindowResizeHandles,
+    call,
+    callWithTimeout,
+    confirmDialog,
+    installFirstClickBridge,
+    windowAction,
+    windowResizeHandlesMarkup,
+} from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, langOptions, t} from "./i18n.js";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
@@ -43,9 +51,11 @@ function render(options = {}) {
       <footer class="settings-footer">
         <span>${t("settings.footer", "底层架构: Go + SQLite + Wails v3")}</span>
       </footer>
+      ${windowResizeHandlesMarkup()}
     </section>
   `;
     bindEvents();
+    bindWindowResizeHandles();
     if (options.preserveScroll) {
         const nextScroll = document.querySelector(".settings-tab-panel");
         if (nextScroll) nextScroll.scrollTop = scrollTop;

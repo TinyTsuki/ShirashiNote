@@ -318,28 +318,15 @@ func DisableDockShadow(hwnd uintptr) {
 	)
 }
 
-// SyncFramelessWindowDecorations keeps a subtle DWM shadow and adds Win10 rounded corners.
+// SyncFramelessWindowDecorations leaves anti-aliased corners and shadows to the
+// transparent WebView surface. Win32 regions are jagged on Win10 and remove DWM shadows.
 func SyncFramelessWindowDecorations(hwnd uintptr) {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return
 	}
-	if procIsZoomed.Find() == nil {
-		if zoomed, _, _ := procIsZoomed.Call(hwnd); zoomed != 0 {
-			ClearWindowRegion(hwnd)
-			return
-		}
-	}
-	ApplyWindowRoundedRegion(hwnd)
+	ClearWindowRegion(hwnd)
 	applyOverlayBackdrop(hwnd, model.OverlayBackdropNormal)
-	if procDwmExtendFrameIntoClientArea.Find() != nil {
-		return
-	}
-	margins := dwmMargins{
-		cxLeftWidth: 1, cxRightWidth: 1,
-		cyTopHeight: 1, cyBottomHeight: 1,
-	}
-	procDwmExtendFrameIntoClientArea.Call(hwnd, uintptr(unsafe.Pointer(&margins)))
 }
 
 // ClearWindowRegion 移除 HWND 裁剪，避免子窗口在圆角 HRGN 外露出黑边。

@@ -1423,8 +1423,11 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		minWidth = 288
 		minHeight = dockMinExpandedHeightPx
 	}
-	backgroundType := application.BackgroundTypeTranslucent
+	backgroundType := application.BackgroundTypeTransparent
 	backgroundColour := application.NewRGBA(0, 0, 0, 0)
+	if name == "taskdock" {
+		backgroundType = application.BackgroundTypeTranslucent
+	}
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       name,
 		Title:                      title,
@@ -1444,7 +1447,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		DevToolsEnabled:            false,
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
-			DisableFramelessWindowDecorations: name == "taskdock",
+			DisableFramelessWindowDecorations: true,
 			HiddenOnTaskbar:                   name == "taskdock",
 			BackdropType:                      application.None,
 		},
@@ -1578,7 +1581,7 @@ func openConfirmWindow(url string) {
 		MaxHeight:                  360,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
-		BackgroundType:             application.BackgroundTypeTranslucent,
+		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		MinimiseButtonState:        application.ButtonHidden,
 		MaximiseButtonState:        application.ButtonHidden,
