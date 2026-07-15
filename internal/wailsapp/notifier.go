@@ -59,6 +59,7 @@ func openReminderWindow(pageURL string) {
 			return
 		}
 		win.SetURL(pageURL)
+		placeOwnedWindow(app, win, placementBottomRight)
 		win.Show()
 		win.Focus()
 		platform.ClearWindowRegion(hwnd)
@@ -78,6 +79,7 @@ func openReminderWindow(pageURL string) {
 		MaxHeight:                  160,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
+		Hidden:                     true,
 		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		DisableResize:              true,
@@ -101,6 +103,7 @@ func openReminderWindow(pageURL string) {
 		platform.SyncFramelessWindowDecorations(hwnd)
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+	placeOwnedWindow(app, win, placementBottomRight)
 	win.Show()
 	win.Focus()
 }

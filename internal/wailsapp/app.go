@@ -1399,6 +1399,8 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		if name == "taskdock" {
 			_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
 			platform.ClearWindowRegion(hwnd)
+		} else {
+			placeOwnedWindow(app, win, placementCenter)
 		}
 		win.Show()
 		if name != "taskdock" {
@@ -1428,7 +1430,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		AlwaysOnTop:                name == "taskdock",
 		BackgroundType:             backgroundType,
 		BackgroundColour:           backgroundColour,
-		Hidden:                     name == "taskdock",
+		Hidden:                     true,
 		MinimiseButtonState:        application.ButtonHidden,
 		MaximiseButtonState:        application.ButtonHidden,
 		CloseButtonState:           application.ButtonHidden,
@@ -1453,6 +1455,11 @@ func openSingletonWindow(name, title, url string, width, height int) application
 	} else if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
 		platform.ClearWindowRegion(hwnd)
+	}
+	if name != "taskdock" {
+		placeOwnedWindow(app, win, placementCenter)
+		win.Show()
+		win.Focus()
 	}
 	return win
 }
@@ -1550,6 +1557,7 @@ func openConfirmWindow(url string) {
 		}
 		win.SetURL(url)
 		win.SetTitle(title)
+		placeOwnedWindow(app, win, placementCenter)
 		win.Show()
 		win.Focus()
 		platform.ClearWindowRegion(hwnd)
@@ -1569,6 +1577,7 @@ func openConfirmWindow(url string) {
 		MaxHeight:                  360,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
+		Hidden:                     true,
 		BackgroundType:             application.BackgroundTypeTransparent,
 		BackgroundColour:           application.NewRGBA(0, 0, 0, 0),
 		MinimiseButtonState:        application.ButtonHidden,
@@ -1586,6 +1595,7 @@ func openConfirmWindow(url string) {
 		platform.SyncFramelessWindowDecorations(hwnd)
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
+	placeOwnedWindow(app, win, placementCenter)
 	win.Show()
 	win.Focus()
 }
