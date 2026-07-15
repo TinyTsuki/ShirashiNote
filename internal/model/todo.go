@@ -38,6 +38,8 @@ type ReminderRule struct {
 	OffsetMins int          `json:"offset_mins,omitempty"`
 	Desktop    bool         `json:"desktop,omitempty"`
 	Dialog     bool         `json:"dialog,omitempty"`
+	Enabled    bool         `json:"enabled"`
+	FiredAt    *time.Time   `json:"fired_at,omitempty"`
 	NextAt     *time.Time   `json:"next_at,omitempty"`
 }
 

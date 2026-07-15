@@ -15,7 +15,7 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 6
+const FileSchema = 7
 
 // File JSON 磁盘格式：schema、导出时刻、嵌入设置与完整待办切片。
 type File struct {
@@ -88,6 +88,9 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 			f.Todos[i].ReminderKind = model.ReminderNone
 		}
 		for j := range f.Todos[i].ReminderRules {
+			if f.Schema < 7 {
+				f.Todos[i].ReminderRules[j].Enabled = true
+			}
 			if f.Todos[i].ReminderRules[j].Kind != "" && !f.Todos[i].ReminderRules[j].Kind.Valid() {
 				f.Todos[i].ReminderRules[j].Kind = model.ReminderNone
 			}

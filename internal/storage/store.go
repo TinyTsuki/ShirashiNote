@@ -17,7 +17,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 5
+	currentSchema    = 6
 )
 
 type Store struct {
@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS todo_reminders (
 	offset_mins INTEGER NOT NULL DEFAULT 0,
 	desktop INTEGER NOT NULL DEFAULT 1,
 	dialog INTEGER NOT NULL DEFAULT 0,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	fired_at TEXT,
 	next_at TEXT,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
@@ -101,6 +103,12 @@ CREATE INDEX IF NOT EXISTS idx_todo_reminders_next ON todo_reminders(next_at);
 		return err
 	}
 	if err := s.ensureTodoColumn(ctx, "list_bg_color", `ALTER TABLE todos ADD COLUMN list_bg_color TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := s.ensureReminderColumn(ctx, "enabled", `ALTER TABLE todo_reminders ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1`); err != nil {
+		return err
+	}
+	if err := s.ensureReminderColumn(ctx, "fired_at", `ALTER TABLE todo_reminders ADD COLUMN fired_at TEXT`); err != nil {
 		return err
 	}
 	extraCols := []struct {
@@ -136,6 +144,18 @@ CREATE INDEX IF NOT EXISTS idx_todo_reminders_next ON todo_reminders(next_at);
 		WHERE reminder_kind IS NOT NULL AND TRIM(reminder_kind) != '' AND reminder_kind != 'none'
 		  AND NOT EXISTS (SELECT 1 FROM todo_reminders WHERE todo_reminders.todo_id = todos.id)`)
 	return s.ensureSchemaMeta(ctx)
+}
+
+func (s *Store) ensureReminderColumn(ctx context.Context, name, alterSQL string) error {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('todo_reminders') WHERE name=?`, name).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		_, err := s.db.ExecContext(ctx, alterSQL)
+		return err
+	}
+	return nil
 }
 
 // ensureTodoColumn 若 todos 表中不存在某列则执行对应 ALTER（幂等）。
@@ -600,22 +620,24 @@ func scanReminderRule(sc interface {
 	Scan(dest ...any) error
 }) (model.ReminderRule, error) {
 	var r model.ReminderRule
-	var next sql.NullString
+	var firedAt, next sql.NullString
 	var kind string
-	var desktop, dialog int
-	if err := sc.Scan(&r.ID, &r.TodoID, &kind, &r.OffsetMins, &desktop, &dialog, &next); err != nil {
+	var desktop, dialog, enabled int
+	if err := sc.Scan(&r.ID, &r.TodoID, &kind, &r.OffsetMins, &desktop, &dialog, &enabled, &firedAt, &next); err != nil {
 		return r, err
 	}
 	r.Kind = model.ReminderKind(kind)
 	r.Desktop = desktop != 0
 	r.Dialog = dialog != 0
+	r.Enabled = enabled != 0
+	parseRFC3339Ptr(firedAt, &r.FiredAt)
 	parseRFC3339Ptr(next, &r.NextAt)
 	return r, nil
 }
 
 func (s *Store) loadReminderRules(ctx context.Context, todoID int64) ([]model.ReminderRule, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, todo_id, kind, offset_mins, desktop, dialog, next_at FROM todo_reminders WHERE todo_id=? ORDER BY id ASC`,
+		`SELECT id, todo_id, kind, offset_mins, desktop, dialog, enabled, fired_at, next_at FROM todo_reminders WHERE todo_id=? ORDER BY id ASC`,
 		todoID,
 	)
 	if err != nil {
@@ -662,9 +684,9 @@ func saveReminderRulesTx(ctx context.Context, tx *sql.Tx, t *model.Todo, now str
 			r.TodoID = t.ID
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO todo_reminders(todo_id, kind, offset_mins, desktop, dialog, next_at, created_at, updated_at)
-			 VALUES(?,?,?,?,?,?,?,?)`,
-			t.ID, string(r.Kind), r.OffsetMins, boolToInt(r.Desktop), boolToInt(r.Dialog), formatTimePtr(next), now, now,
+			`INSERT INTO todo_reminders(todo_id, kind, offset_mins, desktop, dialog, enabled, fired_at, next_at, created_at, updated_at)
+			 VALUES(?,?,?,?,?,?,?,?,?,?)`,
+			t.ID, string(r.Kind), r.OffsetMins, boolToInt(r.Desktop), boolToInt(r.Dialog), boolToInt(r.Enabled), formatTimePtr(r.FiredAt), formatTimePtr(next), now, now,
 		)
 		if err != nil {
 			return err
@@ -830,16 +852,16 @@ func scanDueReminder(sc interface {
 	Scan(dest ...any) error
 }) (DueReminder, error) {
 	var out DueReminder
-	var due, endAt, recurUntil, nextRem, ruleNext sql.NullString
+	var due, endAt, recurUntil, nextRem, ruleFiredAt, ruleNext sql.NullString
 	var recur, recurEnd, ruleKind string
 	var remKindNs sql.NullString
-	var allDay, remDesk, remDlg, remOff, recurLeft, ruleDesk, ruleDlg int
+	var allDay, remDesk, remDlg, remOff, recurLeft, ruleDesk, ruleDlg, ruleEnabled int
 	var cat, uat string
 	if err := sc.Scan(
 		&out.Todo.ID, &out.Todo.ParentID, &out.Todo.Title, &out.Todo.Detail, &out.Todo.Priority, &out.Todo.Done,
 		&due, &endAt, &allDay, &out.Todo.ItemColor, &out.Todo.ListBgColor, &recur, &recurEnd, &recurUntil, &recurLeft,
 		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &cat, &uat,
-		&out.Rule.ID, &out.Rule.TodoID, &ruleKind, &out.Rule.OffsetMins, &ruleDesk, &ruleDlg, &ruleNext,
+		&out.Rule.ID, &out.Rule.TodoID, &ruleKind, &out.Rule.OffsetMins, &ruleDesk, &ruleDlg, &ruleEnabled, &ruleFiredAt, &ruleNext,
 	); err != nil {
 		return out, err
 	}
@@ -866,6 +888,8 @@ func scanDueReminder(sc interface {
 	out.Rule.Kind = model.ReminderKind(ruleKind)
 	out.Rule.Desktop = ruleDesk != 0
 	out.Rule.Dialog = ruleDlg != 0
+	out.Rule.Enabled = ruleEnabled != 0
+	parseRFC3339Ptr(ruleFiredAt, &out.Rule.FiredAt)
 	parseRFC3339Ptr(ruleNext, &out.Rule.NextAt)
 	out.Todo.ReminderRules = []model.ReminderRule{out.Rule}
 	return out, nil
@@ -873,9 +897,9 @@ func scanDueReminder(sc interface {
 
 func (s *Store) DueReminderRules(ctx context.Context, before time.Time) ([]DueReminder, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+prefixedTodoSelectCols("t")+`, r.id, r.todo_id, r.kind, r.offset_mins, r.desktop, r.dialog, r.next_at
+		`SELECT `+prefixedTodoSelectCols("t")+`, r.id, r.todo_id, r.kind, r.offset_mins, r.desktop, r.dialog, r.enabled, r.fired_at, r.next_at
 		 FROM todo_reminders r JOIN todos t ON t.id = r.todo_id
-		 WHERE t.done=0 AND r.next_at IS NOT NULL AND r.next_at <= ?
+		 WHERE t.done=0 AND r.enabled=1 AND r.next_at IS NOT NULL AND r.next_at <= ?
 		 ORDER BY r.next_at ASC, r.id ASC`,
 		before.UTC().Format(time.RFC3339),
 	)
@@ -894,34 +918,23 @@ func (s *Store) DueReminderRules(ctx context.Context, before time.Time) ([]DueRe
 	return list, rows.Err()
 }
 
-func (s *Store) AdvanceReminderRule(ctx context.Context, td model.Todo, rule model.ReminderRule, now time.Time) error {
+func (s *Store) MarkReminderRuleFired(ctx context.Context, td model.Todo, rule model.ReminderRule, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	nowText := now.UTC().Format(time.RFC3339)
-	if td.Recur == model.RecurNone || !td.Recur.Valid() {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM todo_reminders WHERE id=?`, rule.ID); err != nil {
-			return err
-		}
-	} else {
-		next := model.ComputeNextReminderRuleAfter(&td, rule, now)
-		if next == nil {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM todo_reminders WHERE id=?`, rule.ID); err != nil {
-				return err
-			}
-		} else if _, err := tx.ExecContext(ctx, `UPDATE todo_reminders SET next_at=?, updated_at=? WHERE id=?`, formatTimePtr(next), nowText, rule.ID); err != nil {
-			return err
-		}
+	if _, err := tx.ExecContext(ctx, `UPDATE todo_reminders SET enabled=0, fired_at=?, next_at=NULL, updated_at=? WHERE id=?`, nowText, nowText, rule.ID); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE todos
-		SET next_reminder_at=(SELECT MIN(next_at) FROM todo_reminders WHERE todo_id=? AND next_at IS NOT NULL),
+		SET next_reminder_at=(SELECT MIN(next_at) FROM todo_reminders WHERE todo_id=? AND enabled=1 AND next_at IS NOT NULL),
 		    updated_at=?
 		WHERE id=?`, td.ID, nowText, td.ID); err != nil {
 		return err
 	}
-	row := tx.QueryRowContext(ctx, `SELECT id, todo_id, kind, offset_mins, desktop, dialog, next_at FROM todo_reminders WHERE todo_id=? ORDER BY id ASC LIMIT 1`, td.ID)
+	row := tx.QueryRowContext(ctx, `SELECT id, todo_id, kind, offset_mins, desktop, dialog, enabled, fired_at, next_at FROM todo_reminders WHERE todo_id=? ORDER BY enabled DESC, id ASC LIMIT 1`, td.ID)
 	r, err := scanReminderRule(row)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `UPDATE todos SET reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=? WHERE id=?`,

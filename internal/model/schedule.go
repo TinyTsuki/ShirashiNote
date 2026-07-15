@@ -48,6 +48,7 @@ func ComputeNextReminderAt(t *Todo) *time.Time {
 		OffsetMins: t.ReminderOffsetMins,
 		Desktop:    t.ReminderDesktop,
 		Dialog:     t.ReminderDialog,
+		Enabled:    true,
 	}
 	return ComputeReminderRuleNextAt(t, rule)
 }
@@ -68,6 +69,9 @@ func NormalizeReminderRules(t *Todo) []ReminderRule {
 			r.Desktop = true
 		}
 		r.TodoID = t.ID
+		if r.Enabled {
+			r.FiredAt = nil
+		}
 		r.NextAt = ComputeReminderRuleNextAt(t, r)
 		rules = append(rules, r)
 	}
@@ -78,6 +82,7 @@ func NormalizeReminderRules(t *Todo) []ReminderRule {
 			Desktop:    t.ReminderDesktop,
 			Dialog:     t.ReminderDialog,
 			TodoID:     t.ID,
+			Enabled:    true,
 		}
 		if r.OffsetMins < 0 {
 			r.OffsetMins = -r.OffsetMins
@@ -92,7 +97,7 @@ func NormalizeReminderRules(t *Todo) []ReminderRule {
 }
 
 func ComputeReminderRuleNextAt(t *Todo, r ReminderRule) *time.Time {
-	if t == nil || r.Kind == ReminderNone || r.Kind == "" || !r.Kind.Valid() {
+	if t == nil || !r.Enabled || r.Kind == ReminderNone || r.Kind == "" || !r.Kind.Valid() {
 		return nil
 	}
 	m := r.OffsetMins

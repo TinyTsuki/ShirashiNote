@@ -1,4 +1,4 @@
-// Package reminder 提供后台 ticker：周期性查询到期未提醒待办，在静音时段外发送通知并推进下一次提醒。
+// Package reminder 提供后台 ticker：周期性查询到期未提醒待办，在静音时段外发送通知并关闭已送达提醒。
 package reminder
 
 import (
@@ -95,7 +95,7 @@ func (l *Loop) TickNow(ctx context.Context) {
 	l.tick(ctx, time.Now())
 }
 
-// tick 拉取已到期的未完成待办列表；静音则跳过；逐条仅在首次出现时发通知并重算 next_reminder_at。
+// tick 拉取已到期的未完成待办列表；静音则跳过；成功送达后保留提醒记录并标记为已提醒、自动关闭。
 func (l *Loop) tick(ctx context.Context, now time.Time) {
 	list, err := l.store.DueReminderRules(ctx, now)
 	if err != nil || len(list) == 0 {
@@ -138,7 +138,7 @@ func (l *Loop) tick(ctx context.Context, now time.Time) {
 			l.mu.Unlock()
 			continue
 		}
-		if err := l.store.AdvanceReminderRule(ctx, td, rule, now); err == nil {
+		if err := l.store.MarkReminderRuleFired(ctx, td, rule, now); err == nil {
 			l.Forget(rule.ID)
 		}
 	}
