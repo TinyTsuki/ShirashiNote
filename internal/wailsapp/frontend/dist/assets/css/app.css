@@ -2002,6 +2002,199 @@ button:disabled {
     margin-bottom: 3px;
 }
 
+.main-window .todo-card[draggable="true"],
+.main-window .todo-sub-row[draggable="true"] {
+    cursor: grab;
+}
+
+.main-window .todo-card.todo-dragging,
+.main-window .todo-sub-row.todo-dragging {
+    cursor: grabbing;
+    opacity: .54;
+    transform: scale(.985);
+}
+
+html.sticky-root,
+html.sticky-root body,
+.sticky-page,
+#stickyApp {
+    background: transparent;
+    height: 100%;
+    margin: 0;
+    min-height: 0;
+    overflow: hidden;
+    width: 100%;
+}
+
+.sticky-window {
+    background: color-mix(in srgb, var(--bg) 94%, var(--accent) 6%);
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--card-border));
+    border-radius: 10px;
+    box-shadow: 0 14px 38px color-mix(in srgb, var(--text) 18%, transparent);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    position: relative;
+    width: 100%;
+}
+
+.sticky-window.done {
+    filter: saturate(.72);
+}
+
+.sticky-titlebar {
+    align-items: center;
+    background: color-mix(in srgb, var(--mint) 22%, transparent);
+    display: flex;
+    flex: 0 0 34px;
+    height: 34px;
+    justify-content: space-between;
+    padding: 0 8px 0 11px;
+    --wails-draggable: drag;
+}
+
+.sticky-brand {
+    align-items: center;
+    color: var(--accent);
+    display: inline-flex;
+    font-size: 11px;
+    font-weight: 800;
+    gap: 5px;
+    letter-spacing: .04em;
+    min-width: 0;
+}
+
+.sticky-controls {
+    align-items: center;
+    display: inline-flex;
+    gap: 4px;
+    --wails-draggable: no-drag;
+}
+
+.sticky-controls .control-btn {
+    align-items: center;
+    border-radius: 6px;
+    display: inline-flex;
+    height: 24px;
+    justify-content: center;
+    width: 24px;
+}
+
+.sticky-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 11px;
+    min-height: 0;
+    overflow: auto;
+    padding: 16px 17px 10px;
+}
+
+.sticky-heading {
+    color: var(--text);
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1.45;
+}
+
+.sticky-window.done .sticky-heading {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.sticky-detail {
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.58;
+}
+
+.sticky-footer {
+    align-items: center;
+    border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+    justify-content: space-between;
+    min-height: 42px;
+    padding: 7px 10px 7px 14px;
+}
+
+.sticky-meta {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 10px;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sticky-meta span {
+    align-items: center;
+    display: inline-flex;
+    gap: 3px;
+}
+
+.sticky-status.overdue {
+    color: var(--urgent);
+    font-weight: 700;
+}
+
+.sticky-done-btn {
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 11%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    border-radius: 999px;
+    color: var(--accent);
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 700;
+    gap: 4px;
+    min-height: 26px;
+    padding: 3px 9px;
+    --wails-draggable: no-drag;
+}
+
+.sticky-done-btn:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.sticky-window .resize-edge {
+    --wails-draggable: no-drag;
+}
+
+.sticky-window .resize-edge-top,
+.sticky-window .resize-edge-bottom {
+    height: 7px;
+    left: 10px;
+    right: 10px;
+}
+
+.sticky-window .resize-edge-left,
+.sticky-window .resize-edge-right {
+    bottom: 10px;
+    top: 10px;
+    width: 7px;
+}
+
+.sticky-window .resize-edge-top { cursor: n-resize; top: 0; }
+.sticky-window .resize-edge-right { cursor: e-resize; right: 0; }
+.sticky-window .resize-edge-bottom { bottom: 0; cursor: s-resize; }
+.sticky-window .resize-edge-left { cursor: w-resize; left: 0; }
+
+.sticky-window .resize-corner {
+    height: 14px;
+    width: 14px;
+}
+
+.sticky-window .resize-corner-top-left { cursor: nw-resize; left: 0; top: 0; }
+.sticky-window .resize-corner-top-right { cursor: ne-resize; right: 0; top: 0; }
+.sticky-window .resize-corner-bottom-right { bottom: 0; cursor: se-resize; right: 0; }
+.sticky-window .resize-corner-bottom-left { bottom: 0; cursor: sw-resize; left: 0; }
+
 .markdown-compact pre {
     max-height: 72px;
     padding: 5px 7px;

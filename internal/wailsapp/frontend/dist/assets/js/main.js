@@ -17,6 +17,7 @@ import {icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
+import {shouldOpenStickyFromDrag} from "./dragout.mjs";
 import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -383,13 +384,14 @@ function nestedSubList(subs) {
 
 function todoSubRow(todo) {
     const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
-    return `<div class="todo-sub-row ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
+    return `<div class="todo-sub-row ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
       <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
       <div class="todo-sub-copy">
         <div class="todo-sub-title markdown-inline">${renderMarkdownInline(todo.Title)}</div>
         ${todo.Detail && !todo.Done ? `<div class="todo-sub-detail markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail)}</div>` : ""}
       </div>
       <div class="todo-sub-tools">
+        <button class="todo-tool-link" data-action="sticky" data-id="${todo.ID}" draggable="false" type="button">${t("todo.sticky", "便签")}</button>
         <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
         <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" data-has-children="0" type="button">${t("todo.delete", "删除")}</button>
       </div>
@@ -403,7 +405,7 @@ function parentTodoCard(todo, subs, collapsed) {
     const subCount = childrenOf(todo).length;
     const openSubs = childrenOf(todo).filter((item) => !item.Done).length;
     const subBlock = subs.length && !collapsed ? nestedSubList(subs) : "";
-    return `<article class="todo-card todo-parent ${todo.Done ? "done" : ""} ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
+    return `<article class="todo-card todo-parent ${todo.Done ? "done" : ""} ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
     <div class="todo-card-top">
       <div class="todo-main">
         <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
@@ -413,6 +415,7 @@ function parentTodoCard(todo, subs, collapsed) {
         </div>
       </div>
       <div class="todo-tools">
+        <button class="todo-tool-link" data-action="sticky" data-id="${todo.ID}" draggable="false" type="button">${t("todo.sticky", "便签")}</button>
         <button class="todo-tool-link" data-action="add-sub" data-id="${todo.ID}" type="button">${t("todo.add_sub", "子项")}</button>
         <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
         <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" type="button">${t("todo.delete", "删除")}</button>
@@ -642,7 +645,11 @@ function bindEvents() {
         render({preserveScroll: true});
     }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
-    document.querySelectorAll(".todo-card, .todo-sub-row").forEach((el) => el.addEventListener("dblclick", handleTodoDblClick));
+    document.querySelectorAll(".todo-card, .todo-sub-row").forEach((el) => {
+        el.addEventListener("dblclick", handleTodoDblClick);
+        el.addEventListener("dragstart", handleTodoDragStart);
+        el.addEventListener("dragend", handleTodoDragEnd);
+    });
     document.querySelector(".titlebar")?.addEventListener("dblclick", (event) => {
         if (event.target.closest("button")) return;
         toggleMainMaximise();
@@ -815,6 +822,7 @@ async function handleAction(event) {
         }
     }
     if (action === "edit") await call("OpenEditor", id, 0);
+    if (action === "sticky") await call("OpenTodoSticky", id);
     if (action === "delete") {
         const todo = findTodoById(id);
         const hasChildren = event.currentTarget.dataset.hasChildren === "1";
@@ -829,6 +837,43 @@ async function handleAction(event) {
     if (action === "export") await call("ExportBackup");
     if (action === "import") await call("ImportBackup").then(applyState);
     if (action === "custom-theme") showToast(t("theme.custom_pending", "Custom theme packs will be available later."));
+}
+
+function handleTodoDragStart(event) {
+    const source = event.target.closest?.('[draggable="true"]');
+    if (source !== event.currentTarget) return;
+    if (event.target.closest?.("button,a,input,select,textarea,[contenteditable='true']")) {
+        event.preventDefault();
+        return;
+    }
+    const id = Number(event.currentTarget.dataset.todoId || 0);
+    if (!id) {
+        event.preventDefault();
+        return;
+    }
+    event.stopPropagation();
+    event.currentTarget.classList.add("todo-dragging");
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData("text/plain", String(id));
+}
+
+function handleTodoDragEnd(event) {
+    if (!event.currentTarget.classList.contains("todo-dragging")) return;
+    event.stopPropagation();
+    event.currentTarget.classList.remove("todo-dragging");
+    const id = Number(event.currentTarget.dataset.todoId || 0);
+    const point = {x: event.screenX, y: event.screenY};
+    const bounds = {
+        x: window.screenX ?? window.screenLeft,
+        y: window.screenY ?? window.screenTop,
+        width: window.outerWidth,
+        height: window.outerHeight,
+    };
+    if (id && shouldOpenStickyFromDrag(point, bounds)) {
+        call("OpenTodoStickyAt", id, Math.round(point.x), Math.round(point.y)).catch((err) => {
+            console.error("open sticky from drag failed", err);
+        });
+    }
 }
 
 function showToast(title, message, emoji = "🌿") {

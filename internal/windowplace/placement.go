@@ -31,6 +31,23 @@ func BottomRight(work Rect, size Size, margin int) Point {
 	})
 }
 
+func ScreenContainingPoint(screens []Rect, point Point) (Rect, bool) {
+	for _, screen := range screens {
+		if point.X >= screen.X && point.X < screen.X+screen.Width &&
+			point.Y >= screen.Y && point.Y < screen.Y+screen.Height {
+			return screen, true
+		}
+	}
+	return Rect{}, false
+}
+
+func NearPoint(work Rect, size Size, point, offset Point) Point {
+	return Clamp(work, size, Point{
+		X: point.X - offset.X,
+		Y: point.Y - offset.Y,
+	})
+}
+
 func Clamp(work Rect, size Size, point Point) Point {
 	return Point{
 		X: clampAxis(work.X, work.Width, size.Width, point.X),

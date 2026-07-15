@@ -80,3 +80,28 @@ func TestClamp(t *testing.T) {
 		})
 	}
 }
+
+func TestScreenContainingPointSupportsNegativeCoordinates(t *testing.T) {
+	screens := []Rect{
+		{X: 0, Y: 0, Width: 1920, Height: 1040},
+		{X: -1600, Y: -120, Width: 1600, Height: 900},
+	}
+
+	got, ok := ScreenContainingPoint(screens, Point{X: -640, Y: 80})
+
+	if !ok || got != screens[1] {
+		t.Fatalf("ScreenContainingPoint() = (%+v, %v), want (%+v, true)", got, ok, screens[1])
+	}
+}
+
+func TestNearPointClampsStickyToWorkArea(t *testing.T) {
+	work := Rect{X: -1600, Y: -120, Width: 1600, Height: 900}
+	size := Size{Width: 320, Height: 260}
+
+	got := NearPoint(work, size, Point{X: -10, Y: 760}, Point{X: 24, Y: 24})
+	want := Point{X: -320, Y: 520}
+
+	if got != want {
+		t.Fatalf("NearPoint() = %+v, want %+v", got, want)
+	}
+}

@@ -92,6 +92,7 @@ func Run() error {
 	go func() {
 		time.Sleep(350 * time.Millisecond)
 		service.RestoreFloatingIfNeeded()
+		service.RestoreTodoStickies()
 	}()
 	return app.Run()
 }

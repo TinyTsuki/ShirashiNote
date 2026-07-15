@@ -17,7 +17,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 6
+	currentSchema    = 7
 )
 
 type Store struct {
@@ -58,6 +58,56 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+func scanTodoSticky(sc interface{ Scan(dest ...any) error }) (model.TodoSticky, error) {
+	var out model.TodoSticky
+	var open int
+	err := sc.Scan(&out.TodoID, &open, &out.X, &out.Y, &out.Width, &out.Height)
+	out.Open = open != 0
+	return out, err
+}
+
+// SaveTodoSticky 新建或更新一个待办便签的本地窗口状态。
+func (s *Store) SaveTodoSticky(ctx context.Context, sticky model.TodoSticky) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO todo_stickies(todo_id, open, x, y, width, height, updated_at)
+		VALUES(?,?,?,?,?,?,?)
+		ON CONFLICT(todo_id) DO UPDATE SET open=excluded.open, x=excluded.x, y=excluded.y,
+		width=excluded.width, height=excluded.height, updated_at=excluded.updated_at`,
+		sticky.TodoID, boolToInt(sticky.Open), sticky.X, sticky.Y, sticky.Width, sticky.Height, time.Now().UTC().Format(time.RFC3339),
+	)
+	return err
+}
+
+// TodoSticky 返回指定待办已保存的便签状态；不存在时 ok=false。
+func (s *Store) TodoSticky(ctx context.Context, todoID int64) (model.TodoSticky, bool, error) {
+	out, err := scanTodoSticky(s.db.QueryRowContext(ctx,
+		`SELECT todo_id, open, x, y, width, height FROM todo_stickies WHERE todo_id=?`, todoID,
+	))
+	if err == sql.ErrNoRows {
+		return model.TodoSticky{}, false, nil
+	}
+	return out, err == nil, err
+}
+
+// OpenTodoStickies 列出退出前仍处于打开状态的待办便签。
+func (s *Store) OpenTodoStickies(ctx context.Context) ([]model.TodoSticky, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT todo_id, open, x, y, width, height FROM todo_stickies WHERE open=1 ORDER BY todo_id`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.TodoSticky
+	for rows.Next() {
+		sticky, err := scanTodoSticky(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sticky)
+	}
+	return out, rows.Err()
+}
+
 // migrate 创建基线表结构与索引；对旧库按列增量 ALTER，并用设置表记录 schema_version。
 func (s *Store) migrate(ctx context.Context) error {
 	const ddl = `
@@ -95,6 +145,15 @@ CREATE TABLE IF NOT EXISTS todo_reminders (
 );
 CREATE INDEX IF NOT EXISTS idx_todo_reminders_todo ON todo_reminders(todo_id);
 CREATE INDEX IF NOT EXISTS idx_todo_reminders_next ON todo_reminders(next_at);
+CREATE TABLE IF NOT EXISTS todo_stickies (
+	todo_id INTEGER PRIMARY KEY REFERENCES todos(id) ON DELETE CASCADE,
+	open INTEGER NOT NULL DEFAULT 0,
+	x INTEGER NOT NULL DEFAULT 0,
+	y INTEGER NOT NULL DEFAULT 0,
+	width INTEGER NOT NULL DEFAULT 320,
+	height INTEGER NOT NULL DEFAULT 260,
+	updated_at TEXT NOT NULL
+);
 `
 	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
 		return err

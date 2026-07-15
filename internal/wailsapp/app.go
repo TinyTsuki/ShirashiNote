@@ -72,6 +72,9 @@ type App struct {
 
 	confirmMu   sync.Mutex
 	confirmSlot *confirmSlot
+	stickyMu    sync.Mutex
+	stickyOpen  map[int64]struct{}
+	stickySaves map[int64]*time.Timer
 }
 
 // ConfirmParams 供独立确认子窗口展示的文案与按钮语义。
@@ -140,7 +143,11 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{store: st}, nil
+	return &App{
+		store:       st,
+		stickyOpen:  make(map[int64]struct{}),
+		stickySaves: make(map[int64]*time.Timer),
+	}, nil
 }
 
 // ServiceName 满足 Wails Service 命名约定，前端绑定名由此推断。
@@ -290,6 +297,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 // ServiceShutdown 取消提醒循环上下文并关闭数据库连接。
 func (a *App) ServiceShutdown() error {
 	a.traceLogf("ServiceShutdown", "stage=start")
+	a.flushTodoStickyWindows()
 	if a.dockGeomFlushCancel != nil {
 		a.dockGeomFlushCancel()
 	}
@@ -551,6 +559,7 @@ func (a *App) DeleteTodo(id int64) error {
 	if err := a.store.DeleteTodo(ctx, id); err != nil {
 		return err
 	}
+	a.forgetTodoSticky(id)
 	a.notifyTodosUI()
 	return nil
 }
@@ -566,6 +575,11 @@ func (a *App) notifyTodosUI() {
 		}
 		if win, ok := app.Window.GetByName("taskdock"); ok {
 			win.ExecJS(js)
+		}
+		for _, id := range a.openTodoStickyIDs() {
+			if win, ok := app.Window.GetByName(stickyWindowName(id)); ok {
+				win.ExecJS(js)
+			}
 		}
 	})
 }
