@@ -66,8 +66,8 @@ VALUES(3, 1, 'before_start', 15, 1, 0, '2026-07-16T08:45:00Z', '2026-07-15T09:00
 	if err := store.db.QueryRow(`SELECT v FROM settings WHERE k='schema_version'`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != "10" {
-		t.Fatalf("schema_version = %q, want 10", version)
+	if version != "11" {
+		t.Fatalf("schema_version = %q, want 11", version)
 	}
 	var enabled int
 	var firedAt sql.NullString

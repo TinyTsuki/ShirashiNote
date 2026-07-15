@@ -1530,6 +1530,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport:            true,
 			HiddenOnTaskbar:                   name == "taskdock",
 			BackdropType:                      application.None,
 		},
@@ -1680,6 +1681,7 @@ func openConfirmWindow(url string) {
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport:            true,
 			BackdropType:                      application.None,
 		},
 	})

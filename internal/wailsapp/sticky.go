@@ -120,6 +120,7 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 			DefaultContextMenuDisabled: true,
 			Windows: application.WindowsWindow{
 				DisableFramelessWindowDecorations: true,
+				NonClientRegionSupport:            true,
 				HiddenOnTaskbar:                   true,
 				BackdropType:                      application.None,
 			},

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -186,7 +187,12 @@ func (s *Store) ListHolidayEvents(ctx context.Context, year int) ([]model.Holida
 		byKey[setting.EventKey] = setting
 	}
 	for i := range events {
-		events[i].ReminderRules = append([]model.HolidayReminderRule(nil), byKey[events[i].EventKey].Rules...)
+		setting := byKey[events[i].EventKey]
+		events[i].ReminderRules = append([]model.HolidayReminderRule(nil), setting.Rules...)
+		events[i].ReminderYearMode = model.NormalizeHolidayYearMode(setting.YearMode)
+		events[i].ReminderYearStart = setting.YearStart
+		events[i].ReminderYearCount = setting.YearCount
+		events[i].ReminderYears = append([]int(nil), setting.Years...)
 	}
 	return events, nil
 }
@@ -197,6 +203,40 @@ func validHolidayRule(rule model.HolidayReminderRule) bool {
 	}
 	_, err := time.Parse("15:04", rule.TimeOfDay)
 	return err == nil
+}
+
+func validHolidayYearScope(setting model.HolidayReminderSetting) bool {
+	switch model.NormalizeHolidayYearMode(setting.YearMode) {
+	case model.HolidayYearModeOnly:
+		return setting.YearStart >= 1900 && setting.YearStart <= 2100
+	case model.HolidayYearModeFuture:
+		return setting.YearStart >= 1900 && setting.YearStart <= 2100 && setting.YearCount >= 1 && setting.YearCount <= 100 && setting.YearStart+setting.YearCount-1 <= 2100
+	case model.HolidayYearModeSelected:
+		return len(setting.Years) > 0 && len(model.NormalizeHolidayYears(setting.Years)) == len(setting.Years)
+	default:
+		return true
+	}
+}
+
+func encodeHolidayYears(years []int) string {
+	normalized := model.NormalizeHolidayYears(years)
+	parts := make([]string, 0, len(normalized))
+	for _, year := range normalized {
+		parts = append(parts, fmt.Sprint(year))
+	}
+	return strings.Join(parts, ",")
+}
+
+func decodeHolidayYears(value string) []int {
+	parts := strings.Split(value, ",")
+	years := make([]int, 0, len(parts))
+	for _, part := range parts {
+		year, err := strconv.Atoi(strings.TrimSpace(part))
+		if err == nil {
+			years = append(years, year)
+		}
+	}
+	return model.NormalizeHolidayYears(years)
 }
 
 // SaveHolidayReminderSettings 原子替换指定节日身份的启用状态与规则。
@@ -212,9 +252,15 @@ func (s *Store) SaveHolidayReminderSettings(ctx context.Context, settings []mode
 		if setting.EventKey == "" {
 			return errors.New("holiday event key is required")
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO holiday_event_settings(event_key,enabled,updated_at) VALUES(?,?,?)
-			ON CONFLICT(event_key) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at`,
-			setting.EventKey, boolToInt(setting.Enabled), now); err != nil {
+		setting.YearMode = model.NormalizeHolidayYearMode(setting.YearMode)
+		setting.Years = model.NormalizeHolidayYears(setting.Years)
+		if !validHolidayYearScope(setting) {
+			return errors.New("invalid holiday reminder year scope")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO holiday_event_settings(event_key,enabled,year_mode,year_start,year_count,years,updated_at) VALUES(?,?,?,?,?,?,?)
+			ON CONFLICT(event_key) DO UPDATE SET enabled=excluded.enabled,year_mode=excluded.year_mode,
+			year_start=excluded.year_start,year_count=excluded.year_count,years=excluded.years,updated_at=excluded.updated_at`,
+			setting.EventKey, boolToInt(setting.Enabled), setting.YearMode, setting.YearStart, setting.YearCount, encodeHolidayYears(setting.Years), now); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM holiday_reminder_rules WHERE event_key=?`, setting.EventKey); err != nil {
@@ -235,7 +281,8 @@ func (s *Store) SaveHolidayReminderSettings(ctx context.Context, settings []mode
 }
 
 func (s *Store) HolidayReminderSettings(ctx context.Context) ([]model.HolidayReminderSetting, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT st.event_key,st.enabled,r.id,r.offset_days,r.time_of_day,r.notify,r.create_todo,r.enabled
+	rows, err := s.db.QueryContext(ctx, `SELECT st.event_key,st.enabled,st.year_mode,st.year_start,st.year_count,st.years,
+		r.id,r.offset_days,r.time_of_day,r.notify,r.create_todo,r.enabled
 		FROM holiday_event_settings st LEFT JOIN holiday_reminder_rules r ON r.event_key=st.event_key
 		ORDER BY st.event_key,r.id`)
 	if err != nil {
@@ -246,18 +293,23 @@ func (s *Store) HolidayReminderSettings(ctx context.Context) ([]model.HolidayRem
 	index := make(map[string]int)
 	for rows.Next() {
 		var eventKey string
-		var settingEnabled int
+		var yearMode, yearsRaw string
+		var settingEnabled, yearStart, yearCount int
 		var id, offset sql.NullInt64
 		var timeOfDay sql.NullString
 		var notify, createTodo, ruleEnabled sql.NullInt64
-		if err := rows.Scan(&eventKey, &settingEnabled, &id, &offset, &timeOfDay, &notify, &createTodo, &ruleEnabled); err != nil {
+		if err := rows.Scan(&eventKey, &settingEnabled, &yearMode, &yearStart, &yearCount, &yearsRaw,
+			&id, &offset, &timeOfDay, &notify, &createTodo, &ruleEnabled); err != nil {
 			return nil, err
 		}
 		pos, ok := index[eventKey]
 		if !ok {
 			pos = len(out)
 			index[eventKey] = pos
-			out = append(out, model.HolidayReminderSetting{EventKey: eventKey, Enabled: settingEnabled != 0})
+			out = append(out, model.HolidayReminderSetting{
+				EventKey: eventKey, Enabled: settingEnabled != 0, YearMode: model.NormalizeHolidayYearMode(yearMode),
+				YearStart: yearStart, YearCount: yearCount, Years: decodeHolidayYears(yearsRaw),
+			})
 		}
 		if id.Valid {
 			out[pos].Rules = append(out[pos].Rules, model.HolidayReminderRule{
@@ -271,6 +323,7 @@ func (s *Store) HolidayReminderSettings(ctx context.Context) ([]model.HolidayRem
 
 func (s *Store) DueHolidayActions(ctx context.Context, now time.Time) ([]model.HolidayDueAction, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT r.id,r.offset_days,r.time_of_day,r.notify,r.create_todo,r.created_at,
+		st.year_mode,st.year_start,st.year_count,st.years,
 		e.occurrence_key,e.event_key,e.year,e.date,e.name,e.kind,e.holiday,e.workday,e.lunar,
 		EXISTS(SELECT 1 FROM holiday_deliveries d WHERE d.rule_id=r.id AND d.occurrence_key=e.occurrence_key AND d.action='notify'),
 		EXISTS(SELECT 1 FROM holiday_deliveries d WHERE d.rule_id=r.id AND d.occurrence_key=e.occurrence_key AND d.action='create_todo')
@@ -287,11 +340,17 @@ func (s *Store) DueHolidayActions(ctx context.Context, now time.Time) ([]model.H
 	for rows.Next() {
 		var action model.HolidayDueAction
 		var offset, notify, createTodo, holiday, workday, notified, created int
-		var timeOfDay, createdAtRaw string
+		var timeOfDay, createdAtRaw, yearMode, yearsRaw string
+		var yearStart, yearCount int
 		if err := rows.Scan(&action.RuleID, &offset, &timeOfDay, &notify, &createTodo, &createdAtRaw,
+			&yearMode, &yearStart, &yearCount, &yearsRaw,
 			&action.Event.OccurrenceKey, &action.Event.EventKey, &action.Event.Year, &action.Event.Date,
 			&action.Event.Name, &action.Event.Kind, &holiday, &workday, &action.Event.Lunar, &notified, &created); err != nil {
 			return nil, err
+		}
+		yearScope := model.HolidayReminderSetting{YearMode: yearMode, YearStart: yearStart, YearCount: yearCount, Years: decodeHolidayYears(yearsRaw)}
+		if !yearScope.AppliesToYear(action.Event.Year) {
+			continue
 		}
 		fireAt, err := time.ParseInLocation("2006-01-02 15:04", action.Event.Date+" "+timeOfDay, now.Location())
 		if err != nil {

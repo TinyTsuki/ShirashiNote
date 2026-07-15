@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "../dist/assets/js/holiday_rules.mjs";
+import {buildHolidaySettings, defaultHolidayRule, normalizeHolidayYearScope, toggleHolidaySelection} from "../dist/assets/js/holiday_rules.mjs";
 
 test("default holiday rule notifies at 10:00 on the holiday", () => {
     assert.deepEqual(defaultHolidayRule(), {
@@ -41,4 +41,18 @@ test("holiday selection toggles without duplicates", () => {
     toggleHolidaySelection(selected, "b", true);
     toggleHolidaySelection(selected, "a", false);
     assert.deepEqual([...selected], ["b"]);
+});
+
+test("normalizes permanent, future and selected reminder years", () => {
+    assert.deepEqual(normalizeHolidayYearScope({YearMode: "all"}, 2026), {YearMode: "all", YearStart: 0, YearCount: 0, Years: []});
+    assert.deepEqual(normalizeHolidayYearScope({YearMode: "future", YearStart: 2026, YearCount: 3}, 2026), {YearMode: "future", YearStart: 2026, YearCount: 3, Years: []});
+    assert.deepEqual(normalizeHolidayYearScope({YearMode: "selected", Years: [2030, 2026, 2030]}, 2026), {YearMode: "selected", YearStart: 0, YearCount: 0, Years: [2026, 2030]});
+    assert.throws(() => normalizeHolidayYearScope({YearMode: "selected", Years: []}, 2026), /year/i);
+});
+
+test("copies reminder year scope into every batch setting", () => {
+    const settings = buildHolidaySettings(["a", "b"], true, [defaultHolidayRule()], {YearMode: "only", YearStart: 2028});
+    assert.equal(settings[0].YearMode, "only");
+    assert.equal(settings[0].YearStart, 2028);
+    assert.notEqual(settings[0].Years, settings[1].Years);
 });

@@ -47,13 +47,15 @@ export function dedupeHolidayEvents(events = []) {
 
 export function filterHolidayEvents(events = [], options = {}) {
     const tab = options.tab || "overview";
-    const month = Math.max(1, Math.min(12, Number(options.month) || new Date().getMonth() + 1));
-    const today = String(options.today || "");
+    const selectedDate = normalizeHolidayDate(options.selectedDate || options.today);
+    const selectedMonth = selectedDate.slice(0, 7);
+    const week = holidayWeekBounds(selectedDate);
     const search = String(options.search || "").trim().toLocaleLowerCase();
     return events.filter((event) => {
         const date = dateOf(event);
-        if (tab === "month" && Number(date.slice(5, 7)) !== month) return false;
-        if (tab === "today" && date !== today) return false;
+        if (tab === "month" && date.slice(0, 7) !== selectedMonth) return false;
+        if (tab === "week" && (date < week.start || date > week.end)) return false;
+        if (tab === "day" && date !== selectedDate) return false;
         if (tab === "reminders" && !reminderEnabled(event)) return false;
         if (search) {
             const haystack = [value(event, "Name", "name"), value(event, "Lunar", "lunar"), kindOf(event), date]
@@ -64,9 +66,62 @@ export function filterHolidayEvents(events = [], options = {}) {
     });
 }
 
+export function normalizeHolidayDate(value, fallback = new Date()) {
+    const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        const candidate = new Date(Date.UTC(year, month - 1, day));
+        if (candidate.getUTCFullYear() === year && candidate.getUTCMonth() === month - 1 && candidate.getUTCDate() === day) return match[0];
+    }
+    const date = fallback instanceof Date ? fallback : new Date(fallback);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function shiftHolidayDate(value, unit, amount) {
+    const normalized = normalizeHolidayDate(value);
+    const [year, month, day] = normalized.split("-").map(Number);
+    if (unit === "year") {
+        const nextYear = Math.max(1900, Math.min(2100, year + Number(amount || 0)));
+        const lastDay = new Date(Date.UTC(nextYear, month, 0)).getUTCDate();
+        return normalizeHolidayDate(`${nextYear}-${String(month).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`);
+    }
+    if (unit === "month") {
+        const first = new Date(Date.UTC(year, month - 1 + Number(amount || 0), 1));
+        const nextYear = Math.max(1900, Math.min(2100, first.getUTCFullYear()));
+        const nextMonth = first.getUTCMonth() + 1;
+        const lastDay = new Date(Date.UTC(nextYear, nextMonth, 0)).getUTCDate();
+        return normalizeHolidayDate(`${nextYear}-${String(nextMonth).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`);
+    }
+    const days = unit === "week" ? 7 : 1;
+    return isoFromDayNumber(localDayNumber(normalized) + days * Number(amount || 0));
+}
+
+export function holidayWeekBounds(value) {
+    const normalized = normalizeHolidayDate(value);
+    const dayNumber = localDayNumber(normalized);
+    const [year, month, day] = normalized.split("-").map(Number);
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
+    return {start: isoFromDayNumber(dayNumber + mondayOffset), end: isoFromDayNumber(dayNumber + mondayOffset + 6)};
+}
+
+export function overviewHolidayDateLabel(event) {
+    const kind = kindOf(event);
+    if (kind === "traditional_festival") return String(value(event, "Lunar", "lunar"));
+    if (kind === "solar_festival") return dateOf(event).slice(5);
+    return "";
+}
+
 function localDayNumber(date) {
     const [year, month, day] = String(date).split("-").map(Number);
     return Date.UTC(year, month - 1, day) / 86400000;
+}
+
+function isoFromDayNumber(value) {
+    const date = new Date(Number(value) * 86400000);
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
 
 export function holidayRunLength(event, events = []) {
@@ -96,14 +151,23 @@ export function groupHolidayOverview(events = []) {
             key: String(value(event, "EventKey", "event_key")),
             name,
             date: dateOf(event),
-            dateLabel: dateOf(event).slice(5),
+            dateLabel: overviewHolidayDateLabel(event),
             kind: kindOf(event),
             lunar: String(value(event, "Lunar", "lunar")),
             daysOff: holidayRunLength(event, events),
             event,
         };
-        if (!current || candidate.date < current.date || eventPriority(event) > eventPriority(current.event)) groups.set(key, candidate);
-        else current.daysOff = Math.max(current.daysOff, candidate.daysOff);
+        if (!current) {
+            groups.set(key, candidate);
+            continue;
+        }
+        if (candidate.date < current.date || eventPriority(event) > eventPriority(current.event)) {
+            if (!candidate.dateLabel) candidate.dateLabel = current.dateLabel;
+            groups.set(key, candidate);
+            continue;
+        }
+        current.daysOff = Math.max(current.daysOff, candidate.daysOff);
+        if (!current.dateLabel && candidate.dateLabel) current.dateLabel = candidate.dateLabel;
     }
     return [...groups.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

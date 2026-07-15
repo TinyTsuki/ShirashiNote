@@ -15,7 +15,7 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 10
+const FileSchema = 11
 
 // File JSON 磁盘格式：schema、导出时刻、设置、普通待办与循环模板。
 type File struct {

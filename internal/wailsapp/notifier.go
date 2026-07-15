@@ -91,6 +91,7 @@ func openReminderWindow(pageURL string) {
 		Windows: application.WindowsWindow{
 			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport:            true,
 			BackdropType:                      application.None,
 		},
 	})

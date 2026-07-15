@@ -775,7 +775,15 @@ function mockHolidayState(year) {
             return mockHolidaySubscriptions.solar_festivals;
         }).map((event) => {
             const setting = mockHolidaySettings.get(event.EventKey);
-            return {...event, ReminderEnabled: Boolean(setting?.Enabled), ReminderRules: setting?.Rules || []};
+            return {
+                ...event,
+                ReminderEnabled: Boolean(setting?.Enabled),
+                ReminderRules: setting?.Rules || [],
+                ReminderYearMode: setting?.YearMode || "all",
+                ReminderYearStart: setting?.YearStart || 0,
+                ReminderYearCount: setting?.YearCount || 0,
+                ReminderYears: setting?.Years || [],
+            };
         }),
     };
 }

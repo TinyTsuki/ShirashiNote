@@ -224,8 +224,8 @@ function dockPriorityMeta(priority) {
         t("priority.high", "高"),
         t("priority.urgent", "紧急"),
     ];
-    const mark = ["🧊", "💧", "🔥", "☠️"][value];
-    return {mark, tip: tips[value]};
+    const iconName = ["snowflake", "droplet", "flame", "skull"][value];
+    return {iconName, tip: tips[value]};
 }
 
 function dockChildrenOf(parent) {
@@ -245,7 +245,7 @@ function dockSubFoldControl(todo) {
     const collapsed = dockSubsCollapsed(todo.ID ?? todo.id);
     const label = t("todo.sub_count", "{n} 个子项").replace("{n}", String(subs.length));
     return `<button type="button" class="sub-fold-btn dock-sub-fold" data-dock-fold="${todo.ID ?? todo.id}" aria-expanded="${collapsed ? "false" : "true"}">
-      <span class="sub-fold-icon" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>
+      <span class="sub-fold-icon ${collapsed ? "" : "expanded"}" aria-hidden="true">${icon("chevronRight", 12)}</span>
       <span>${escapeHtml(label)}</span>
     </button>`;
 }
@@ -262,7 +262,7 @@ function dockSubRow(todo) {
     const detail = String(todo.Detail ?? todo.detail ?? "").trim();
     const itemColor = todo.ItemColor || todo.item_color || "";
     return `<div class="dock-sub-row" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
-      <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("circle", 12)}</button>
+      <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("check", 12)}</button>
       <div class="dock-sub-copy"><span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>${detail ? dockDetailDisclosure(todo, detail, "dock-sub-detail") : ""}</div>
     </div>`;
 }
@@ -278,7 +278,7 @@ function dockDetailText(todo) {
 function dockTodoCard(todo, subs, collapsed) {
     const status = deadlineStatus(todo, t);
     const title = todo.Title ?? todo.title ?? "";
-    const {mark, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
+    const {iconName, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
     const itemColor = todo.ItemColor || todo.item_color || "";
     const subOpen = subs.length;
     const detailText = dockDetailText(todo);
@@ -288,15 +288,15 @@ function dockTodoCard(todo, subs, collapsed) {
         : "";
     const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
     const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
-    const sourceTag = sourceID > 0 ? `<button class="todo-badge repeat dock-source-tag" data-dock-action="recurring-source" data-id="${todo.ID ?? todo.id}" data-source-id="${sourceID}" type="button">🔁 ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : "";
+    const sourceTag = sourceID > 0 ? `<button class="todo-badge repeat dock-source-tag" data-dock-action="recurring-source" data-id="${todo.ID ?? todo.id}" data-source-id="${sourceID}" type="button">${icon("repeat", 12)} ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : "";
     const holidayKey = String(todo.SourceHolidayKey ?? todo.source_holiday_key ?? "");
     const holidayDate = String(todo.SourceHolidayDate ?? todo.source_holiday_date ?? "");
     const holidayName = todo.SourceHolidayName ?? todo.source_holiday_name ?? t("holiday.source", "节日订阅");
-    const holidayTag = holidayKey && holidayDate ? `<button class="todo-badge holiday dock-source-tag" data-dock-action="holiday-source" data-holiday-key="${escapeHtml(holidayKey)}" data-holiday-date="${escapeHtml(holidayDate)}" type="button">🎁 ${escapeHtml(holidayName)}</button>` : "";
+    const holidayTag = holidayKey && holidayDate ? `<button class="todo-badge holiday dock-source-tag" data-dock-action="holiday-source" data-holiday-key="${escapeHtml(holidayKey)}" data-holiday-date="${escapeHtml(holidayDate)}" type="button">${icon("gift", 12)} ${escapeHtml(holidayName)}</button>` : "";
     return `<article class="todo-card todo-parent ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
     <div class="dock-card-head">
       <div class="todo-main">
-        <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="${subOpen}" title="${t("todo.complete", "Complete")}" type="button">${icon("circle", 16)}</button>
+        <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="${subOpen}" title="${t("todo.complete", "Complete")}" type="button">${icon("check", 14)}</button>
         <div class="todo-copy">
           <div class="todo-title-row">
             ${dockSubFoldControl(todo)}
@@ -306,8 +306,8 @@ function dockTodoCard(todo, subs, collapsed) {
         </div>
       </div>
       <div class="todo-tools">
-        <span class="dock-priority-mark" title="${escapeHtml(tip)}">${mark}</span>
-        ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">⚠️</span>` : ""}
+        <span class="dock-priority-mark" title="${escapeHtml(tip)}">${icon(iconName, 14)}</span>
+        ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">${icon("warn", 14)}</span>` : ""}
       </div>
     </div>
     ${sourceTag || holidayTag ? `<div class="dock-card-tags">${sourceTag}${holidayTag}</div>` : ""}

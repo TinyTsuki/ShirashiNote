@@ -1,3 +1,5 @@
+import {icon} from "./icons.js";
+
 const installedDocuments = new WeakSet();
 
 export function installCustomSelects(doc = globalThis.document) {
@@ -69,7 +71,7 @@ function openCustomSelect(select, button, doc) {
     popover._ownerButton = button;
     popover.innerHTML = Array.from(select.options).map((option, index) => `
       <button class="custom-select-option${option.selected ? " selected" : ""}" data-option-index="${index}" type="button" role="option" aria-selected="${option.selected ? "true" : "false"}" ${option.disabled ? "disabled" : ""}>
-        <span>${escapeHTML(option.textContent)}</span><b aria-hidden="true">${option.selected ? "✓" : ""}</b>
+        <span>${escapeHTML(option.textContent)}</span><b aria-hidden="true">${option.selected ? icon("check", 14) : ""}</b>
       </button>`).join("");
     doc.body.appendChild(popover);
     const rect = button.getBoundingClientRect();

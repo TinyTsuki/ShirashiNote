@@ -18,7 +18,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 10
+	currentSchema    = 11
 )
 
 type Store struct {
@@ -210,6 +210,10 @@ CREATE INDEX IF NOT EXISTS idx_holiday_events_year_date ON holiday_events(year, 
 CREATE TABLE IF NOT EXISTS holiday_event_settings (
 	event_key TEXT PRIMARY KEY,
 	enabled INTEGER NOT NULL DEFAULT 0,
+	year_mode TEXT NOT NULL DEFAULT 'all',
+	year_start INTEGER NOT NULL DEFAULT 0,
+	year_count INTEGER NOT NULL DEFAULT 0,
+	years TEXT NOT NULL DEFAULT '',
 	updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS holiday_reminder_rules (
@@ -254,6 +258,20 @@ CREATE TABLE IF NOT EXISTS calendar_sync_state (
 	}
 	if err := s.ensureReminderColumn(ctx, "fired_at", `ALTER TABLE todo_reminders ADD COLUMN fired_at TEXT`); err != nil {
 		return err
+	}
+	holidaySettingCols := []struct {
+		name     string
+		alterSQL string
+	}{
+		{"year_mode", `ALTER TABLE holiday_event_settings ADD COLUMN year_mode TEXT NOT NULL DEFAULT 'all'`},
+		{"year_start", `ALTER TABLE holiday_event_settings ADD COLUMN year_start INTEGER NOT NULL DEFAULT 0`},
+		{"year_count", `ALTER TABLE holiday_event_settings ADD COLUMN year_count INTEGER NOT NULL DEFAULT 0`},
+		{"years", `ALTER TABLE holiday_event_settings ADD COLUMN years TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range holidaySettingCols {
+		if err := s.ensureHolidaySettingColumn(ctx, column.name, column.alterSQL); err != nil {
+			return err
+		}
 	}
 	extraCols := []struct {
 		name     string
@@ -301,6 +319,18 @@ CREATE TABLE IF NOT EXISTS calendar_sync_state (
 func (s *Store) ensureReminderColumn(ctx context.Context, name, alterSQL string) error {
 	var n int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('todo_reminders') WHERE name=?`, name).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		_, err := s.db.ExecContext(ctx, alterSQL)
+		return err
+	}
+	return nil
+}
+
+func (s *Store) ensureHolidaySettingColumn(ctx context.Context, name, alterSQL string) error {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('holiday_event_settings') WHERE name=?`, name).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 {
@@ -1380,7 +1410,13 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		if strings.TrimSpace(setting.EventKey) == "" {
 			return errors.New("holiday event key is required")
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO holiday_event_settings(event_key,enabled,updated_at) VALUES(?,?,?)`, setting.EventKey, boolToInt(setting.Enabled), nowFn); err != nil {
+		setting.YearMode = model.NormalizeHolidayYearMode(setting.YearMode)
+		setting.Years = model.NormalizeHolidayYears(setting.Years)
+		if !validHolidayYearScope(setting) {
+			return errors.New("invalid holiday reminder year scope")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO holiday_event_settings(event_key,enabled,year_mode,year_start,year_count,years,updated_at) VALUES(?,?,?,?,?,?,?)`,
+			setting.EventKey, boolToInt(setting.Enabled), setting.YearMode, setting.YearStart, setting.YearCount, encodeHolidayYears(setting.Years), nowFn); err != nil {
 			return err
 		}
 		for _, rule := range setting.Rules {

@@ -51,7 +51,7 @@ function renderBootEditor() {
     <section class="window editor-window ${todo.ID ? "" : "editor-new"}">
       <header class="titlebar">
         <div class="titlebar-left">
-          <span aria-hidden="true">📝</span>
+          ${icon("note", 16)}
           <div class="titlebar-title">${editorWindowTitle()}</div>
         </div>
         <div class="titlebar-actions window-controls">
@@ -139,7 +139,7 @@ function editorWindowTitle() {
 function titlebar() {
     return `<header class="titlebar">
     <div class="titlebar-left">
-      <span aria-hidden="true">📝</span>
+      ${icon("note", 16)}
       <div class="titlebar-title">${editorWindowTitle()}</div>
     </div>
     <div class="titlebar-actions window-controls">
@@ -152,14 +152,14 @@ function toolButton(panel, iconName, title) {
     return `<button type="button" class="tool-chip ${panels.has(panel) ? "active" : ""}" data-panel="${panel}" title="${title}">${icon(iconName, 18)}</button>`;
 }
 
-function priorityEmoji(priority) {
-    return ["🧊", "💧", "🔥", "☠️"][Math.max(0, Math.min(3, Number(priority) || 0))];
+function priorityIcon(priority) {
+    return ["snowflake", "droplet", "flame", "skull"][Math.max(0, Math.min(3, Number(priority) || 0))];
 }
 
 function priorityButtonMarkup(priority) {
     const label = escapeHtml(priorityDisplayLabel(priority, t));
     const active = Number(todo.Priority) === priority ? "active" : "";
-    return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${priorityEmoji(priority)}</span><span>${label}</span></button>`;
+    return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${icon(priorityIcon(priority), 16)}</span><span>${label}</span></button>`;
 }
 
 function reminderOffsetParts(mins) {

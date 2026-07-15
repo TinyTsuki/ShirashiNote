@@ -59,11 +59,11 @@ function render() {
           <div class="sticky-meta">
             ${due ? `<span>${icon("calendar", 12)} ${fmtDate(due)}</span>` : ""}
             ${status ? `<span class="sticky-status ${status.kind}">${status.text}</span>` : ""}
-            ${sourceID > 0 ? `<button class="todo-badge repeat sticky-source-tag" data-sticky-action="source" type="button">🔁 ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : ""}
-            ${holidayKey && holidayDate ? `<button class="todo-badge holiday sticky-source-tag" data-sticky-action="holiday-source" type="button">🎁 ${escapeHtml(holidayName)}</button>` : ""}
+            ${sourceID > 0 ? `<button class="todo-badge repeat sticky-source-tag" data-sticky-action="source" type="button">${icon("repeat", 12)} ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : ""}
+            ${holidayKey && holidayDate ? `<button class="todo-badge holiday sticky-source-tag" data-sticky-action="holiday-source" type="button">${icon("gift", 12)} ${escapeHtml(holidayName)}</button>` : ""}
           </div>
           <button class="sticky-done-btn ${isDone() ? "done" : ""}" data-sticky-action="toggle" type="button">
-            ${isDone() ? "✓ " + t("todo.restore", "恢复") : icon("circle", 12) + " " + t("todo.complete", "完成")}
+            ${icon("check", 12)} ${isDone() ? t("todo.restore", "恢复") : t("todo.complete", "完成")}
           </button>
         </footer>
         ${windowResizeHandlesMarkup()}

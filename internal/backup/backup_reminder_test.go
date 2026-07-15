@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -49,8 +50,8 @@ func TestImportSchema6EnablesLegacyReminderRules(t *testing.T) {
 }
 
 func TestFileSchemaIncludesReminderState(t *testing.T) {
-	if FileSchema != 10 {
-		t.Fatalf("FileSchema = %d, want 10", FileSchema)
+	if FileSchema != 11 {
+		t.Fatalf("FileSchema = %d, want 11", FileSchema)
 	}
 }
 
@@ -94,6 +95,8 @@ func TestHolidayReminderSettingsRoundTrip(t *testing.T) {
 	if err := source.SaveHolidayReminderSettings(ctx, []model.HolidayReminderSetting{{
 		EventKey: "solar_term:立秋",
 		Enabled:  true,
+		YearMode: model.HolidayYearModeSelected,
+		Years:    []int{2027, 2029},
 		Rules: []model.HolidayReminderRule{{
 			OffsetDays: -1,
 			TimeOfDay:  "10:00",
@@ -121,7 +124,7 @@ func TestHolidayReminderSettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings) != 1 || len(settings[0].Rules) != 1 || !settings[0].Rules[0].Notify || !settings[0].Rules[0].CreateTodo {
+	if len(settings) != 1 || len(settings[0].Rules) != 1 || !settings[0].Rules[0].Notify || !settings[0].Rules[0].CreateTodo || settings[0].YearMode != model.HolidayYearModeSelected || !reflect.DeepEqual(settings[0].Years, []int{2027, 2029}) {
 		t.Fatalf("holiday settings after round trip = %#v", settings)
 	}
 }

@@ -31,8 +31,16 @@ import {
     watchThemeChanges,
 } from "./themes.js";
 import {detailNeedsToggle, localDayKey, restoreInputFocus, restoreScrollTop, scrollRestoreValue, shouldRebuildForDay} from "./view_state.mjs";
-import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "./holiday_rules.mjs";
-import {dedupeHolidayEvents, filterHolidayEvents, groupHolidayOverview, holidayRunLength} from "./holiday_view.mjs";
+import {buildHolidaySettings, defaultHolidayRule, normalizeHolidayYearScope, toggleHolidaySelection} from "./holiday_rules.mjs";
+import {
+    dedupeHolidayEvents,
+    filterHolidayEvents,
+    groupHolidayOverview,
+    holidayRunLength,
+    holidayWeekBounds,
+    normalizeHolidayDate,
+    shiftHolidayDate,
+} from "./holiday_view.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 import {syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {dismissQuoteForToday, isQuoteDismissedToday, quoteForDate} from "./daily_quote.mjs";
@@ -61,7 +69,7 @@ const state = {
     customThemeEditor: null,
     holidayTab: "overview",
     holidaySearch: "",
-    holidayMonth: new Date().getMonth() + 1,
+    holidayDate: localDayKey(),
     holidayDetailKey: "",
     holidaySeries: [],
     holidaySeriesLoading: false,
@@ -69,13 +77,13 @@ const state = {
     mainMaximized: false,
 };
 
-const navEmoji = {
-    all: "🌱",
-    today: "☀️",
-    upcoming: "📅",
-    done: "✨",
-    recurring: "🔁",
-    holidays: "🎁",
+const navIcons = {
+    all: "leaf",
+    today: "sun",
+    upcoming: "calendar",
+    done: "sparkles",
+    recurring: "repeat",
+    holidays: "gift",
 };
 
 const navTop = [
@@ -93,6 +101,7 @@ const navBottom = [
 let pendingScrollTop = null;
 
 function render(options = {}) {
+    document.querySelector(".todo-context-menu")?.remove();
     const scroll = document.querySelector(".scroll-area");
     const scrollTop = scrollRestoreValue(scroll?.scrollTop, pendingScrollTop, Boolean(options.preserveScroll));
     pendingScrollTop = options.preserveScroll ? scrollTop : null;
@@ -251,7 +260,7 @@ function pageTitle() {
 function navButton([id, label]) {
     const counts = navCounts();
     const countHtml = counts[id] !== undefined ? `<span class="nav-count">${counts[id]}</span>` : "";
-    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}"><span class="nav-btn-label">${navEmoji[id] || ""} ${t(`main.nav.${id}`, label)}</span>${countHtml}</button>`;
+    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}"><span class="nav-btn-label">${icon(navIcons[id] || "circle", 15)} ${t(`main.nav.${id}`, label)}</span>${countHtml}</button>`;
 }
 
 function headActions() {
@@ -407,7 +416,7 @@ function subFoldControl(todo) {
     const label = subtaskCountLabel(stats);
     const tooltip = subtaskCountTooltip(stats, collapsed);
     return `<button type="button" class="sub-fold-btn" data-action="toggle-subs" data-id="${todo.ID}" aria-expanded="${collapsed ? "false" : "true"}" title="${escapeAttr(tooltip)}">
-      <span class="sub-fold-icon" aria-hidden="true">${collapsed ? "▸" : "▾"}</span>
+      <span class="sub-fold-icon ${collapsed ? "" : "expanded"}" aria-hidden="true">${icon("chevronRight", 12)}</span>
       <span class="sub-fold-count">${escapeHtml(label)}</span>
     </button>`;
 }
@@ -438,13 +447,13 @@ function nestedSubList(subs) {
 function todoSubRow(todo) {
     const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
     return `<div class="todo-sub-row ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
-      <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
+      <button class="todo-complete-button ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${icon("check", 13)}</button>
       <div class="todo-sub-copy">
         <div class="todo-sub-title markdown-inline">${renderMarkdownInline(todo.Title)}</div>
         ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-sub-detail") : ""}
       </div>
       <div class="todo-sub-tools">
-        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">•••</button>
+        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("more", 18)}</button>
       </div>
     </div>`;
 }
@@ -459,22 +468,22 @@ function parentTodoCard(todo, subs, collapsed) {
     return `<article class="todo-card todo-parent ${todo.Done ? "done" : ""} ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
     <div class="todo-card-top">
       <div class="todo-main">
-        <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
+        <button class="todo-complete-button ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${icon("check", 14)}</button>
         <div class="todo-copy">
           <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(todo.Title)}</strong></div>
           ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-detail") : ""}
         </div>
       </div>
       <div class="todo-tools">
-        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">•••</button>
+        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("more", 18)}</button>
       </div>
     </div>
     <div class="todo-card-footer">
       <div class="todo-meta-left">
         ${subFoldControl(todo)}
-        <span class="priority-tag ${priority.cls}" data-tooltip="${escapeAttr(`${t("todo.priority", "优先级")}：${priority.label}`)}">${priority.emoji} ${priority.label}</span>
+        <span class="priority-tag ${priority.cls}" data-tooltip="${escapeAttr(`${t("todo.priority", "优先级")}：${priority.label}`)}">${icon(priority.icon, 12)} ${priority.label}</span>
         ${datePill(todo, status)}
-        ${todo.Done ? `<span class="todo-pill done-pill" data-tooltip="${escapeAttr(doneTooltip(todo))}">✓ ${t("main.nav.done", "Completed")}</span>` : ""}
+        ${todo.Done ? `<span class="todo-pill done-pill" data-tooltip="${escapeAttr(doneTooltip(todo))}">${icon("check", 12)} ${t("main.nav.done", "Completed")}</span>` : ""}
       </div>
       <div class="todo-meta-right">${todoBadges(todo)}</div>
     </div>
@@ -509,10 +518,10 @@ function syncDetailDisclosures(root = document) {
 
 function priorityMeta(priority) {
     const value = Number(priority);
-    if (value >= 3) return {cls: "high", emoji: "☠️", label: t("priority.urgent", "紧急")};
-    if (value >= 2) return {cls: "medium", emoji: "🔥", label: t("priority.high", "高")};
-    if (value >= 1) return {cls: "low", emoji: "💧", label: t("priority.normal", "普通")};
-    return {cls: "low", emoji: "🧊", label: t("priority.low", "低")};
+    if (value >= 3) return {cls: "high", icon: "skull", label: t("priority.urgent", "紧急")};
+    if (value >= 2) return {cls: "medium", icon: "flame", label: t("priority.high", "高")};
+    if (value >= 1) return {cls: "low", icon: "droplet", label: t("priority.normal", "普通")};
+    return {cls: "low", icon: "snowflake", label: t("priority.low", "低")};
 }
 
 function durationLabel(ms, detailed = false) {
@@ -551,18 +560,18 @@ function datePill(todo, status) {
     const temporalAttr = ` data-temporal-todo-id="${Number(todo.ID ?? todo.id ?? 0)}"`;
     const allDay = Boolean(todo.AllDay ?? todo.all_day);
     if (allDay && (todo.DueAt || todo.EndAt || todo.due_at || todo.end_at)) {
-        return `<span class="todo-pill"${temporalAttr} data-tooltip="${escapeAttr(`${t("todo.all_day", "全天任务")}：${scheduleText(todo)}`)}">📆 ${t("todo.all_day", "全天任务")}</span>`;
+        return `<span class="todo-pill"${temporalAttr} data-tooltip="${escapeAttr(`${t("todo.all_day", "全天任务")}：${scheduleText(todo)}`)}">${icon("calendar", 12)} ${t("todo.all_day", "全天任务")}</span>`;
     }
     const target = scheduleTarget(todo);
     if (status && target) {
         const diff = new Date(target.value).getTime() - Date.now();
         const short = durationLabel(diff);
         const tooltip = scheduleTooltip(todo, target, diff);
-        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}"${temporalAttr} data-tooltip="${escapeAttr(tooltip)}">${status.kind === "overdue" ? "⚠️" : "⏰"} ${escapeHtml(short)}</span>`;
+        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}"${temporalAttr} data-tooltip="${escapeAttr(tooltip)}">${icon(status.kind === "overdue" ? "warn" : "alarm", 12)} ${escapeHtml(short)}</span>`;
     }
     const text = scheduleText(todo);
     if (!text || text === t("todo.no_date", "No date")) return "";
-    return `<span class="todo-pill"${temporalAttr} data-tooltip="${escapeAttr(text)}">⏰ ${escapeHtml(text)}</span>`;
+    return `<span class="todo-pill"${temporalAttr} data-tooltip="${escapeAttr(text)}">${icon("alarm", 12)} ${escapeHtml(text)}</span>`;
 }
 
 function todoRecur(todo) {
@@ -574,25 +583,25 @@ function todoBadges(todo) {
     const recur = todoRecur(todo);
     if (recur && recur !== "none") {
         const label = repeatLabel(recur);
-        badges.push(`<span class="todo-badge repeat" data-tooltip="${escapeAttr(`${t("editor.repeat", "重复")}：${label}`)}">🔁 ${escapeHtml(label)}</span>`);
+        badges.push(`<span class="todo-badge repeat" data-tooltip="${escapeAttr(`${t("editor.repeat", "重复")}：${label}`)}">${icon("repeat", 12)} ${escapeHtml(label)}</span>`);
     }
     const reminder = reminderLabel(todo);
     if (reminder) {
-        badges.push(`<span class="todo-badge remind" data-tooltip="${escapeAttr(reminderTooltip(todo))}">🔔 ${escapeHtml(reminderTagLabel(todo))}</span>`);
+        badges.push(`<span class="todo-badge remind" data-tooltip="${escapeAttr(reminderTooltip(todo))}">${icon("bell", 12)} ${escapeHtml(reminderTagLabel(todo))}</span>`);
     }
     const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
     if (sourceID > 0) {
         const source = state.recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
         const sourceName = source?.Title ?? source?.title ?? t("recurring.source", "循环任务");
         const tip = t("recurring.source_tip", "跳转至循环任务：{name}").replace("{name}", sourceName);
-        badges.push(`<button class="todo-badge repeat todo-source-tag" data-action="recurring-source" data-id="${sourceID}" type="button" data-tooltip="${escapeAttr(tip)}">🔁 ${escapeHtml(sourceName)}</button>`);
+        badges.push(`<button class="todo-badge repeat todo-source-tag" data-action="recurring-source" data-id="${sourceID}" type="button" data-tooltip="${escapeAttr(tip)}">${icon("repeat", 12)} ${escapeHtml(sourceName)}</button>`);
     }
     const holidayKey = String(todo.SourceHolidayKey ?? todo.source_holiday_key ?? "");
     const holidayDate = String(todo.SourceHolidayDate ?? todo.source_holiday_date ?? "");
     if (holidayKey && holidayDate) {
         const holidayName = todo.SourceHolidayName ?? todo.source_holiday_name ?? t("holiday.source", "节日订阅");
         const tip = t("holiday.source_tip", "跳转至节日：{name}").replace("{name}", holidayName);
-        badges.push(`<button class="todo-badge holiday todo-source-tag" data-action="holiday-source" data-key="${escapeAttr(holidayKey)}" data-date="${escapeAttr(holidayDate)}" type="button" data-tooltip="${escapeAttr(tip)}">🎁 ${escapeHtml(holidayName)}</button>`);
+        badges.push(`<button class="todo-badge holiday todo-source-tag" data-action="holiday-source" data-key="${escapeAttr(holidayKey)}" data-date="${escapeAttr(holidayDate)}" type="button" data-tooltip="${escapeAttr(tip)}">${icon("gift", 12)} ${escapeHtml(holidayName)}</button>`);
     }
     return badges.join("");
 }
@@ -727,10 +736,10 @@ function customThemeDialog() {
 function holidayView() {
     const subscriptions = state.calendar?.Subscriptions || state.calendar?.subscriptions || {};
     const options = [
-        ["public_holidays", "🏮", t("holiday.public", "法定节假日与调休"), t("holiday.public_hint", "联网更新，失败时自动使用本地缓存")],
-        ["traditional_festivals", "🌕", t("holiday.traditional", "农历传统节日"), t("holiday.traditional_hint", "在本地按农历计算，无需联网")],
-        ["solar_terms", "🌿", t("holiday.solar_terms", "二十四节气"), t("holiday.solar_terms_hint", "精确到每个节气所在日期")],
-        ["solar_festivals", "☀️", t("holiday.solar_festivals", "公历节日"), t("holiday.solar_festivals_hint", "元旦、劳动节等固定日期节日")],
+        ["public_holidays", "calendar", t("holiday.public", "法定节假日与调休"), t("holiday.public_hint", "联网更新，失败时自动使用本地缓存")],
+        ["traditional_festivals", "moon", t("holiday.traditional", "农历传统节日"), t("holiday.traditional_hint", "在本地按农历计算，无需联网")],
+        ["solar_terms", "leaf", t("holiday.solar_terms", "二十四节气"), t("holiday.solar_terms_hint", "精确到每个节气所在日期")],
+        ["solar_festivals", "sun", t("holiday.solar_festivals", "公历节日"), t("holiday.solar_festivals_hint", "元旦、劳动节等固定日期节日")],
     ];
     const source = state.calendar?.PublicSource || state.calendar?.public_source || "";
     const sourceLabel = {
@@ -747,12 +756,12 @@ function holidayView() {
         no_cache: t("holiday.warning_no_cache", "法定节假日接口暂不可用，尚无本地缓存"),
     }[warning] || warning;
     const events = holidayVisibleEvents();
-    const cards = options.map(([key, emoji, title, hint]) => `<article class="sub-card holiday-sub-card">
-      <span class="holiday-sub-icon">${emoji}</span><span class="holiday-sub-copy"><strong>${title}</strong><small>${hint}</small></span>
+    const cards = options.map(([key, iconName, title, hint]) => `<article class="sub-card holiday-sub-card">
+      <span class="holiday-sub-icon">${icon(iconName, 19)}</span><span class="holiday-sub-copy"><strong>${title}</strong><small>${hint}</small></span>
       <button class="switch ${subscriptions[key] !== false ? "on" : ""}" data-holiday-subscription="${key}" type="button" aria-pressed="${subscriptions[key] !== false}"><span></span></button>
     </article>`).join("");
     return `<section class="panel holiday-panel">
-      <div class="holiday-toolbar"><div><h2>${t("holiday.title", "节日与历法订阅")}</h2><span>${t("holiday.subtitle", "法定安排在线更新，农历与节气在本地计算")}</span></div><div class="holiday-toolbar-actions"><button class="holiday-source-toggle ${state.holidaySourcesExpanded ? "active" : ""}" data-action="holiday-toggle-sources" type="button">${icon("settings", 13)} ${t("holiday.subscription_settings", "订阅设置")}</button><div class="holiday-year-picker"><button data-calendar-year="-1" type="button">‹</button><strong>${state.calendarYear}</strong><button data-calendar-year="1" type="button">›</button></div></div></div>
+      <div class="holiday-toolbar"><div><h2>${t("holiday.title", "节日与历法订阅")}</h2><span>${t("holiday.subtitle", "法定安排在线更新，农历与节气在本地计算")}</span></div><div class="holiday-toolbar-actions"><button class="holiday-source-toggle ${state.holidaySourcesExpanded ? "active" : ""}" data-action="holiday-toggle-sources" type="button">${icon("settings", 13)} ${t("holiday.subscription_settings", "订阅设置")}</button></div></div>
       ${state.holidaySourcesExpanded ? `<section class="holiday-subscription-panel"><div class="subscription-grid holiday-subscriptions">${cards}</div></section>` : ""}
       <div class="holiday-source-line"><div class="holiday-source ${source}">${icon(source === "remote" ? "cloud" : "calendar", 14)}<span>${escapeHtml(sourceLabel)}</span></div>${warningText ? `<div class="holiday-warning">${escapeHtml(warningText)}</div>` : ""}</div>
       <section class="holiday-events">${holidayBrowserToolbar()}${holidayEventToolbar(events)}${holidayReminderEditor()}${holidayEventDetails()}${holidayEventList(events)}</section>
@@ -782,17 +791,11 @@ function holidayRawEvents() {
     return state.calendar?.Events || state.calendar?.events || [];
 }
 
-function localTodayText() {
-    const date = new Date();
-    const pad = (value) => String(value).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 function holidayVisibleEvents() {
-    return filterHolidayEvents(dedupeHolidayEvents(holidayRawEvents()), {
+    const events = state.holidayTab === "overview" ? holidayRawEvents() : dedupeHolidayEvents(holidayRawEvents());
+    return filterHolidayEvents(events, {
         tab: state.holidayTab,
-        month: state.holidayMonth,
-        today: localTodayText(),
+        selectedDate: state.holidayDate,
         search: state.holidaySearch,
     });
 }
@@ -800,13 +803,45 @@ function holidayVisibleEvents() {
 function holidayBrowserToolbar() {
     const tabs = [
         ["overview", t("holiday.tab.overview", "总览")],
-        ["year", t("holiday.tab.year", "年度")],
-        ["month", t("holiday.tab.month", "月份")],
-        ["today", t("holiday.tab.today", "今天")],
-        ["reminders", t("holiday.tab.reminders", "已提醒")],
+        ["year", t("holiday.tab.year", "年")],
+        ["month", t("holiday.tab.month", "月")],
+        ["week", t("holiday.tab.week", "周")],
+        ["day", t("holiday.tab.day", "日")],
+        ["reminders", t("holiday.tab.reminders", "已设置")],
     ];
-    const monthSelect = state.holidayTab === "month" ? `<select id="holidayMonth" aria-label="${t("holiday.month", "月份")}">${Array.from({length: 12}, (_, index) => `<option value="${index + 1}" ${state.holidayMonth === index + 1 ? "selected" : ""}>${index + 1} ${t("holiday.month_unit", "月")}</option>`).join("")}</select>` : "";
-    return `<div class="holiday-browser-toolbar"><div class="holiday-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="${state.holidayTab === id ? "active" : ""}" data-holiday-tab="${id}" type="button" role="tab" aria-selected="${state.holidayTab === id}">${label}</button>`).join("")}</div><div class="holiday-browser-filters">${monthSelect}<label class="holiday-search">${icon("search", 13)}<input id="holidaySearch" type="search" value="${escapeAttr(state.holidaySearch)}" placeholder="${t("holiday.search", "搜索节日、节气或农历日期")}"/></label></div></div>`;
+    return `<div class="holiday-browser-toolbar"><div class="holiday-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="${state.holidayTab === id ? "active" : ""}" data-holiday-tab="${id}" type="button" role="tab" aria-selected="${state.holidayTab === id}">${label}</button>`).join("")}</div><div class="holiday-browser-filters">${holidayDimensionSelector()}<label class="holiday-search">${icon("search", 13)}<input id="holidaySearch" type="search" value="${escapeAttr(state.holidaySearch)}" placeholder="${t("holiday.search", "搜索节日、节气或农历日期")}"/></label></div></div>`;
+}
+
+function holidayDimensionSelector() {
+    if (!["year", "month", "week", "day"].includes(state.holidayTab)) return "";
+    const [year, month] = state.holidayDate.split("-").map(Number);
+    const unit = state.holidayTab;
+    const previous = `<button class="holiday-date-step" data-holiday-date-step="-1" type="button" title="${t("calendar.previous", "上一个")}">${icon("chevronLeft", 15)}</button>`;
+    const next = `<button class="holiday-date-step" data-holiday-date-step="1" type="button" title="${t("calendar.next", "下一个")}">${icon("chevronRight", 15)}</button>`;
+    let control = "";
+    if (unit === "year") {
+        control = `<label class="holiday-year-input"><input id="holidayYearInput" type="number" min="1900" max="2100" value="${year}" aria-label="${t("calendar.year", "年份")}"/><span>${t("calendar.year_suffix", "年")}</span></label>`;
+    } else if (unit === "month") {
+        control = `<label class="holiday-year-input"><input id="holidayMonthYear" type="number" min="1900" max="2100" value="${year}" aria-label="${t("calendar.year", "年份")}"/><span>${t("calendar.year_suffix", "年")}</span></label><select id="holidayMonthInput" aria-label="${t("holiday.month", "月份")}">${Array.from({length: 12}, (_, index) => `<option value="${index + 1}" ${month === index + 1 ? "selected" : ""}>${index + 1}${t("holiday.month_unit", "月")}</option>`).join("")}</select>`;
+    } else {
+        const id = `holiday${unit === "week" ? "Week" : "Day"}Date`;
+        control = `<span class="schedule-control holiday-anchor-control"><input id="${id}" type="hidden" data-holiday-anchor-date data-schedule-kind="date" data-empty-label="${t("calendar.select_date", "选择日期")}" value="${escapeAttr(state.holidayDate)}"/><button class="schedule-picker-trigger" data-solar-target="${id}" type="button"><span data-schedule-display></span><span class="schedule-picker-icon">${icon("calendar", 13)}</span></button></span>`;
+    }
+    return `<div class="holiday-dimension-picker" data-holiday-dimension="${unit}">${previous}<div class="holiday-dimension-control">${control}</div>${next}</div>`;
+}
+
+function holidayDimensionTitle() {
+    const [year, month] = state.holidayDate.split("-").map(Number);
+    if (state.holidayTab === "overview") return t("holiday.tab.overview", "总览");
+    if (state.holidayTab === "year") return `${year}${t("calendar.year_suffix", "年")}`;
+    if (state.holidayTab === "month") return `${year}${t("calendar.year_suffix", "年")} ${month}${t("holiday.month_unit", "月")}`;
+    if (state.holidayTab === "week") {
+        const range = holidayWeekBounds(state.holidayDate);
+        return `${range.start} — ${range.end}`;
+    }
+    if (state.holidayTab === "day") return state.holidayDate;
+    if (state.holidayTab === "reminders") return t("holiday.tab.reminders", "已设置");
+    return t("holiday.events", "节日日期");
 }
 
 function holidayEventToolbar(events) {
@@ -814,7 +849,7 @@ function holidayEventToolbar(events) {
     const selected = keys.filter((key) => state.holidaySelected.has(key)).length;
     const allSelected = keys.length > 0 && selected === keys.length;
     return `<div class="holiday-event-toolbar">
-      <div><h3>${escapeHtml({overview: t("holiday.tab.overview", "总览"), year: `${state.calendarYear} ${t("holiday.year_events", "年度日期")}`, month: `${state.holidayMonth} ${t("holiday.month_unit", "月")}`, today: t("holiday.tab.today", "今天"), reminders: t("holiday.tab.reminders", "已提醒")}[state.holidayTab] || t("holiday.events", "年度日期"))}</h3><span>${t("holiday.reminder_hint", "可单独选择，也可批量设置多个提醒时间")}</span></div>
+      <div><h3>${escapeHtml(holidayDimensionTitle())}</h3><span>${t("holiday.reminder_hint", "可单独选择，也可批量设置多个提醒时间")}</span></div>
       <div class="holiday-batch-actions">
         <button class="outline-btn compact" data-action="holiday-select-all" type="button">${allSelected ? t("holiday.clear_selection", "取消全选") : t("holiday.select_all", "全选")}</button>
         <button class="outline-btn compact" data-action="holiday-batch-disable" type="button" ${selected ? "" : "disabled"}>${t("holiday.disable_reminder", "关闭提醒")} (${selected})</button>
@@ -830,9 +865,51 @@ function holidayReminderEditor() {
     return `<section class="holiday-reminder-editor">
       <header><div><strong>${escapeHtml(editor.label)}</strong><span>${t("holiday.editor_hint", "通知与创建普通待办可独立选择；同一节日只会创建一条待办。")}</span></div>
         <label class="holiday-enable"><input id="holidayReminderEnabled" type="checkbox" ${editor.enabled ? "checked" : ""}/><span>${t("holiday.enable_reminder", "启用提醒")}</span></label></header>
+      ${holidayYearScopeEditor(editor.yearScope)}
       <div class="holiday-rule-list">${rules.map((rule, index) => holidayRuleRow(rule, index)).join("")}</div>
       <footer><button class="outline-btn compact" data-action="holiday-editor-add" type="button">${icon("plus", 12)} ${t("holiday.add_time", "添加时间")}</button><span></span><button class="cancel-btn" data-action="holiday-editor-cancel" type="button">${t("settings.cancel", "取消")}</button><button class="create-btn-inline" data-action="holiday-editor-save" type="button">${t("settings.save", "保存")}</button></footer>
     </section>`;
+}
+
+function holidayYearScopeEditor(scope = {}) {
+    const normalized = normalizeHolidayYearScope(scope, state.calendarYear);
+    const modes = [
+        ["all", "repeat", t("holiday.year_scope.all", "永久提醒"), t("holiday.year_scope.all_hint", "每年都按这些规则提醒")],
+        ["only", "calendar", t("holiday.year_scope.only", "仅指定年"), t("holiday.year_scope.only_hint", "只在某一个年份提醒")],
+        ["future", "clock", t("holiday.year_scope.future", "未来 N 年"), t("holiday.year_scope.future_hint", "从今年开始连续提醒")],
+        ["selected", "checkCircle", t("holiday.year_scope.selected", "指定几年"), t("holiday.year_scope.selected_hint", "自由选择多个不连续年份")],
+    ];
+    let detail = "";
+    if (normalized.YearMode === "only") {
+        detail = `<label class="holiday-scope-field"><span>${t("holiday.year_scope.target_year", "提醒年份")}</span><input id="holidayScopeOnlyYear" type="number" min="1900" max="2100" value="${normalized.YearStart}"/></label>`;
+    } else if (normalized.YearMode === "future") {
+        const end = normalized.YearStart + normalized.YearCount - 1;
+        detail = `<div class="holiday-future-scope"><label class="holiday-scope-field"><span>${t("holiday.year_scope.count", "连续年数")}</span><input id="holidayScopeFutureCount" type="number" min="1" max="100" value="${normalized.YearCount}"/></label><span>${t("holiday.year_scope.range", "范围：{start}—{end}").replace("{start}", String(normalized.YearStart)).replace("{end}", String(end))}</span></div>`;
+    } else if (normalized.YearMode === "selected") {
+        const quickYears = Array.from({length: 6}, (_, index) => new Date().getFullYear() + index).filter((year) => year <= 2100);
+        const quick = quickYears.map((year) => `<button class="holiday-year-chip ${normalized.Years.includes(year) ? "selected" : ""}" data-action="holiday-year-toggle" data-year="${year}" type="button" aria-pressed="${normalized.Years.includes(year)}">${year}${normalized.Years.includes(year) ? icon("check", 11) : ""}</button>`).join("");
+        const extras = normalized.Years.filter((year) => !quickYears.includes(year)).map((year) => `<button class="holiday-year-chip selected" data-action="holiday-year-toggle" data-year="${year}" type="button" aria-pressed="true">${year}${icon("close", 10)}</button>`).join("");
+        detail = `<div class="holiday-selected-years"><div class="holiday-year-chips">${quick}${extras}</div><label class="holiday-year-add"><input id="holidayScopeCustomYear" type="number" min="1900" max="2100" placeholder="${t("holiday.year_scope.custom_year", "输入年份")}"/><button data-action="holiday-year-add" type="button">${icon("plus", 12)} ${t("holiday.year_scope.add", "添加")}</button></label></div>`;
+    }
+    return `<section class="holiday-year-scope"><div class="holiday-year-scope-head"><strong>${t("holiday.year_scope.title", "适用年份")}</strong><span>${t("holiday.year_scope.hint", "控制这些提醒规则在哪些年份生效")}</span></div><div class="holiday-year-mode-grid">${modes.map(([mode, iconName, label, hint]) => `<label class="holiday-year-mode ${normalized.YearMode === mode ? "selected" : ""}"><input name="holidayYearMode" type="radio" value="${mode}" ${normalized.YearMode === mode ? "checked" : ""}/><span>${icon(iconName, 15)}<strong>${label}</strong><small>${hint}</small></span></label>`).join("")}</div>${detail ? `<div class="holiday-year-scope-detail">${detail}</div>` : ""}</section>`;
+}
+
+function holidayEventYearScope(event) {
+    return normalizeHolidayYearScope({
+        YearMode: event?.ReminderYearMode ?? event?.reminder_year_mode ?? "all",
+        YearStart: event?.ReminderYearStart ?? event?.reminder_year_start ?? state.calendarYear,
+        YearCount: event?.ReminderYearCount ?? event?.reminder_year_count ?? 3,
+        Years: event?.ReminderYears ?? event?.reminder_years ?? [],
+    }, state.calendarYear);
+}
+
+function readHolidayYearScope(fallback = state.holidayEditor?.yearScope) {
+    const mode = document.querySelector('[name="holidayYearMode"]:checked')?.value || fallback?.YearMode || "all";
+    const base = normalizeHolidayYearScope(fallback || {}, state.calendarYear);
+    if (mode === "only") return normalizeHolidayYearScope({YearMode: mode, YearStart: Number(document.querySelector("#holidayScopeOnlyYear")?.value || base.YearStart)}, state.calendarYear);
+    if (mode === "future") return normalizeHolidayYearScope({YearMode: mode, YearStart: base.YearStart || new Date().getFullYear(), YearCount: Number(document.querySelector("#holidayScopeFutureCount")?.value || base.YearCount || 3)}, state.calendarYear);
+    if (mode === "selected") return normalizeHolidayYearScope({YearMode: mode, Years: base.Years || []}, state.calendarYear);
+    return normalizeHolidayYearScope({YearMode: "all"}, state.calendarYear);
 }
 
 function holidayRuleRow(rule, index) {
@@ -845,8 +922,8 @@ function holidayRuleRow(rule, index) {
         ${[[-7, "提前 7 天"], [-2, "提前 2 天"], [-1, "提前 1 天"], [0, "节日当天"], [1, "节日后 1 天"]].map(([value, label]) => `<option value="${value}" ${offset === value ? "selected" : ""}>${t(`holiday.offset_${value}`, label)}</option>`).join("")}
       </select>
       ${timePickerMarkup(time, index)}
-      <label><input data-holiday-rule-notify type="checkbox" ${notify ? "checked" : ""}/> 🔔 ${t("holiday.action_notify", "发送通知")}</label>
-      <label><input data-holiday-rule-create type="checkbox" ${createTodo ? "checked" : ""}/> 📝 ${t("holiday.action_create", "创建待办")}</label>
+      <label><input data-holiday-rule-notify type="checkbox" ${notify ? "checked" : ""}/> ${icon("bell", 13)} ${t("holiday.action_notify", "发送通知")}</label>
+      <label><input data-holiday-rule-create type="checkbox" ${createTodo ? "checked" : ""}/> ${icon("note", 13)} ${t("holiday.action_create", "创建待办")}</label>
       <button class="icon-only" data-action="holiday-editor-remove" data-index="${index}" type="button" title="${t("todo.delete", "删除")}">${icon("close", 12)}</button>
     </div>`;
 }
@@ -854,7 +931,7 @@ function holidayRuleRow(rule, index) {
 function timePickerMarkup(value, index) {
     const safe = escapeAttr(value || "10:00");
     const id = `holidayRuleTime-${index}`;
-    return `<span class="schedule-control holiday-time-control"><input id="${id}" data-holiday-rule-time type="hidden" data-schedule-kind="time" data-empty-label="HH:mm" value="${safe}"/><button class="schedule-picker-trigger" data-solar-target="${id}" type="button"><span data-schedule-display>${safe}</span><span class="schedule-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></span></button></span>`;
+    return `<span class="schedule-control holiday-time-control"><input id="${id}" data-holiday-rule-time type="hidden" data-schedule-kind="time" data-empty-label="HH:mm" value="${safe}"/><button class="schedule-picker-trigger" data-solar-target="${id}" type="button"><span data-schedule-display>${safe}</span><span class="schedule-picker-icon" aria-hidden="true">${icon("clock", 13)}</span></button></span>`;
 }
 
 function readHolidayEditorRules() {
@@ -865,6 +942,13 @@ function readHolidayEditorRules() {
         CreateTodo: Boolean(row.querySelector("[data-holiday-rule-create]")?.checked),
         Enabled: true,
     }));
+}
+
+function captureHolidayEditorForm() {
+    if (!state.holidayEditor) return;
+    state.holidayEditor.rules = readHolidayEditorRules();
+    state.holidayEditor.enabled = Boolean(document.querySelector("#holidayReminderEnabled")?.checked);
+    state.holidayEditor.yearScope = readHolidayYearScope(state.holidayEditor.yearScope);
 }
 
 function holidayKindLabel(kind) {
@@ -902,7 +986,11 @@ function holidayOverviewList(events) {
         const event = item.event;
         const enabled = Boolean(event.ReminderEnabled ?? event.reminder_enabled);
         const selected = state.holidaySelected.has(item.key);
-        return `<article class="holiday-overview-card ${item.kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(item.key)}"><label class="holiday-select"><input data-holiday-select="${escapeAttr(item.key)}" type="checkbox" ${selected ? "checked" : ""}/></label><time datetime="${escapeAttr(item.date)}">${escapeHtml(item.dateLabel)}</time><div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.lunar || holidayKindLabel(item.kind))}</span></div>${item.daysOff ? `<em>${t("holiday.days_count", "{n} 天").replace("{n}", String(item.daysOff))}</em>` : `<em>${escapeHtml(holidayKindLabel(item.kind))}</em>`}<button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(item.key)}" type="button">${t("holiday.details", "详情")}</button></article>`;
+        const date = item.dateLabel
+            ? `<time datetime="${escapeAttr(item.date)}">${escapeHtml(item.dateLabel)}</time>`
+            : `<span class="holiday-overview-date-placeholder">${t("holiday.variable_date", "日期随年份变化")}</span>`;
+        const subtitle = item.kind === "traditional_festival" ? holidayKindLabel(item.kind) : (item.lunar || holidayKindLabel(item.kind));
+        return `<article class="holiday-overview-card ${item.kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(item.key)}"><label class="holiday-select"><input data-holiday-select="${escapeAttr(item.key)}" type="checkbox" ${selected ? "checked" : ""}/></label>${date}<div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(subtitle)}</span></div>${item.daysOff ? `<em>${t("holiday.days_count", "{n} 天").replace("{n}", String(item.daysOff))}</em>` : `<em>${escapeHtml(holidayKindLabel(item.kind))}</em>`}<button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(item.key)}" type="button">${t("holiday.details", "详情")}</button></article>`;
     }).join("")}</div>`;
 }
 
@@ -915,15 +1003,23 @@ function holidayEventCard(event) {
     const enabled = Boolean(event.ReminderEnabled ?? event.reminder_enabled);
     const rules = holidayEventRules(event);
     const selected = state.holidaySelected.has(eventKey);
-    const ruleSummary = enabled ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒");
+    const ruleSummary = enabled ? `${t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length))} · ${holidayYearScopeSummary(event)}` : t("holiday.not_configured", "未提醒");
     const year = state.holidayTab === "overview" ? "" : `<span>${escapeHtml(date.slice(0, 4))}</span>`;
     return `<article class="holiday-event ${kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(eventKey)}">
       <label class="holiday-select"><input data-holiday-select="${escapeAttr(eventKey)}" type="checkbox" ${selected ? "checked" : ""}/></label>
       <time datetime="${escapeAttr(date)}"><strong>${escapeHtml(date.slice(5))}</strong>${year}</time>
       <div class="holiday-event-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(lunar)}</span><small>${escapeHtml(ruleSummary)}</small></div>
       <em>${escapeHtml(holidayKindLabel(kind))}</em>
-      <span class="holiday-card-actions"><button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(eventKey)}" type="button">${t("holiday.details", "详情")}</button><button class="holiday-config-btn ${enabled ? "enabled" : ""}" data-action="holiday-config" data-key="${escapeAttr(eventKey)}" type="button">${enabled ? "🔔" : icon("settings", 12)} ${t("holiday.configure", "设置")}</button></span>
+      <span class="holiday-card-actions"><button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(eventKey)}" type="button">${t("holiday.details", "详情")}</button><button class="holiday-config-btn ${enabled ? "enabled" : ""}" data-action="holiday-config" data-key="${escapeAttr(eventKey)}" type="button">${icon(enabled ? "bell" : "settings", 12)} ${t("holiday.configure", "设置")}</button></span>
     </article>`;
+}
+
+function holidayYearScopeSummary(event) {
+    const scope = holidayEventYearScope(event);
+    if (scope.YearMode === "only") return t("holiday.year_scope.summary_only", "仅 {year}").replace("{year}", String(scope.YearStart));
+    if (scope.YearMode === "future") return t("holiday.year_scope.summary_future", "{start}—{end}").replace("{start}", String(scope.YearStart)).replace("{end}", String(scope.YearStart + scope.YearCount - 1));
+    if (scope.YearMode === "selected") return scope.Years.join("、");
+    return t("holiday.year_scope.summary_all", "每年");
 }
 
 function holidayEventList(events) {
@@ -989,22 +1085,39 @@ function bindEvents() {
         await call("SetHolidaySubscription", key, !btn.classList.contains("on"));
         await loadHolidays({preserveScroll: true});
     }));
-    document.querySelectorAll("[data-calendar-year]").forEach((btn) => btn.addEventListener("click", async () => {
-        state.calendarYear = Math.max(1900, Math.min(2100, state.calendarYear + Number(btn.dataset.calendarYear || 0)));
-        state.holidayDetailKey = "";
-        state.holidaySeries = [];
-        await loadHolidays();
-    }));
-    document.querySelectorAll("[data-holiday-tab]").forEach((btn) => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-holiday-tab]").forEach((btn) => btn.addEventListener("click", async () => {
         state.holidayTab = btn.dataset.holidayTab;
         state.holidayDetailKey = "";
         state.holidaySeries = [];
+        await loadHolidays({preserveScroll: true});
+    }));
+    document.querySelectorAll("[data-holiday-date-step]").forEach((button) => button.addEventListener("click", async () => {
+        await setHolidayDate(shiftHolidayDate(state.holidayDate, state.holidayTab, Number(button.dataset.holidayDateStep || 0)));
+    }));
+    document.querySelector("#holidayYearInput")?.addEventListener("change", async (event) => setHolidayYear(event.currentTarget.value));
+    document.querySelector("#holidayYearInput")?.addEventListener("keydown", async (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            await setHolidayYear(event.currentTarget.value);
+        }
+    });
+    document.querySelector("#holidayMonthYear")?.addEventListener("change", async (event) => setHolidayMonth(event.currentTarget.value, document.querySelector("#holidayMonthInput")?.value));
+    document.querySelector("#holidayMonthInput")?.addEventListener("change", async (event) => setHolidayMonth(document.querySelector("#holidayMonthYear")?.value, event.currentTarget.value));
+    document.querySelector("[data-holiday-anchor-date]")?.addEventListener("change", async (event) => setHolidayDate(event.currentTarget.value));
+    document.querySelectorAll('[name="holidayYearMode"]').forEach((input) => input.addEventListener("change", () => {
+        state.holidayEditor.rules = readHolidayEditorRules();
+        state.holidayEditor.enabled = Boolean(document.querySelector("#holidayReminderEnabled")?.checked);
+        const mode = input.value;
+        const currentYear = new Date().getFullYear();
+        state.holidayEditor.yearScope = mode === "selected"
+            ? {YearMode: mode, Years: [currentYear]}
+            : mode === "future"
+                ? {YearMode: mode, YearStart: currentYear, YearCount: 3, Years: []}
+                : mode === "only"
+                    ? {YearMode: mode, YearStart: state.calendarYear, YearCount: 0, Years: []}
+                    : {YearMode: "all", YearStart: 0, YearCount: 0, Years: []};
         render({preserveScroll: true});
     }));
-    document.querySelector("#holidayMonth")?.addEventListener("change", (event) => {
-        state.holidayMonth = Number(event.currentTarget.value) || new Date().getMonth() + 1;
-        render({preserveScroll: true});
-    });
     document.querySelector("#holidaySearch")?.addEventListener("input", (event) => {
         state.holidaySearch = event.currentTarget.value || "";
         render({preserveScroll: true, focusHolidaySearch: true});
@@ -1213,13 +1326,14 @@ async function handleAction(event) {
     }
     if (action === "holiday-config") {
         const key = event.currentTarget.dataset.key;
-        const item = (state.calendar?.Events || state.calendar?.events || []).find((entry) => holidayEventKey(entry) === key);
+        const item = holidayRawEvents().find((entry) => holidayEventKey(entry) === key);
         if (!item) return;
         state.holidayEditor = {
             eventKeys: [key],
             label: item.Name ?? item.name ?? key,
             enabled: Boolean(item.ReminderEnabled ?? item.reminder_enabled),
             rules: holidayEventRules(item).length ? holidayEventRules(item).map((rule) => ({...rule})) : [defaultHolidayRule()],
+            yearScope: holidayEventYearScope(item),
         };
         render({preserveScroll: true});
         return;
@@ -1232,15 +1346,16 @@ async function handleAction(event) {
             label: t("holiday.batch_title", "批量设置 {n} 个节日").replace("{n}", String(keys.length)),
             enabled: true,
             rules: [defaultHolidayRule()],
+            yearScope: {YearMode: "all", YearStart: 0, YearCount: 0, Years: []},
         };
         render({preserveScroll: true});
         return;
     }
     if (action === "holiday-batch-disable") {
-        const events = state.calendar?.Events || state.calendar?.events || [];
+        const events = holidayRawEvents();
         const settings = [...state.holidaySelected].map((key) => {
             const item = events.find((entry) => holidayEventKey(entry) === key);
-            return buildHolidaySettings([key], false, holidayEventRules(item).length ? holidayEventRules(item) : [defaultHolidayRule()])[0];
+            return buildHolidaySettings([key], false, holidayEventRules(item).length ? holidayEventRules(item) : [defaultHolidayRule()], holidayEventYearScope(item))[0];
         });
         if (settings.length) await call("SaveHolidayReminderSettings", settings);
         state.holidaySelected.clear();
@@ -1253,25 +1368,48 @@ async function handleAction(event) {
         return;
     }
     if (action === "holiday-editor-add") {
-        state.holidayEditor.rules = [...readHolidayEditorRules(), defaultHolidayRule()];
-        state.holidayEditor.enabled = Boolean(document.querySelector("#holidayReminderEnabled")?.checked);
+        captureHolidayEditorForm();
+        state.holidayEditor.rules = [...state.holidayEditor.rules, defaultHolidayRule()];
         render({preserveScroll: true});
         return;
     }
     if (action === "holiday-editor-remove") {
-        const rules = readHolidayEditorRules();
+        captureHolidayEditorForm();
+        const rules = [...state.holidayEditor.rules];
         rules.splice(Number(event.currentTarget.dataset.index || 0), 1);
         state.holidayEditor.rules = rules.length ? rules : [defaultHolidayRule()];
-        state.holidayEditor.enabled = Boolean(document.querySelector("#holidayReminderEnabled")?.checked);
+        render({preserveScroll: true});
+        return;
+    }
+    if (action === "holiday-year-toggle") {
+        captureHolidayEditorForm();
+        const year = Number(event.currentTarget.dataset.year);
+        const years = new Set(state.holidayEditor.yearScope?.Years || []);
+        if (years.has(year)) years.delete(year);
+        else years.add(year);
+        if (!years.size) years.add(new Date().getFullYear());
+        state.holidayEditor.yearScope = normalizeHolidayYearScope({YearMode: "selected", Years: [...years]}, state.calendarYear);
+        render({preserveScroll: true});
+        return;
+    }
+    if (action === "holiday-year-add") {
+        captureHolidayEditorForm();
+        const year = Number(document.querySelector("#holidayScopeCustomYear")?.value);
+        if (!Number.isInteger(year) || year < 1900 || year > 2100) return;
+        const years = new Set(state.holidayEditor.yearScope?.Years || []);
+        years.add(year);
+        state.holidayEditor.yearScope = normalizeHolidayYearScope({YearMode: "selected", Years: [...years]}, state.calendarYear);
         render({preserveScroll: true});
         return;
     }
     if (action === "holiday-editor-save") {
         try {
+            captureHolidayEditorForm();
             const settings = buildHolidaySettings(
                 state.holidayEditor.eventKeys,
-                Boolean(document.querySelector("#holidayReminderEnabled")?.checked),
-                readHolidayEditorRules(),
+                state.holidayEditor.enabled,
+                state.holidayEditor.rules,
+                state.holidayEditor.yearScope,
             );
             await call("SaveHolidayReminderSettings", settings);
             state.holidayEditor = null;
@@ -1279,7 +1417,7 @@ async function handleAction(event) {
             showToast(t("holiday.saved", "节日提醒设置已保存"));
             await loadHolidays({preserveScroll: true});
         } catch (error) {
-            showToast(t("dialog.error", "错误"), error?.message || String(error), "⚠️");
+            showToast(t("dialog.error", "错误"), error?.message || String(error), "warn");
         }
         return;
     }
@@ -1323,11 +1461,11 @@ async function handleAction(event) {
             showToast(
                 wasDone ? t("todo.restore_toast", "任务已恢复") : t("todo.done_toast", "任务完成了！"),
                 wasDone ? t("todo.restore_hint", "白芷帮你把它重新放回了待办列表。") : t("todo.done_hint", "白芷给你送出了一朵小红花！加油哦~"),
-                wasDone ? "🌱" : "🎉",
+                wasDone ? "leaf" : "sparkles",
             );
         } catch (err) {
             console.error("toggle todo failed", err);
-            showToast(t("dialog.error", "错误"), err?.message || "Toggle failed", "⚠️");
+            showToast(t("dialog.error", "错误"), err?.message || "Toggle failed", "warn");
         } finally {
             await load({preserveScroll: true});
         }
@@ -1341,7 +1479,7 @@ async function handleAction(event) {
         const ok = await showConfirm(t("todo.delete_title", "Delete todo?"), message);
         if (ok) {
             await call("DeleteTodo", id);
-            showToast(t("todo.delete_toast", "任务已移去"), t("todo.delete_hint", "该待办已被静静地移出本地数据库。"), "🗑️");
+            showToast(t("todo.delete_toast", "任务已移去"), t("todo.delete_hint", "该待办已被静静地移出本地数据库。"), "trash");
             await load();
         }
     }
@@ -1401,6 +1539,7 @@ function openTodoContextMenuFromEvent(event) {
     event.stopPropagation();
     const id = Number(event.currentTarget.dataset.todoId || 0);
     const todo = findTodoById(id);
+    if (!todo) return;
     openTodoContextMenu(id, event.clientX, event.clientY, childrenOf(todo).length > 0);
 }
 
@@ -1413,12 +1552,12 @@ function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
     menu.setAttribute("role", "menu");
     menu.innerHTML = `
       <div class="todo-context-title">${escapeHtml(todo.Title ?? todo.title ?? "")}</div>
-      <button data-context-action="toggle" type="button"><span>${todo.Done ? "↩" : "✓"}</span>${todo.Done ? t("todo.restore", "恢复待办") : t("todo.complete", "标记完成")}</button>
-      ${parentId(todo) > 0 ? "" : `<button data-context-action="add-sub" type="button"><span>＋</span>${t("todo.add_sub", "新增子项")}</button>`}
-      <button data-context-action="edit" type="button"><span>✎</span>${t("todo.edit", "编辑")}</button>
-      <button data-context-action="sticky" type="button"><span>▣</span>${t("todo.sticky", "贴为便签")}</button>
+      <button data-context-action="toggle" type="button"><span class="todo-context-icon">${icon(todo.Done ? "restore" : "checkCircle", 15)}</span>${todo.Done ? t("todo.restore", "恢复待办") : t("todo.complete", "标记完成")}</button>
+      ${parentId(todo) > 0 ? "" : `<button data-context-action="add-sub" type="button"><span class="todo-context-icon">${icon("plus", 15)}</span>${t("todo.add_sub", "新增子项")}</button>`}
+      <button data-context-action="edit" type="button"><span class="todo-context-icon">${icon("edit", 15)}</span>${t("todo.edit", "编辑")}</button>
+      <button data-context-action="sticky" type="button"><span class="todo-context-icon">${icon("pin", 15)}</span>${t("todo.sticky", "贴为便签")}</button>
       <span class="todo-context-separator"></span>
-      <button class="danger" data-context-action="delete" type="button"><span>×</span>${t("todo.delete", "删除")}</button>`;
+      <button class="danger" data-context-action="delete" type="button"><span class="todo-context-icon">${icon("trash", 15)}</span>${t("todo.delete", "删除")}</button>`;
     document.body.appendChild(menu);
     const width = 190;
     const height = menu.offsetHeight;
@@ -1469,8 +1608,8 @@ function handleTodoDragEnd(event) {
     }
 }
 
-function showToast(title, message, emoji = "🌿") {
-    if (message === undefined && emoji === "🌿") {
+function showToast(title, message, iconName = "leaf") {
+    if (message === undefined && iconName === "leaf") {
         message = title;
         title = t("app.toast_default", "白芷温馨提醒");
     }
@@ -1478,10 +1617,10 @@ function showToast(title, message, emoji = "🌿") {
     if (!toast) {
         toast = document.createElement("div");
         toast.className = "app-toast";
-        toast.innerHTML = `<span class="app-toast-emoji"></span><div class="app-toast-copy"><strong></strong><span></span></div>`;
+        toast.innerHTML = `<span class="app-toast-icon"></span><div class="app-toast-copy"><strong></strong><span></span></div>`;
         document.body.appendChild(toast);
     }
-    toast.querySelector(".app-toast-emoji").textContent = emoji;
+    toast.querySelector(".app-toast-icon").innerHTML = icon(iconName, 18);
     toast.querySelector(".app-toast-copy strong").textContent = title;
     toast.querySelector(".app-toast-copy span").textContent = message || "";
     toast.classList.add("show");
@@ -1608,7 +1747,10 @@ function focusRecurringById(id, retry = true) {
 async function focusHolidayByKey(key, date) {
     if (!key) return;
     const year = Number(String(date || "").slice(0, 4));
-    if (year >= 1900 && year <= 2100) state.calendarYear = year;
+    if (year >= 1900 && year <= 2100) {
+        state.calendarYear = year;
+        state.holidayDate = normalizeHolidayDate(date);
+    }
     state.active = "holidays";
     state.holidayTab = "year";
     state.holidaySearch = "";
@@ -1642,13 +1784,47 @@ async function loadHolidays(options = {}) {
     state.calendarLoading = true;
     render({preserveScroll: options.preserveScroll});
     try {
-        state.calendar = await callWithTimeout("HolidayState", 12000, state.calendarYear);
+        const years = holidayTargetYears();
+        const calendars = await Promise.all(years.map((year) => callWithTimeout("HolidayState", 12000, year)));
+        const primary = calendars[0] || {};
+        state.calendar = {
+            ...primary,
+            Year: state.calendarYear,
+            Events: calendars.flatMap((calendar) => calendar.Events || calendar.events || []),
+        };
     } catch (error) {
         state.calendar = {Year: state.calendarYear, Events: [], Subscriptions: {}, PublicSource: "unavailable", Warning: String(error?.message || error)};
     } finally {
         state.calendarLoading = false;
         render({preserveScroll: options.preserveScroll});
     }
+}
+
+function holidayTargetYears() {
+    if (state.holidayTab === "week") {
+        const range = holidayWeekBounds(state.holidayDate);
+        return [...new Set([Number(range.start.slice(0, 4)), Number(range.end.slice(0, 4))])];
+    }
+    return [state.calendarYear];
+}
+
+async function setHolidayDate(value) {
+    state.holidayDate = normalizeHolidayDate(value);
+    state.calendarYear = Number(state.holidayDate.slice(0, 4));
+    state.holidayDetailKey = "";
+    state.holidaySeries = [];
+    await loadHolidays({preserveScroll: true});
+}
+
+async function setHolidayYear(value) {
+    const year = Math.max(1900, Math.min(2100, Math.round(Number(value)) || state.calendarYear));
+    await setHolidayDate(shiftHolidayDate(state.holidayDate, "year", year - state.calendarYear));
+}
+
+async function setHolidayMonth(yearValue, monthValue) {
+    const year = Math.max(1900, Math.min(2100, Math.round(Number(yearValue)) || state.calendarYear));
+    const month = Math.max(1, Math.min(12, Math.round(Number(monthValue)) || 1));
+    await setHolidayDate(`${year}-${String(month).padStart(2, "0")}-01`);
 }
 
 function langCode() {

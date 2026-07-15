@@ -74,6 +74,7 @@ func Run() error {
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport:            true,
 			BackdropType:                      application.None,
 		},
 	})
@@ -162,6 +163,7 @@ func setupTray(app *application.App, service *App) {
 		Windows: application.WindowsWindow{
 			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport:            true,
 			BackdropType:                      application.None,
 		},
 	})
@@ -211,6 +213,7 @@ func setupDockMenu(app *application.App) {
 		Windows: application.WindowsWindow{
 			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
+			NonClientRegionSupport:            true,
 			BackdropType:                      application.None,
 		},
 	})

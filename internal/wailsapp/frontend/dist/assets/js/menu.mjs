@@ -14,7 +14,7 @@ export function setMenuItem(element, text, iconName, active = false, toggle = fa
     element.classList.toggle("active", active);
     if (toggle) element.setAttribute("aria-pressed", String(active));
     else element.removeAttribute("aria-pressed");
-    element.innerHTML = `<span class="tray-menu-icon">${icon(iconName, 15)}</span><span class="tray-menu-label">${escapeHtml(text)}</span>${active ? `<span class="tray-menu-state" aria-hidden="true">✓</span>` : ""}`;
+    element.innerHTML = `<span class="tray-menu-icon">${icon(iconName, 15)}</span><span class="tray-menu-label">${escapeHtml(text)}</span>${active ? `<span class="tray-menu-state" aria-hidden="true">${icon("check", 13)}</span>` : ""}`;
 }
 
 export function menuFocusIndex(itemCount, currentIndex, key) {

@@ -140,15 +140,18 @@ button:disabled {
     justify-content: space-between;
     padding: 0 14px;
     user-select: none;
-    --wails-draggable: drag;
+    --wails-draggable: no-drag;
 }
 
 .titlebar-left {
     align-items: center;
+    align-self: stretch;
     display: flex;
     flex: 1;
     gap: 8px;
     min-width: 0;
+    --wails-draggable: drag;
+    --wails-non-client-region: caption;
 }
 
 .titlebar-actions {
@@ -927,6 +930,8 @@ button:disabled {
     font-size: calc(11px * var(--content-font-scale, 1));
     line-height: 1.35;
     min-width: 0;
+    --wails-draggable: drag;
+    --wails-non-client-region: caption;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2183,7 +2188,7 @@ button:disabled {
     border-radius: 12px;
     display: grid;
     gap: 10px;
-    grid-template-columns: 18px 48px minmax(0, 1fr) auto auto;
+    grid-template-columns: 18px minmax(48px, auto) minmax(0, 1fr) auto auto;
     min-height: 62px;
     padding: 9px 10px;
 }
@@ -2366,7 +2371,7 @@ button:disabled {
 
     .holiday-overview-card,
     .holiday-event {
-        grid-template-columns: 18px 48px minmax(0, 1fr);
+        grid-template-columns: 18px minmax(48px, auto) minmax(0, 1fr);
     }
 
     .holiday-overview-card > em,
@@ -2855,7 +2860,7 @@ html.sticky-root body,
     height: 34px;
     justify-content: space-between;
     padding: 0 8px 0 11px;
-    --wails-draggable: drag;
+    --wails-draggable: no-drag;
 }
 
 .sticky-brand {
@@ -2867,6 +2872,10 @@ html.sticky-root body,
     gap: 5px;
     letter-spacing: .04em;
     min-width: 0;
+    align-self: stretch;
+    flex: 1;
+    --wails-draggable: drag;
+    --wails-non-client-region: caption;
 }
 
 .sticky-caption {
@@ -4510,7 +4519,7 @@ select {
 }
 
 .window-controls {
-    --wails-draggable: drag;
+    --wails-draggable: no-drag;
 }
 
 .control-btn,
@@ -4631,10 +4640,16 @@ select {
     transform: translateY(0);
 }
 
-.app-toast-emoji {
+.app-toast-icon {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 8px;
+    color: var(--accent);
+    display: inline-flex;
     flex-shrink: 0;
-    font-size: calc(18px * var(--content-font-scale, 1));
-    line-height: 1;
+    height: 30px;
+    justify-content: center;
+    width: 30px;
 }
 
 .app-toast-copy strong {
@@ -6305,6 +6320,72 @@ input::-webkit-calendar-picker-indicator {
 }
 
 /* Compact card actions live in a themed context menu. */
+.todo-complete-button {
+    align-items: center;
+    align-self: flex-start;
+    background: color-mix(in srgb, var(--card, var(--bg)) 84%, var(--accent) 16%);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+    border-radius: 8px;
+    color: color-mix(in srgb, var(--accent) 34%, transparent);
+    display: inline-flex;
+    flex: 0 0 auto;
+    height: 24px;
+    justify-content: center;
+    margin-top: 1px;
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+    width: 24px;
+}
+
+.todo-complete-button:hover,
+.todo-complete-button:focus-visible {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    outline: 0;
+    transform: translateY(-1px);
+}
+
+.todo-complete-button.done {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent, #fff);
+}
+
+.todo-sub-row .todo-complete-button,
+.dock-sub-row .todo-complete-button {
+    border-radius: 7px;
+    height: 20px;
+    width: 20px;
+}
+
+.sub-fold-icon {
+    align-items: center;
+    display: inline-flex;
+    transition: transform .16s ease;
+}
+
+.sub-fold-icon.expanded {
+    transform: rotate(90deg);
+}
+
+.nav-btn-label,
+.priority-tag,
+.todo-pill,
+.todo-badge,
+.holiday-config-btn,
+.holiday-rule-row label,
+.settings-tab-btn {
+    align-items: center;
+    display: inline-flex;
+}
+
+.nav-btn-label svg,
+.priority-tag svg,
+.todo-pill svg,
+.todo-badge svg {
+    flex: 0 0 auto;
+}
+
 .check-btn {
     border-width: 2px;
     height: 22px;
@@ -6317,15 +6398,17 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .todo-menu-button {
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 8px;
+    align-items: center;
+    background: color-mix(in srgb, var(--panel) 82%, var(--accent) 18%);
+    border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+    border-radius: 9px;
     color: var(--muted);
-    font-size: calc(12px * var(--content-font-scale, 1));
-    font-weight: 900;
-    height: 28px;
-    letter-spacing: 1px;
-    padding: 0 6px;
+    display: inline-flex;
+    height: 30px;
+    justify-content: center;
+    padding: 0;
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+    width: 32px;
 }
 
 .todo-menu-button:hover,
@@ -6334,6 +6417,7 @@ input::-webkit-calendar-picker-indicator {
     border-color: color-mix(in srgb, var(--accent) 22%, transparent);
     color: var(--accent);
     outline: 0;
+    transform: translateY(-1px);
 }
 
 .todo-context-menu {
@@ -6366,10 +6450,35 @@ input::-webkit-calendar-picker-indicator {
     display: grid;
     font-weight: 650;
     gap: 8px;
-    grid-template-columns: 20px 1fr;
+    grid-template-columns: 28px 1fr;
     min-height: 34px;
     padding: 6px 9px;
     text-align: left;
+}
+
+.todo-context-icon {
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+    border-radius: 7px;
+    color: var(--accent);
+    display: inline-flex;
+    height: 24px;
+    justify-content: center;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+    width: 24px;
+}
+
+.todo-context-menu button:hover .todo-context-icon,
+.todo-context-menu button:focus-visible .todo-context-icon {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.todo-context-menu button.danger .todo-context-icon {
+    background: color-mix(in srgb, var(--urgent) 7%, transparent);
+    border-color: color-mix(in srgb, var(--urgent) 14%, transparent);
+    color: var(--urgent);
 }
 
 .todo-context-menu button:hover,
@@ -6388,6 +6497,280 @@ input::-webkit-calendar-picker-indicator {
 .todo-context-separator {
     border-top: 1px solid var(--card-border, var(--line));
     margin: 3px 5px;
+}
+
+.holiday-browser-filters {
+    flex-basis: min(580px, 62%);
+}
+
+.holiday-dimension-picker {
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 4%, var(--input));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+    border-radius: 10px;
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    min-height: 34px;
+    padding: 3px;
+}
+
+.holiday-date-step {
+    align-items: center;
+    border-radius: 7px;
+    color: var(--muted);
+    display: inline-flex;
+    height: 28px;
+    justify-content: center;
+    padding: 0;
+    width: 28px;
+}
+
+.holiday-date-step:hover,
+.holiday-date-step:focus-visible {
+    background: var(--accent-soft);
+    color: var(--accent);
+    outline: 0;
+}
+
+.holiday-dimension-control {
+    align-items: center;
+    display: inline-flex;
+    gap: 5px;
+}
+
+.holiday-year-input {
+    align-items: center;
+    background: var(--card, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+    border-radius: 7px;
+    color: var(--muted);
+    display: inline-flex;
+    height: 28px;
+    overflow: hidden;
+    padding-right: 7px;
+}
+
+.holiday-year-input:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.holiday-year-input input {
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    font-weight: 800;
+    height: 100%;
+    outline: 0;
+    padding: 0 3px 0 8px;
+    text-align: center;
+    width: 62px;
+}
+
+.holiday-dimension-control > .custom-select {
+    min-width: 82px;
+}
+
+.holiday-anchor-control {
+    min-width: 132px;
+}
+
+.holiday-anchor-control .schedule-picker-trigger {
+    height: 28px;
+    min-height: 28px;
+}
+
+.holiday-year-scope {
+    background: color-mix(in srgb, var(--card, var(--bg)) 90%, var(--accent) 10%);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+    border-radius: 12px;
+    margin-top: 12px;
+    padding: 10px;
+}
+
+.holiday-year-scope-head {
+    display: grid;
+    gap: 2px;
+    margin-bottom: 8px;
+}
+
+.holiday-year-scope-head > span {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+}
+
+.holiday-year-mode-grid {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.holiday-year-mode {
+    cursor: pointer;
+    min-width: 0;
+}
+
+.holiday-year-mode > input {
+    height: 1px;
+    opacity: 0;
+    position: absolute;
+    width: 1px;
+}
+
+.holiday-year-mode > span {
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--muted);
+    display: grid;
+    gap: 2px 7px;
+    grid-template-columns: auto minmax(0, 1fr);
+    min-height: 52px;
+    padding: 7px 8px;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.holiday-year-mode svg {
+    grid-row: 1 / span 2;
+}
+
+.holiday-year-mode strong {
+    color: var(--text);
+    font-size: calc(11px * var(--content-font-scale, 1));
+}
+
+.holiday-year-mode small {
+    font-size: calc(9px * var(--content-font-scale, 1));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.holiday-year-mode:hover > span,
+.holiday-year-mode.selected > span,
+.holiday-year-mode > input:focus-visible + span {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
+    color: var(--accent);
+}
+
+.holiday-year-scope-detail {
+    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+    border-radius: 9px;
+    margin-top: 8px;
+    padding: 8px;
+}
+
+.holiday-scope-field,
+.holiday-future-scope,
+.holiday-year-add {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+}
+
+.holiday-scope-field > span,
+.holiday-future-scope > span {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+}
+
+.holiday-scope-field input,
+.holiday-year-add input {
+    background: var(--input);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    height: 32px;
+    outline: 0;
+    padding: 0 8px;
+    width: 100px;
+}
+
+.holiday-scope-field input:focus,
+.holiday-year-add input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.holiday-year-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.holiday-year-chip {
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    display: inline-flex;
+    gap: 4px;
+    min-height: 28px;
+    padding: 4px 9px;
+}
+
+.holiday-year-chip:hover,
+.holiday-year-chip.selected {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+    color: var(--accent);
+}
+
+.holiday-year-add {
+    margin-top: 7px;
+}
+
+.holiday-year-add button {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 8px;
+    color: var(--accent);
+    display: inline-flex;
+    gap: 4px;
+    height: 32px;
+    padding: 0 10px;
+}
+
+.holiday-overview-date-placeholder {
+    color: var(--muted);
+    font-size: calc(9px * var(--content-font-scale, 1));
+    line-height: 1.3;
+}
+
+@media (max-width: 1080px) {
+    .holiday-browser-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .holiday-browser-filters {
+        flex-basis: auto;
+    }
+}
+
+@media (max-width: 760px) {
+    .holiday-year-mode-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .holiday-browser-filters {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .holiday-dimension-picker,
+    .holiday-search {
+        width: 100%;
+    }
+
+    .holiday-dimension-control {
+        flex: 1;
+        justify-content: center;
+    }
 }
 
 @media (max-width: 560px) {

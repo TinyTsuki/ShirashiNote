@@ -23,10 +23,10 @@ installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
 const tabs = [
-    ["general", "⚙️", "常规设置"],
-    ["overlay", "🪟", "浮窗设置"],
-    ["accessibility", "♿", "辅助功能"],
-    ["system", "🔌", "日志调试"],
+    ["general", "settings", "常规设置"],
+    ["overlay", "window", "浮窗设置"],
+    ["accessibility", "accessibility", "辅助功能"],
+    ["system", "plug", "日志调试"],
 ];
 
 function render(options = {}) {
@@ -47,7 +47,7 @@ function render(options = {}) {
       </header>
       <div class="settings-layout">
         <div class="settings-tabs">
-          ${tabs.map(([id, emoji, label]) => `<button class="settings-tab-btn ${activeTab === id ? "active" : ""}" data-settings-tab="${id}" type="button">${emoji} ${t(`settings.tab.${id}`, label)}</button>`).join("")}
+          ${tabs.map(([id, iconName, label]) => `<button class="settings-tab-btn ${activeTab === id ? "active" : ""}" data-settings-tab="${id}" type="button">${icon(iconName, 15)} ${t(`settings.tab.${id}`, label)}</button>`).join("")}
         </div>
         <div class="settings-tab-panel">${tabContent()}</div>
       </div>

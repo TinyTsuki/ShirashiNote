@@ -54,11 +54,11 @@ function render(options = {}) {
     document.querySelector("#recurringEditorApp").innerHTML = `
       <section class="window editor-window recurring-editor-window">
         <header class="titlebar">
-          <div class="titlebar-left"><span aria-hidden="true">🔁</span><div class="titlebar-title">${editorID ? t("recurring.edit", "编辑循环任务") : t("recurring.add", "新建循环任务")}</div></div>
+          <div class="titlebar-left">${icon("repeat", 16)}<div class="titlebar-title">${editorID ? t("recurring.edit", "编辑循环任务") : t("recurring.add", "新建循环任务")}</div></div>
           <div class="window-controls"><button class="control-btn close" data-window="Close" type="button">${icon("close", 12)}</button></div>
         </header>
         <form id="recurringForm" class="editor-body editor-scroll recurring-editor-body">
-          <section class="recurring-intro"><div class="recurring-intro-icon">🔁</div><div><strong>${t("recurring.design_title", "先设循环，再自动生成待办")}</strong><span>${t("recurring.design_hint", "循环模板本身不会出现在全部待办中；每到循环点才创建一条普通待办。")}</span></div><label class="recurring-enabled"><input id="recurringEnabled" type="checkbox" ${value("Enabled", "enabled", true) ? "checked" : ""}/><span>${t("recurring.enabled", "启用")}</span></label></section>
+          <section class="recurring-intro"><div class="recurring-intro-icon">${icon("repeat", 22)}</div><div><strong>${t("recurring.design_title", "先设循环，再自动生成待办")}</strong><span>${t("recurring.design_hint", "循环模板本身不会出现在全部待办中；每到循环点才创建一条普通待办。")}</span></div><label class="recurring-enabled"><input id="recurringEnabled" type="checkbox" ${value("Enabled", "enabled", true) ? "checked" : ""}/><span>${t("recurring.enabled", "启用")}</span></label></section>
 
           <section class="editor-section"><label class="field-label" for="recurringTitle">${t("editor.title", "标题")}</label><input id="recurringTitle" class="text-input recurring-title-input" value="${escapeAttr(value("Title", "title"))}" placeholder="${t("editor.title_ph", "准备做什么？")}" required/></section>
 

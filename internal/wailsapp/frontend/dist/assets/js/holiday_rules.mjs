@@ -25,13 +25,38 @@ function normalizeRule(rule) {
     };
 }
 
-export function buildHolidaySettings(eventKeys, enabled, rules) {
+export function normalizeHolidayYearScope(scope = {}, referenceYear = new Date().getFullYear()) {
+    const mode = ["only", "future", "selected"].includes(scope.YearMode ?? scope.year_mode ?? scope.mode)
+        ? String(scope.YearMode ?? scope.year_mode ?? scope.mode)
+        : "all";
+    const safeYear = (value, fallback = referenceYear) => {
+        const year = Math.round(Number(value));
+        return Number.isInteger(year) && year >= 1900 && year <= 2100 ? year : fallback;
+    };
+    if (mode === "only") return {YearMode: mode, YearStart: safeYear(scope.YearStart ?? scope.year_start), YearCount: 0, Years: []};
+    if (mode === "future") {
+        const start = safeYear(scope.YearStart ?? scope.year_start);
+        const count = Math.max(1, Math.min(100, Math.round(Number(scope.YearCount ?? scope.year_count ?? 3)) || 3));
+        return {YearMode: mode, YearStart: start, YearCount: Math.min(count, 2101 - start), Years: []};
+    }
+    if (mode === "selected") {
+        const years = [...new Set((scope.Years ?? scope.years ?? []).map(Number).filter((year) => Number.isInteger(year) && year >= 1900 && year <= 2100))].sort((a, b) => a - b);
+        if (!years.length) throw new Error("Select at least one reminder year");
+        return {YearMode: mode, YearStart: 0, YearCount: 0, Years: years};
+    }
+    return {YearMode: "all", YearStart: 0, YearCount: 0, Years: []};
+}
+
+export function buildHolidaySettings(eventKeys, enabled, rules, yearScope = {}) {
     const keys = [...new Set((eventKeys || []).map((key) => String(key).trim()).filter(Boolean))];
     if (!keys.length) throw new Error("Select at least one holiday");
     const normalized = (rules?.length ? rules : [defaultHolidayRule()]).map(normalizeRule);
+    const scope = normalizeHolidayYearScope(yearScope);
     return keys.map((EventKey) => ({
         EventKey,
         Enabled: Boolean(enabled),
+        ...scope,
+        Years: [...scope.Years],
         Rules: normalized.map((rule) => ({...rule})),
     }));
 }

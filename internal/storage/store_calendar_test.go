@@ -72,6 +72,8 @@ func TestHolidayEventsAndReminderSettingsPersist(t *testing.T) {
 	settings := []model.HolidayReminderSetting{{
 		EventKey: "traditional_festival:春节",
 		Enabled:  true,
+		YearMode: model.HolidayYearModeSelected,
+		Years:    []int{2027, 2030},
 		Rules: []model.HolidayReminderRule{
 			{OffsetDays: -1, TimeOfDay: "10:00", Notify: true, Enabled: true},
 			{OffsetDays: 0, TimeOfDay: "10:00", CreateTodo: true, Enabled: true},
@@ -98,6 +100,44 @@ func TestHolidayEventsAndReminderSettingsPersist(t *testing.T) {
 	}
 	if got[0].ReminderRules[0].TimeOfDay != "10:00" || !got[0].ReminderRules[1].CreateTodo {
 		t.Fatalf("persisted holiday rules = %#v", got[0].ReminderRules)
+	}
+	if got[0].ReminderYearMode != model.HolidayYearModeSelected || len(got[0].ReminderYears) != 2 || got[0].ReminderYears[1] != 2030 {
+		t.Fatalf("persisted holiday year scope = %#v", got[0])
+	}
+}
+
+func TestHolidayActionsRespectConfiguredYears(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(filepath.Join(t.TempDir(), "holiday-years.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	events := []model.HolidayEvent{
+		{OccurrenceKey: "solar_festival:test@2026-07-16", EventKey: "solar_festival:test", Year: 2026, Date: "2026-07-16", Name: "test", Kind: "solar_festival"},
+		{OccurrenceKey: "solar_festival:test@2027-07-16", EventKey: "solar_festival:test", Year: 2027, Date: "2027-07-16", Name: "test", Kind: "solar_festival"},
+	}
+	if err := store.ReplaceHolidayEvents(ctx, 2026, events[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceHolidayEvents(ctx, 2027, events[1:]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveHolidayReminderSettings(ctx, []model.HolidayReminderSetting{{
+		EventKey: "solar_festival:test", Enabled: true, YearMode: model.HolidayYearModeOnly, YearStart: 2027,
+		Rules: []model.HolidayReminderRule{{TimeOfDay: "09:00", Notify: true, Enabled: true}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `UPDATE holiday_reminder_rules SET created_at='2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	actions, err := store.DueHolidayActions(ctx, time.Date(2027, 7, 16, 10, 0, 0, 0, time.Local))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(actions) != 1 || actions[0].Event.Year != 2027 {
+		t.Fatalf("year-scoped actions = %#v", actions)
 	}
 }
 
