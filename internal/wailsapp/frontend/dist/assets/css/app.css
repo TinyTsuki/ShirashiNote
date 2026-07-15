@@ -6321,9 +6321,13 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .todo-complete-button svg {
+    display: block;
+    left: 50%;
     opacity: 0;
-    position: relative;
-    transform: scale(.72);
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(.72);
+    transform-origin: center;
     transition: opacity .16s ease, transform .16s ease;
     z-index: 1;
 }
@@ -6343,7 +6347,7 @@ input::-webkit-calendar-picker-indicator {
 .todo-complete-button:hover svg,
 .todo-complete-button:focus-visible svg {
     opacity: .55;
-    transform: scale(.82);
+    transform: translate(-50%, -50%) scale(.82);
 }
 
 .todo-complete-button.done {
@@ -6357,7 +6361,7 @@ input::-webkit-calendar-picker-indicator {
 
 .todo-complete-button.done svg {
     opacity: 1;
-    transform: scale(.82);
+    transform: translate(-50%, -50%) scale(.82);
 }
 
 .dock-window .todo-complete-button::before {
