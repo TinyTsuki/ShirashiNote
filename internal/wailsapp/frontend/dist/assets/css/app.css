@@ -1098,6 +1098,60 @@ section.window-capture-target {
     justify-content: space-between;
 }
 
+.todo-boundary-layout {
+    align-items: start;
+    column-gap: 10px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    row-gap: 0;
+}
+
+.todo-boundary-layout > .todo-copy {
+    display: contents;
+}
+
+.todo-boundary-layout > .todo-copy > .todo-title,
+.todo-boundary-layout > .todo-copy > .todo-title-row {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.todo-boundary-layout > .todo-copy > .todo-detail-disclosure {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+.todo-boundary-layout > .todo-boundary-control {
+    align-items: center;
+    align-self: start;
+    display: flex;
+    grid-column: 1;
+    grid-row: 2;
+    height: 0;
+    justify-content: center;
+    z-index: 1;
+}
+
+.todo-boundary-layout > .todo-boundary-control-end {
+    grid-column: 3;
+}
+
+.todo-boundary-layout.no-note > .todo-boundary-control {
+    align-self: center;
+    grid-row: 1;
+    height: auto;
+}
+
+.todo-boundary-layout.no-note > .todo-copy > .todo-title,
+.todo-boundary-layout.no-note > .todo-copy > .todo-title-row {
+    align-self: center;
+}
+
+.todo-boundary-layout .todo-complete-button {
+    align-self: auto;
+}
+
 .todo-main {
     align-items: flex-start;
     display: flex;
@@ -5268,6 +5322,22 @@ button.deadline {
     padding: 0 7px 0 2px;
 }
 
+.dock-list .todo-boundary-layout {
+    align-content: center;
+    box-sizing: border-box;
+    column-gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 3px 7px 3px 10px;
+}
+
+.dock-list .todo-boundary-layout > .todo-copy {
+    display: contents;
+}
+
+.dock-list .todo-boundary-layout > .todo-boundary-control > .todo-tools {
+    padding: 0;
+}
+
 .dock-list .todo-tools .dock-priority-mark,
 .dock-list .todo-tools .deadline.overdue {
     align-items: center;
@@ -6335,10 +6405,6 @@ input::-webkit-calendar-picker-indicator {
     width: 18px;
 }
 
-.dock-window .todo-complete-button {
-    align-self: center;
-}
-
 .todo-complete-button svg {
     display: block;
     opacity: 0;
@@ -6351,6 +6417,11 @@ input::-webkit-calendar-picker-indicator {
     border-color: var(--accent);
     outline: 0;
     transform: translateY(-1px);
+}
+
+.todo-boundary-control > .todo-complete-button:hover,
+.todo-boundary-control > .todo-complete-button:focus-visible {
+    transform: none;
 }
 
 .todo-complete-button.done {

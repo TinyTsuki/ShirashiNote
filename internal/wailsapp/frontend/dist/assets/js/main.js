@@ -465,17 +465,20 @@ function parentTodoCard(todo, subs, collapsed) {
     const subCount = childrenOf(todo).length;
     const openSubs = childrenOf(todo).filter((item) => !item.Done).length;
     const subBlock = subs.length && !collapsed ? nestedSubList(subs) : "";
+    const hasVisibleNote = !todo.Done && String(todo.Detail ?? "").trim() !== "";
     return `<article class="todo-card todo-parent ${todo.Done ? "done" : ""} ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
-    <div class="todo-card-top">
-      <div class="todo-main">
+    <div class="todo-card-top todo-boundary-layout ${hasVisibleNote ? "has-note" : "no-note"}">
+      <div class="todo-boundary-control">
         <button class="todo-complete-button ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${icon("check", 14)}</button>
-        <div class="todo-copy">
-          <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(todo.Title)}</strong></div>
-          ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-detail") : ""}
-        </div>
       </div>
-      <div class="todo-tools">
-        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("moreVertical", 17)}</button>
+      <div class="todo-copy">
+        <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(todo.Title)}</strong></div>
+        ${hasVisibleNote ? todoDetailDisclosure(todo, "todo-detail") : ""}
+      </div>
+      <div class="todo-boundary-control todo-boundary-control-end">
+        <div class="todo-tools">
+          <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("moreVertical", 17)}</button>
+        </div>
       </div>
     </div>
     <div class="todo-card-footer">

@@ -281,6 +281,7 @@ function dockTodoCard(todo, subs, collapsed) {
     const {glyph, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
     const itemColor = todo.ItemColor || todo.item_color || "";
     const subOpen = subs.length;
+    const hasNote = String(todo.Detail ?? todo.detail ?? "").trim() !== "";
     const detailText = dockDetailText(todo);
     const detailBlock = detailText ? dockDetailDisclosure(todo, detailText, "todo-detail") : "";
     const subBlock = subs.length && !collapsed
@@ -294,20 +295,22 @@ function dockTodoCard(todo, subs, collapsed) {
     const holidayName = todo.SourceHolidayName ?? todo.source_holiday_name ?? t("holiday.source", "节日订阅");
     const holidayTag = holidayKey && holidayDate ? `<button class="todo-badge holiday dock-source-tag" data-dock-action="holiday-source" data-holiday-key="${escapeHtml(holidayKey)}" data-holiday-date="${escapeHtml(holidayDate)}" type="button">${icon("gift", 12)} ${escapeHtml(holidayName)}</button>` : "";
     return `<article class="todo-card todo-parent ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
-    <div class="dock-card-head">
-      <div class="todo-main">
+    <div class="dock-card-head todo-boundary-layout ${hasNote ? "has-note" : "no-note"}">
+      <div class="todo-boundary-control">
         <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="${subOpen}" title="${t("todo.complete", "Complete")}" type="button">${icon("check", 14)}</button>
-        <div class="todo-copy">
-          <div class="todo-title-row">
-            ${dockSubFoldControl(todo)}
-            <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(title)}</strong></div>
-          </div>
-          ${detailBlock}
-        </div>
       </div>
-      <div class="todo-tools">
-        <span class="dock-priority-mark" title="${escapeHtml(tip)}">${emojiIcon(glyph, 14)}</span>
-        ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">${icon("warn", 14)}</span>` : ""}
+      <div class="todo-copy">
+        <div class="todo-title-row">
+          ${dockSubFoldControl(todo)}
+          <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(title)}</strong></div>
+        </div>
+        ${detailBlock}
+      </div>
+      <div class="todo-boundary-control todo-boundary-control-end">
+        <div class="todo-tools">
+          <span class="dock-priority-mark" title="${escapeHtml(tip)}">${emojiIcon(glyph, 14)}</span>
+          ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">${icon("warn", 14)}</span>` : ""}
+        </div>
       </div>
     </div>
     ${sourceTag || holidayTag ? `<div class="dock-card-tags">${sourceTag}${holidayTag}</div>` : ""}
