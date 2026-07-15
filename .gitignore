@@ -46,6 +46,7 @@ Thumbs.db
 # 本地协作与 Codex 工作文件
 /AGENTS.md
 /.codex/
+/.worktrees/
 /docs/superpowers/
 /docs/codex-*.md
 /codex-*.md
