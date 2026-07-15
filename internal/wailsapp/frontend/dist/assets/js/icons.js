@@ -54,6 +54,11 @@ export function icon(name, size = 18) {
     return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.circle}</svg>`;
 }
 
+export function emojiIcon(glyph, size = 18) {
+    const normalizedSize = Math.max(10, Math.min(32, Number(size) || 18));
+    return `<span class="emoji-icon" aria-hidden="true" style="--emoji-size:${normalizedSize}px">${glyph}</span>`;
+}
+
 export function mascotIcon(size = 20) {
     return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none">
     <path d="M12 2C11.5 2 11 3 11 4.5C11 7 13 9 13 11C13 13 11 15 8 15C5 15 3 13.5 3 11.5C3 10.5 4 10 5 10.5C6 11 7 12 7 12C7 12 6.5 9 8 7C9.5 5 12 2 12 2Z" fill="#9ED2C6"/>

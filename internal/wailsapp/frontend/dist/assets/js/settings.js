@@ -6,7 +6,7 @@ import {
     installFirstClickBridge,
     windowResizeHandlesMarkup,
 } from "./api.js";
-import {icon} from "./icons.js";
+import {emojiIcon, icon} from "./icons.js";
 import {applyI18n, langOptions, t} from "./i18n.js";
 import {normalizeAccessibility, shouldRebuildSettingsForAppearanceChange, syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
@@ -23,10 +23,10 @@ installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
 const tabs = [
-    ["general", "settings", "常规设置"],
-    ["overlay", "window", "浮窗设置"],
-    ["accessibility", "accessibility", "辅助功能"],
-    ["system", "plug", "日志调试"],
+    ["general", "⚙️", "常规设置"],
+    ["overlay", "🪟", "浮窗设置"],
+    ["accessibility", "♿", "辅助功能"],
+    ["system", "🔌", "日志调试"],
 ];
 
 function render(options = {}) {
@@ -47,7 +47,7 @@ function render(options = {}) {
       </header>
       <div class="settings-layout">
         <div class="settings-tabs">
-          ${tabs.map(([id, iconName, label]) => `<button class="settings-tab-btn ${activeTab === id ? "active" : ""}" data-settings-tab="${id}" type="button">${icon(iconName, 15)} ${t(`settings.tab.${id}`, label)}</button>`).join("")}
+          ${tabs.map(([id, glyph, label]) => `<button class="settings-tab-btn ${activeTab === id ? "active" : ""}" data-settings-tab="${id}" type="button">${emojiIcon(glyph, 16)} ${t(`settings.tab.${id}`, label)}</button>`).join("")}
         </div>
         <div class="settings-tab-panel">${tabContent()}</div>
       </div>

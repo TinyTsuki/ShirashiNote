@@ -1,3 +1,11 @@
+@font-face {
+    font-display: swap;
+    font-family: "Shirashi Color Emoji";
+    font-style: normal;
+    font-weight: 400;
+    src: url("../fonts/NotoColorEmoji-v2.051.ttf") format("truetype");
+}
+
 :root {
     --accent: #54BAB9;
     --accent-soft: #9ED2C633;
@@ -23,6 +31,7 @@
     --radius-md: 16px;
     --radius-lg: 20px;
     --shadow: 0 8px 32px rgba(107, 79, 79, 0.08);
+    --emoji-font: "Shirashi Color Emoji";
     color: var(--text);
     background: var(--chrome);
     font-family: "Nunito", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -62,6 +71,19 @@ button:disabled {
     display: flex;
     height: var(--ui-viewport-height, 100vh);
     padding: 32px 54px;
+}
+
+.emoji-icon {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-family: var(--emoji-font);
+    font-size: var(--emoji-size, 1em);
+    font-style: normal;
+    font-weight: 400;
+    justify-content: center;
+    line-height: 1;
+    vertical-align: -0.08em;
 }
 
 .window-mount {
@@ -5386,6 +5408,7 @@ button.deadline {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border-radius: 8px;
+    clip-path: inset(0 round 8px);
     color: color-mix(in srgb, var(--dock-readable-text, var(--text)) var(--dock-text-alpha-pct, 100%), transparent);
     height: 100%;
     min-height: 0;
@@ -6294,7 +6317,7 @@ input::-webkit-calendar-picker-indicator {
     align-items: center;
     align-self: flex-start;
     background: transparent;
-    border: 2px solid color-mix(in srgb, var(--text) 40%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 62%, transparent);
     border-radius: 999px;
     color: transparent;
     display: inline-flex;
@@ -6305,6 +6328,10 @@ input::-webkit-calendar-picker-indicator {
     padding: 0;
     transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
     width: 18px;
+}
+
+.dock-window .todo-complete-button {
+    align-self: center;
 }
 
 .todo-complete-button svg {

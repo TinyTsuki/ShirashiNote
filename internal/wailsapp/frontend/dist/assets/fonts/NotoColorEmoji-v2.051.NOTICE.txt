@@ -1,0 +1,7 @@
+Noto Color Emoji v2.051
+Unicode 17.0 update mk1
+
+Source: https://github.com/googlefonts/noto-emoji/releases/tag/v2.051
+Font: https://github.com/googlefonts/noto-emoji/raw/refs/tags/v2.051/fonts/NotoColorEmoji.ttf
+SHA-256: 72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b
+License: SIL Open Font License 1.1 (see NotoColorEmoji-OFL-1.1.txt)

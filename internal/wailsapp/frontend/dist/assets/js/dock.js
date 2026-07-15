@@ -1,5 +1,5 @@
 import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
-import {icon} from "./icons.js";
+import {emojiIcon, icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
@@ -224,8 +224,8 @@ function dockPriorityMeta(priority) {
         t("priority.high", "高"),
         t("priority.urgent", "紧急"),
     ];
-    const iconName = ["snowflake", "droplet", "flame", "skull"][value];
-    return {iconName, tip: tips[value]};
+    const glyph = ["🧊", "💧", "🔥", "☠️"][value];
+    return {glyph, tip: tips[value]};
 }
 
 function dockChildrenOf(parent) {
@@ -278,7 +278,7 @@ function dockDetailText(todo) {
 function dockTodoCard(todo, subs, collapsed) {
     const status = deadlineStatus(todo, t);
     const title = todo.Title ?? todo.title ?? "";
-    const {iconName, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
+    const {glyph, tip} = dockPriorityMeta(todo.Priority ?? todo.priority ?? 1);
     const itemColor = todo.ItemColor || todo.item_color || "";
     const subOpen = subs.length;
     const detailText = dockDetailText(todo);
@@ -306,7 +306,7 @@ function dockTodoCard(todo, subs, collapsed) {
         </div>
       </div>
       <div class="todo-tools">
-        <span class="dock-priority-mark" title="${escapeHtml(tip)}">${icon(iconName, 14)}</span>
+        <span class="dock-priority-mark" title="${escapeHtml(tip)}">${emojiIcon(glyph, 14)}</span>
         ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">${icon("warn", 14)}</span>` : ""}
       </div>
     </div>

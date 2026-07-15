@@ -18,7 +18,7 @@ import {
     todoSavePayload,
     windowResizeHandlesMarkup,
 } from "./api.js";
-import {icon} from "./icons.js";
+import {emojiIcon, icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {bindDatePickerButtons} from "./lunar_picker.mjs";
@@ -153,13 +153,13 @@ function toolButton(panel, iconName, title) {
 }
 
 function priorityIcon(priority) {
-    return ["snowflake", "droplet", "flame", "skull"][Math.max(0, Math.min(3, Number(priority) || 0))];
+    return ["🧊", "💧", "🔥", "☠️"][Math.max(0, Math.min(3, Number(priority) || 0))];
 }
 
 function priorityButtonMarkup(priority) {
     const label = escapeHtml(priorityDisplayLabel(priority, t));
     const active = Number(todo.Priority) === priority ? "active" : "";
-    return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${icon(priorityIcon(priority), 16)}</span><span>${label}</span></button>`;
+    return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${emojiIcon(priorityIcon(priority), 16)}</span><span>${label}</span></button>`;
 }
 
 function reminderOffsetParts(mins) {

@@ -13,7 +13,7 @@ import {
     todoEndAt,
     windowResizeHandlesMarkup,
 } from "./api.js";
-import {icon, mascotIcon} from "./icons.js";
+import {emojiIcon, icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
@@ -78,12 +78,12 @@ const state = {
 };
 
 const navIcons = {
-    all: "leaf",
-    today: "sun",
-    upcoming: "calendar",
-    done: "sparkles",
-    recurring: "repeat",
-    holidays: "gift",
+    all: "🌱",
+    today: "☀️",
+    upcoming: "📅",
+    done: "✨",
+    recurring: "🔁",
+    holidays: "🎁",
 };
 
 const navTop = [
@@ -260,7 +260,7 @@ function pageTitle() {
 function navButton([id, label]) {
     const counts = navCounts();
     const countHtml = counts[id] !== undefined ? `<span class="nav-count">${counts[id]}</span>` : "";
-    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}"><span class="nav-btn-label">${icon(navIcons[id] || "circle", 15)} ${t(`main.nav.${id}`, label)}</span>${countHtml}</button>`;
+    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}"><span class="nav-btn-label">${emojiIcon(navIcons[id] || "•", 16)} ${t(`main.nav.${id}`, label)}</span>${countHtml}</button>`;
 }
 
 function headActions() {
@@ -481,7 +481,7 @@ function parentTodoCard(todo, subs, collapsed) {
     <div class="todo-card-footer">
       <div class="todo-meta-left">
         ${subFoldControl(todo)}
-        <span class="priority-tag ${priority.cls}" data-tooltip="${escapeAttr(`${t("todo.priority", "优先级")}：${priority.label}`)}">${icon(priority.icon, 12)} ${priority.label}</span>
+        <span class="priority-tag ${priority.cls}" data-tooltip="${escapeAttr(`${t("todo.priority", "优先级")}：${priority.label}`)}">${emojiIcon(priority.emoji, 13)} ${priority.label}</span>
         ${datePill(todo, status)}
         ${todo.Done ? `<span class="todo-pill done-pill" data-tooltip="${escapeAttr(doneTooltip(todo))}">${icon("check", 12)} ${t("main.nav.done", "Completed")}</span>` : ""}
       </div>
@@ -518,10 +518,10 @@ function syncDetailDisclosures(root = document) {
 
 function priorityMeta(priority) {
     const value = Number(priority);
-    if (value >= 3) return {cls: "high", icon: "skull", label: t("priority.urgent", "紧急")};
-    if (value >= 2) return {cls: "medium", icon: "flame", label: t("priority.high", "高")};
-    if (value >= 1) return {cls: "low", icon: "droplet", label: t("priority.normal", "普通")};
-    return {cls: "low", icon: "snowflake", label: t("priority.low", "低")};
+    if (value >= 3) return {cls: "high", emoji: "☠️", label: t("priority.urgent", "紧急")};
+    if (value >= 2) return {cls: "medium", emoji: "🔥", label: t("priority.high", "高")};
+    if (value >= 1) return {cls: "low", emoji: "💧", label: t("priority.normal", "普通")};
+    return {cls: "low", emoji: "🧊", label: t("priority.low", "低")};
 }
 
 function durationLabel(ms, detailed = false) {
@@ -736,10 +736,10 @@ function customThemeDialog() {
 function holidayView() {
     const subscriptions = state.calendar?.Subscriptions || state.calendar?.subscriptions || {};
     const options = [
-        ["public_holidays", "calendar", t("holiday.public", "法定节假日与调休"), t("holiday.public_hint", "联网更新，失败时自动使用本地缓存")],
-        ["traditional_festivals", "moon", t("holiday.traditional", "农历传统节日"), t("holiday.traditional_hint", "在本地按农历计算，无需联网")],
-        ["solar_terms", "leaf", t("holiday.solar_terms", "二十四节气"), t("holiday.solar_terms_hint", "精确到每个节气所在日期")],
-        ["solar_festivals", "sun", t("holiday.solar_festivals", "公历节日"), t("holiday.solar_festivals_hint", "元旦、劳动节等固定日期节日")],
+        ["public_holidays", "🏮", t("holiday.public", "法定节假日与调休"), t("holiday.public_hint", "联网更新，失败时自动使用本地缓存")],
+        ["traditional_festivals", "🌕", t("holiday.traditional", "农历传统节日"), t("holiday.traditional_hint", "在本地按农历计算，无需联网")],
+        ["solar_terms", "🌿", t("holiday.solar_terms", "二十四节气"), t("holiday.solar_terms_hint", "精确到每个节气所在日期")],
+        ["solar_festivals", "☀️", t("holiday.solar_festivals", "公历节日"), t("holiday.solar_festivals_hint", "元旦、劳动节等固定日期节日")],
     ];
     const source = state.calendar?.PublicSource || state.calendar?.public_source || "";
     const sourceLabel = {
@@ -756,8 +756,8 @@ function holidayView() {
         no_cache: t("holiday.warning_no_cache", "法定节假日接口暂不可用，尚无本地缓存"),
     }[warning] || warning;
     const events = holidayVisibleEvents();
-    const cards = options.map(([key, iconName, title, hint]) => `<article class="sub-card holiday-sub-card">
-      <span class="holiday-sub-icon">${icon(iconName, 19)}</span><span class="holiday-sub-copy"><strong>${title}</strong><small>${hint}</small></span>
+    const cards = options.map(([key, glyph, title, hint]) => `<article class="sub-card holiday-sub-card">
+      <span class="holiday-sub-icon">${emojiIcon(glyph, 19)}</span><span class="holiday-sub-copy"><strong>${title}</strong><small>${hint}</small></span>
       <button class="switch ${subscriptions[key] !== false ? "on" : ""}" data-holiday-subscription="${key}" type="button" aria-pressed="${subscriptions[key] !== false}"><span></span></button>
     </article>`).join("");
     return `<section class="panel holiday-panel">
@@ -1674,7 +1674,7 @@ function showTodoDetail(id) {
     layer.innerHTML = `
     <article class="todo-detail-dialog">
       <header>
-        <span class="priority-tag ${priority.cls}">${priority.emoji} ${priority.label}</span>
+        <span class="priority-tag ${priority.cls}">${emojiIcon(priority.emoji, 15)} ${priority.label}</span>
         <button class="icon-only" data-detail-close type="button">${icon("close", 14)}</button>
       </header>
       <h2 class="markdown-inline">${renderMarkdownInline(todo.Title ?? todo.title ?? "")}</h2>
