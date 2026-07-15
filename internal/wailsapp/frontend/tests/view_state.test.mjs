@@ -6,6 +6,7 @@ import {
     detailNeedsToggle,
     localDayKey,
     normalizeDetailEditorHeight,
+    restoreInputFocus,
     shouldRebuildForDay,
     stickyContentModel,
 } from "../dist/assets/js/view_state.mjs";
@@ -15,6 +16,14 @@ test("normalizes and restores a resized detail editor height", () => {
     assert.equal(normalizeDetailEditorHeight(20), 76);
     assert.equal(normalizeDetailEditorHeight(Number.NaN), 80);
     assert.equal(detailEditorHeightStyle(242), "height:242px");
+});
+
+test("restores a rerendered search input focus and caret", () => {
+    const calls = [];
+    const input = {value: "春节", focus: () => calls.push("focus"), setSelectionRange: (start, end) => calls.push([start, end])};
+    assert.equal(restoreInputFocus({querySelector: () => input}, "#holidaySearch"), true);
+    assert.deepEqual(calls, ["focus", [2, 2]]);
+    assert.equal(restoreInputFocus({querySelector: () => null}, "#missing"), false);
 });
 
 test("sticky content uses title as window caption and detail as body", () => {

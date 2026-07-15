@@ -37,3 +37,11 @@ export function localDayKey(value = new Date()) {
 export function shouldRebuildForDay(previousDayKey, now = new Date()) {
     return previousDayKey !== localDayKey(now);
 }
+
+export function restoreInputFocus(root, selector) {
+    const input = root?.querySelector?.(selector);
+    if (!input) return false;
+    input.focus?.();
+    input.setSelectionRange?.(String(input.value || "").length, String(input.value || "").length);
+    return true;
+}

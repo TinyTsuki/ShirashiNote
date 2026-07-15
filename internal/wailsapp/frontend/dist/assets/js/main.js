@@ -30,11 +30,12 @@ import {
     themes,
     watchThemeChanges,
 } from "./themes.js";
-import {detailNeedsToggle, localDayKey, shouldRebuildForDay} from "./view_state.mjs";
+import {detailNeedsToggle, localDayKey, restoreInputFocus, shouldRebuildForDay} from "./view_state.mjs";
 import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "./holiday_rules.mjs";
 import {dedupeHolidayEvents, filterHolidayEvents, groupHolidayOverview, holidayRunLength} from "./holiday_view.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 import {syncAccessibilityFromSettings} from "./accessibility.mjs";
+import {quoteForDate} from "./daily_quote.mjs";
 
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
@@ -126,12 +127,10 @@ function render(options = {}) {
     syncTodoTooltips();
     layoutMainTodoMasonry(masonrySnapshot, options.preserveScroll ? scrollTop : null);
     if (options.focusSearch) {
-        requestAnimationFrame(() => {
-            const input = document.querySelector("#todoSearch");
-            if (!input) return;
-            input.focus();
-            input.setSelectionRange(input.value.length, input.value.length);
-        });
+        requestAnimationFrame(() => restoreInputFocus(document, "#todoSearch"));
+    }
+    if (options.focusHolidaySearch) {
+        requestAnimationFrame(() => restoreInputFocus(document, "#holidaySearch"));
     }
 }
 
@@ -175,18 +174,30 @@ function titlebar() {
 }
 
 function sidebarSticker() {
+    if (settingValue(state.settings, "ShowDailyQuote", "show_daily_quote", true) === false) return "";
+    const quote = quoteForDate();
     return `<div class="sidebar-sticker">
+    <button class="sidebar-sticker-close" data-action="quote-close" type="button" title="${t("main.quote_close", "关闭每日一言")}">${icon("close", 10)}</button>
     <div class="sidebar-sticker-mark">${mascotIcon(64)}</div>
-    <strong>${t("main.sticker_quote", "“今日事，今日毕”")}</strong>
-    <span>${t("main.sticker_hint", "白芷在一旁默默守护你的高效时间哦~")}</span>
+    <strong>${escapeHtml(quote.text)}</strong>
+    <span>${escapeHtml(quote.source)}</span>
   </div>`;
 }
 
 function mainFooter() {
+    const today = localDayKey();
+    const completedToday = state.todos.filter((todo) => Boolean(todo.Done ?? todo.done) && localDayKey(todo.UpdatedAt ?? todo.updated_at ?? 0) === today).length;
+    const upcoming = navCounts().upcoming;
+    const nextTodo = state.todos
+        .filter((todo) => !Boolean(todo.Done ?? todo.done))
+        .map((todo) => ({todo, at: new Date(scheduleTarget(todo)?.value || 0).getTime()}))
+        .filter((item) => Number.isFinite(item.at) && item.at > Date.now())
+        .sort((a, b) => a.at - b.at)[0]?.todo;
+    const nextTitle = nextTodo?.Title ?? nextTodo?.title ?? "";
     return `<footer class="main-footer">
     <div class="main-footer-left">
       <span class="status-dot"></span>
-      <span>${t("main.db_hint", "本地数据文件")}: <code>shirashi.db</code></span>
+      <span>${t("main.productivity_summary", "今日完成 {done} · 未来七天 {upcoming}").replace("{done}", String(completedToday)).replace("{upcoming}", String(upcoming))}${nextTitle ? ` · ${t("main.next_task", "下一项")}: <strong>${escapeHtml(nextTitle)}</strong>` : ""}</span>
     </div>
     <div class="main-footer-actions">
       <button class="footer-link" data-action="export" type="button">📤 ${t("nav.export", "导出 JSON")}</button>
@@ -235,14 +246,6 @@ function headActions() {
     if (state.active === "themes") return `<button class="outline-btn" data-action="custom-theme">${icon("plus", 14)} ${t("theme.custom", "Custom theme")}</button>`;
     if (["all", "today", "upcoming", "done"].includes(state.active)) {
         return `${searchBox()}<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
-    }
-    if (options.focusHolidaySearch) {
-        requestAnimationFrame(() => {
-            const input = document.querySelector("#holidaySearch");
-            if (!input) return;
-            input.focus();
-            input.setSelectionRange(input.value.length, input.value.length);
-        });
     }
     if (state.active === "recurring") return `<button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add", "新建循环任务")}</button>`;
     return "";
@@ -1136,6 +1139,11 @@ async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
     if (action === "new") await call("OpenEditor", 0, 0);
+    if (action === "quote-close") {
+        state.settings = await call("SaveSettings", {...state.settings, ShowDailyQuote: false, show_daily_quote: false});
+        render({preserveScroll: true});
+        return;
+    }
     if (action === "new-recurring") await call("OpenRecurringEditor", 0);
     if (action === "edit-recurring") await call("OpenRecurringEditor", id);
     if (action === "recurring-source") focusRecurringById(id);
