@@ -446,14 +446,19 @@ function nestedSubList(subs) {
 
 function todoSubRow(todo) {
     const itemColor = todo.ItemColor ? `--item-color:${todo.ItemColor};` : "";
-    return `<div class="todo-sub-row ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
-      <button class="todo-complete-button ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${icon("check", 13)}</button>
+    const hasVisibleNote = !todo.Done && String(todo.Detail ?? "").trim() !== "";
+    return `<div class="todo-sub-row todo-boundary-layout ${todo.Done ? "done" : ""} ${hasVisibleNote ? "has-note" : "no-note"}" data-todo-id="${todo.ID}" draggable="true" style="${itemColor}">
+      <div class="todo-boundary-control">
+        <button class="todo-complete-button ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${icon("check", 13)}</button>
+      </div>
       <div class="todo-sub-copy">
         <div class="todo-sub-title markdown-inline">${renderMarkdownInline(todo.Title)}</div>
-        ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-sub-detail") : ""}
+        ${hasVisibleNote ? todoDetailDisclosure(todo, "todo-sub-detail") : ""}
       </div>
-      <div class="todo-sub-tools">
-        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("moreVertical", 17)}</button>
+      <div class="todo-boundary-control todo-boundary-control-end">
+        <div class="todo-sub-tools">
+          <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("moreVertical", 17)}</button>
+        </div>
       </div>
     </div>`;
 }

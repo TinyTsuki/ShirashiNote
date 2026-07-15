@@ -261,8 +261,10 @@ function dockSubRow(todo) {
     const title = todo.Title ?? todo.title ?? "";
     const detail = String(todo.Detail ?? todo.detail ?? "").trim();
     const itemColor = todo.ItemColor || todo.item_color || "";
-    return `<div class="dock-sub-row" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
-      <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("check", 12)}</button>
+    return `<div class="dock-sub-row todo-boundary-layout ${detail ? "has-note" : "no-note"}" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
+      <div class="todo-boundary-control">
+        <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("check", 12)}</button>
+      </div>
       <div class="dock-sub-copy"><span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>${detail ? dockDetailDisclosure(todo, detail, "dock-sub-detail") : ""}</div>
     </div>`;
 }

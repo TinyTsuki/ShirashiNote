@@ -1111,13 +1111,22 @@ section.window-capture-target {
     display: contents;
 }
 
+.todo-boundary-layout > .todo-sub-copy,
+.todo-boundary-layout > .dock-sub-copy {
+    display: contents;
+}
+
 .todo-boundary-layout > .todo-copy > .todo-title,
-.todo-boundary-layout > .todo-copy > .todo-title-row {
+.todo-boundary-layout > .todo-copy > .todo-title-row,
+.todo-boundary-layout > .todo-sub-copy > .todo-sub-title,
+.todo-boundary-layout > .dock-sub-copy > .dock-sub-title {
     grid-column: 2;
     grid-row: 1;
 }
 
-.todo-boundary-layout > .todo-copy > .todo-detail-disclosure {
+.todo-boundary-layout > .todo-copy > .todo-detail-disclosure,
+.todo-boundary-layout > .todo-sub-copy > .todo-detail-disclosure,
+.todo-boundary-layout > .dock-sub-copy > .todo-detail-disclosure {
     grid-column: 2;
     grid-row: 2;
 }
@@ -1144,12 +1153,23 @@ section.window-capture-target {
 }
 
 .todo-boundary-layout.no-note > .todo-copy > .todo-title,
-.todo-boundary-layout.no-note > .todo-copy > .todo-title-row {
+.todo-boundary-layout.no-note > .todo-copy > .todo-title-row,
+.todo-boundary-layout.no-note > .todo-sub-copy > .todo-sub-title,
+.todo-boundary-layout.no-note > .dock-sub-copy > .dock-sub-title {
     align-self: center;
 }
 
 .todo-boundary-layout .todo-complete-button {
     align-self: auto;
+}
+
+.todo-sub-row.todo-boundary-layout {
+    column-gap: 8px;
+}
+
+.dock-sub-row.todo-boundary-layout {
+    column-gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr);
 }
 
 .todo-main {

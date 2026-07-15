@@ -19,7 +19,7 @@ test("todo completion controls keep the original circular treatment", async () =
     assert.doesNotMatch(css, /\.todo-complete-button::before/);
 });
 
-test("parent card controls share the title-detail boundary", async () => {
+test("parent and subtask controls use note-aware alignment", async () => {
     const [css, main, dock] = await Promise.all([
         readFile(cssURL, "utf8"),
         readFile(mainURL, "utf8"),
@@ -28,13 +28,18 @@ test("parent card controls share the title-detail boundary", async () => {
 
     assert.match(main, /class="todo-card-top todo-boundary-layout \$\{hasVisibleNote \? "has-note" : "no-note"\}"/);
     assert.match(dock, /class="dock-card-head todo-boundary-layout \$\{hasNote \? "has-note" : "no-note"\}"/);
+    assert.match(main, /class="todo-sub-row todo-boundary-layout \$\{todo\.Done \? "done" : ""\} \$\{hasVisibleNote \? "has-note" : "no-note"\}"/);
+    assert.match(dock, /class="dock-sub-row todo-boundary-layout \$\{detail \? "has-note" : "no-note"\}"/);
     assert.match(css, /\.todo-boundary-layout\s*\{[^}]*display:\s*grid[^}]*grid-template-rows:\s*auto auto/s);
     assert.match(css, /\.todo-boundary-layout > \.todo-copy\s*\{[^}]*display:\s*contents/s);
+    assert.match(css, /\.todo-boundary-layout > \.todo-sub-copy,[^}]*\.todo-boundary-layout > \.dock-sub-copy\s*\{[^}]*display:\s*contents/s);
     assert.match(css, /\.todo-boundary-layout > \.todo-boundary-control\s*\{[^}]*align-items:\s*center[^}]*grid-row:\s*2[^}]*height:\s*0/s);
     assert.match(css, /\.todo-boundary-layout > \.todo-boundary-control-end\s*\{[^}]*grid-column:\s*3/s);
     assert.match(css, /\.todo-boundary-layout\.no-note > \.todo-boundary-control\s*\{[^}]*align-self:\s*center[^}]*grid-row:\s*1[^}]*height:\s*auto/s);
     assert.match(css, /\.todo-boundary-layout\.no-note > \.todo-copy > \.todo-title,[^{]*\{[^}]*align-self:\s*center/s);
     assert.match(css, /\.todo-boundary-layout \.todo-complete-button\s*\{[^}]*align-self:\s*auto/s);
+    assert.match(css, /\.todo-sub-row\.todo-boundary-layout\s*\{[^}]*column-gap:\s*8px/s);
+    assert.match(css, /\.dock-sub-row\.todo-boundary-layout\s*\{[^}]*column-gap:\s*6px[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/s);
 });
 
 test("dock surface keeps an explicit rounded clip", async () => {
