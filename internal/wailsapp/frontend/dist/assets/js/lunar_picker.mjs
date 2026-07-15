@@ -1,3 +1,5 @@
+import {bindSchedulePickers} from "./schedule_picker.mjs";
+
 export function datePart(value) {
     const match = String(value || "").match(/^(\d{4}-\d{2}-\d{2})/);
     return match?.[1] || "";
@@ -49,7 +51,7 @@ export async function openLunarPicker({target, call, t = (_key, fallback) => fal
       <div class="lunar-picker-error" data-lunar-error></div>
       <footer><button class="cancel-btn" data-lunar-close type="button">${escapeHTML(t("settings.cancel", "取消"))}</button><button class="primary-btn" type="submit">${escapeHTML(t("lunar.apply", "换算并应用"))}</button></footer>
     </form>`;
-    document.body.appendChild(layer);
+    (target.closest(".window") || document.body).appendChild(layer);
     const close = () => layer.remove();
     layer.querySelectorAll("[data-lunar-close]").forEach((button) => button.addEventListener("click", close));
     layer.addEventListener("click", (event) => {
@@ -84,11 +86,7 @@ export function bindLunarButtons(root, {call, t}) {
 }
 
 export function bindDatePickerButtons(root, {call, t}) {
-    root.querySelectorAll("[data-solar-target]").forEach((button) => button.addEventListener("click", (event) => {
-        event.preventDefault();
-        const target = root.querySelector(`#${CSS.escape(button.dataset.solarTarget)}`);
-        openSolarPicker(target);
-    }));
+    bindSchedulePickers(root, {t});
     bindLunarButtons(root, {call, t});
 }
 

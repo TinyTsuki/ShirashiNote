@@ -664,28 +664,10 @@ func (a *App) OpenSettings() {
 		invokeWindowAsync("OpenSettings", func() {
 			a.traceWindowOp("OpenSettingsDirect", func() {
 				a.traceLogf("OpenSettings", "stage=direct entered")
-				scale := 100
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				if set, err := a.store.Settings(ctx); err == nil {
-					scale = set.UIScale
-				}
-				cancel()
-				width, height := scaledAuxWindowSize(520, 520, scale)
-				win := openSingletonWindow("settings", "设置", "/settings.html", width, height)
-				resizeOwnedWindow(application.Get(), win, width, height)
+				openSingletonWindow("settings", "设置", "/settings.html", 520, 520)
 				a.traceLogf("OpenSettings", "stage=direct done")
 			})
 		})
-	})
-}
-
-// ResizeSettingsWindow 让设置窗口随界面缩放保持相同的逻辑可视面积。
-func (a *App) ResizeSettingsWindow(scale int) {
-	invokeWindowAsync("ResizeSettingsWindow", func() {
-		if win, ok := application.Get().Window.GetByName("settings"); ok {
-			width, height := scaledAuxWindowSize(520, 520, scale)
-			resizeOwnedWindow(application.Get(), win, width, height)
-		}
 	})
 }
 
@@ -1219,6 +1201,14 @@ func (a *App) ToggleMaximiseMain() bool {
 		}
 		win.Maximise()
 		return true
+	}
+	return false
+}
+
+// IsMainMaximised 返回原生主窗口状态，供前端重绘后恢复圆角与阴影。
+func (a *App) IsMainMaximised() bool {
+	if win, ok := application.Get().Window.GetByName("main"); ok {
+		return win.IsMaximised()
 	}
 	return false
 }

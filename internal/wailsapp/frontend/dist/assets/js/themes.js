@@ -1,4 +1,5 @@
 import {applyAccessibility} from "./accessibility.mjs";
+import {installCustomSelects} from "./custom_select.mjs";
 
 export const DEFAULT_THEME_ID = "sakura";
 export const CUSTOM_THEME_STORAGE_KEY = "shirashi.customThemes";
@@ -183,24 +184,24 @@ export function applyStoredTheme() {
 }
 
 export function watchThemeChanges(onChange) {
-    const apply = () => {
+    const apply = (reason = "theme") => {
         applyStoredTheme();
-        onChange?.(currentThemeId());
+        onChange?.(currentThemeId(), reason);
     };
     window.addEventListener("storage", (event) => {
-        if (event.key === "shirashi.theme") apply();
+        if (event.key === "shirashi.theme") apply("theme");
     });
-    window.addEventListener("shirashi-theme", apply);
-    window.addEventListener("shirashi-accessibility", apply);
+    window.addEventListener("shirashi-theme", () => apply("theme"));
+    window.addEventListener("shirashi-accessibility", () => apply("accessibility"));
     try {
         const channel = new BroadcastChannel("shirashi-theme");
-        channel.onmessage = apply;
+        channel.onmessage = () => apply("theme");
     } catch {
         // BroadcastChannel is not required for runtime correctness.
     }
     try {
         const accessibilityChannel = new BroadcastChannel("shirashi-accessibility");
-        accessibilityChannel.onmessage = apply;
+        accessibilityChannel.onmessage = () => apply("accessibility");
     } catch {
         // BroadcastChannel is not required for runtime correctness.
     }
@@ -241,3 +242,4 @@ export function applyTheme(theme) {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
 }
+installCustomSelects();

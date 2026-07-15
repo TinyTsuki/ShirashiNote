@@ -26,7 +26,7 @@
     color: var(--text);
     background: var(--chrome);
     font-family: "Nunito", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
 }
 
 * {
@@ -106,7 +106,7 @@ button:disabled {
 
 .boot-state strong {
     color: var(--text);
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
 }
 
 .boot-state span {
@@ -188,7 +188,7 @@ button:disabled {
     border: 1px solid var(--mint);
     border-radius: 999px;
     color: var(--accent);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 600;
     line-height: 1;
     padding: 2px 6px;
@@ -215,7 +215,7 @@ button:disabled {
 
 .brand-text {
     color: var(--text);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     letter-spacing: 0.5px;
 }
@@ -224,7 +224,7 @@ button:disabled {
     align-items: center;
     color: var(--title-text, var(--text));
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 8px;
     letter-spacing: 0.5px;
@@ -284,7 +284,7 @@ button:disabled {
 .sidebar-label {
     color: var(--muted);
     display: block;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     letter-spacing: 0.08em;
     margin: 0 0 8px 10px;
@@ -305,14 +305,14 @@ button:disabled {
 .sidebar-sticker strong {
     color: var(--accent);
     display: block;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
 }
 
 .sidebar-sticker span {
     color: var(--muted);
     display: block;
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     line-height: 1.5;
     margin-top: 4px;
 }
@@ -332,7 +332,7 @@ button:disabled {
     box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent);
     color: #fff;
     display: flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 8px;
     height: 34px;
@@ -375,7 +375,7 @@ button:disabled {
     border-radius: var(--radius-sm);
     color: var(--nav-text, var(--muted));
     display: flex;
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 8px;
     justify-content: space-between;
@@ -398,7 +398,7 @@ button:disabled {
     border-radius: 999px;
     color: var(--muted);
     flex-shrink: 0;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     line-height: 1;
     padding: 2px 6px;
@@ -415,7 +415,7 @@ button:disabled {
 }
 
 .nav-tools .nav-btn {
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     min-height: 42px;
 }
 
@@ -443,7 +443,7 @@ button:disabled {
     align-items: baseline;
     display: flex;
     flex-wrap: wrap;
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 8px;
     margin: 0;
@@ -451,7 +451,7 @@ button:disabled {
 
 .page-stats {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 500;
 }
 
@@ -507,7 +507,7 @@ button:disabled {
     border: 0;
     color: var(--input-text, var(--text));
     flex: 1 1 auto;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     line-height: 1.4;
     min-width: 0;
     outline: 0;
@@ -533,7 +533,7 @@ button:disabled {
     box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent);
     color: #fff;
     display: inline-flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 6px;
     min-height: 34px;
@@ -554,7 +554,7 @@ button:disabled {
     border-radius: 8px;
     color: var(--accent);
     display: inline-flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 8px;
     min-height: 30px;
@@ -586,7 +586,7 @@ button:disabled {
     color: var(--muted);
     display: flex;
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     justify-content: space-between;
     margin-top: 8px;
     padding-top: 10px;
@@ -612,7 +612,7 @@ button:disabled {
     border-radius: 4px;
     color: var(--text);
     font-family: ui-monospace, Consolas, monospace;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     padding: 1px 4px;
 }
 
@@ -625,7 +625,7 @@ button:disabled {
 .footer-link {
     background: transparent;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 600;
     transition: color 0.14s ease;
 }
@@ -642,7 +642,7 @@ button:disabled {
     align-items: center;
     color: var(--accent);
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 900;
     gap: 8px;
     letter-spacing: 0.5px;
@@ -724,7 +724,7 @@ button:disabled {
     color: var(--accent);
     cursor: pointer;
     display: inline-flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     gap: 4px;
     line-height: 1.2;
     padding: 2px 8px;
@@ -735,7 +735,7 @@ button:disabled {
 }
 
 .sub-fold-icon {
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1;
 }
 
@@ -813,7 +813,7 @@ button:disabled {
 }
 
 .todo-sub-title {
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     font-weight: 600;
     line-height: 1.35;
     word-break: break-word;
@@ -821,7 +821,7 @@ button:disabled {
 
 .todo-sub-detail {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     line-height: 1.4;
     margin-top: 2px;
 }
@@ -850,17 +850,17 @@ button:disabled {
 }
 
 .todo-sub-row .check-btn.done {
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
 }
 
 .todo-sub-row .todo-tool-link {
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     padding: 2px 4px;
 }
 
 .editor-parent-hint {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     margin-bottom: 8px;
     padding: 6px 10px;
     border-radius: 8px;
@@ -924,7 +924,7 @@ button:disabled {
 .dock-sub-title {
     color: var(--dock-readable-text, var(--text));
     flex: 1;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     line-height: 1.35;
     min-width: 0;
     overflow: hidden;
@@ -946,7 +946,7 @@ button:disabled {
 
 .dock-sub-detail {
     color: var(--dock-readable-muted, var(--muted));
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     line-height: 1.35;
     margin-top: 2px;
 }
@@ -1034,14 +1034,14 @@ button:disabled {
 
 .dock-priority-mark {
     flex-shrink: 0;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1;
 }
 
 .dock-list .deadline.overdue {
     border: 0;
     color: var(--urgent);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     padding: 0;
 }
 
@@ -1095,7 +1095,7 @@ button:disabled {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 900;
 }
 
@@ -1113,7 +1113,7 @@ button:disabled {
 }
 
 .todo-title strong {
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     line-height: 1.5;
     word-break: break-word;
@@ -1126,7 +1126,7 @@ button:disabled {
 
 .todo-detail {
     color: color-mix(in srgb, var(--muted) 90%, transparent);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1.55;
     margin-top: 2px;
     word-break: break-word;
@@ -1156,7 +1156,7 @@ button:disabled {
     background: transparent;
     color: var(--accent);
     display: inline-flex;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     margin-top: 3px;
     padding: 1px 0;
@@ -1191,7 +1191,7 @@ button:disabled {
     background: transparent;
     border-radius: 6px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 600;
     padding: 4px 6px;
     transition: background-color 0.14s ease, color 0.14s ease;
@@ -1231,7 +1231,7 @@ button:disabled {
 }
 
 .priority-tag {
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 800;
 }
 
@@ -1244,7 +1244,7 @@ button:disabled {
     border: 1px solid var(--card-border);
     border-radius: 6px;
     color: var(--muted);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 600;
     padding: 2px 6px;
 }
@@ -1252,7 +1252,7 @@ button:disabled {
 .todo-badge {
     border: 1px solid transparent;
     border-radius: 6px;
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 700;
     padding: 2px 6px;
 }
@@ -1351,7 +1351,7 @@ button:disabled {
 }
 
 .todo-detail-dialog h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     line-height: 1.35;
     margin: 0;
     word-break: break-word;
@@ -1359,7 +1359,7 @@ button:disabled {
 
 .todo-detail-dialog p {
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     line-height: 1.7;
     margin: 0;
     white-space: pre-wrap;
@@ -1370,7 +1370,7 @@ button:disabled {
     color: var(--muted);
     display: flex;
     flex-wrap: wrap;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     gap: 6px;
 }
 
@@ -1404,7 +1404,7 @@ button:disabled {
     border-radius: 6px;
     color: var(--accent);
     display: inline-flex;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 900;
     height: 20px;
     padding: 0 6px;
@@ -1430,13 +1430,13 @@ button:disabled {
 
 .empty-state strong {
     color: var(--text);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     margin-top: 12px;
 }
 
 .empty-state span {
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     margin-top: 4px;
     max-width: 280px;
 }
@@ -1476,7 +1476,7 @@ button:disabled {
     border-radius: var(--radius-sm);
     color: var(--muted);
     display: flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 8px;
     padding: 8px 10px;
@@ -1507,7 +1507,7 @@ button:disabled {
     color: var(--muted);
     display: flex;
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     justify-content: space-between;
     min-height: 40px;
     padding: 0 16px;
@@ -1524,7 +1524,7 @@ button:disabled {
     border: 1px solid var(--card-border);
     border-radius: var(--radius-sm);
     color: var(--text);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 700;
     padding: 8px 14px;
 }
@@ -1553,7 +1553,7 @@ button:disabled {
     border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--card-border));
     border-radius: var(--radius-sm);
     color: var(--accent);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 700;
     padding: 7px 12px;
 }
@@ -1594,7 +1594,7 @@ button:disabled {
     align-items: center;
     color: var(--text);
     display: flex;
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     font-weight: 900;
     gap: 8px;
     margin: 18px 0;
@@ -1602,7 +1602,7 @@ button:disabled {
 
 .section-title.muted-title {
     color: var(--muted);
-    font-size: 15px;
+    font-size: calc(15px * var(--content-font-scale, 1));
 }
 
 .theme-grid,
@@ -1623,7 +1623,7 @@ button:disabled {
 
 .theme-group-title {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     letter-spacing: 0.04em;
     margin: 0 0 10px;
@@ -1648,7 +1648,7 @@ button:disabled {
 .theme-card-desc {
     color: var(--muted);
     display: block;
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     margin-top: 2px;
 }
 
@@ -1681,7 +1681,7 @@ button:disabled {
 
 .theme-accent {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     margin-top: 4px;
     text-transform: uppercase;
 }
@@ -1726,7 +1726,7 @@ button:disabled {
     border-radius: 10px;
     color: var(--muted);
     display: inline-flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 6px;
     min-height: 36px;
@@ -1749,7 +1749,7 @@ button:disabled {
 .holiday-toolbar > div > span {
     color: var(--muted);
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     margin-top: 5px;
 }
 
@@ -1766,7 +1766,7 @@ button:disabled {
 .holiday-year-picker button {
     border-radius: 8px;
     color: var(--muted);
-    font-size: 22px;
+    font-size: calc(22px * var(--content-font-scale, 1));
     height: 30px;
     width: 32px;
 }
@@ -1822,7 +1822,7 @@ button:disabled {
 }
 
 .holiday-sub-icon {
-    font-size: 22px;
+    font-size: calc(22px * var(--content-font-scale, 1));
 }
 
 .holiday-sub-copy {
@@ -1833,7 +1833,7 @@ button:disabled {
 .holiday-sub-copy small {
     color: var(--muted);
     display: block;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1.4;
     margin-top: 3px;
 }
@@ -1844,7 +1844,7 @@ button:disabled {
     border-radius: 10px;
     color: var(--muted);
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     gap: 7px;
     margin-top: 0;
     padding: 8px 10px;
@@ -1868,7 +1868,7 @@ button:disabled {
 }
 
 .holiday-events h3 {
-    font-size: 15px;
+    font-size: calc(15px * var(--content-font-scale, 1));
 }
 
 .holiday-event-toolbar {
@@ -1883,7 +1883,7 @@ button:disabled {
 .holiday-reminder-editor header span {
     color: var(--muted);
     display: block;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     margin-top: 3px;
 }
 
@@ -1937,14 +1937,14 @@ button:disabled {
 }
 
 .holiday-event time strong {
-    font-size: 15px;
+    font-size: calc(15px * var(--content-font-scale, 1));
 }
 
 .holiday-event time span,
 .holiday-event > div span {
     color: var(--muted);
     display: block;
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     margin-top: 2px;
 }
 
@@ -1956,7 +1956,7 @@ button:disabled {
 .holiday-event-copy small {
     color: var(--accent-strong, var(--accent));
     display: block;
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     margin-top: 4px;
 }
 
@@ -1968,7 +1968,7 @@ button:disabled {
     background: color-mix(in srgb, var(--accent) 10%, var(--panel));
     border-radius: 999px;
     color: var(--accent-strong, var(--accent));
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-style: normal;
     padding: 4px 7px;
     white-space: nowrap;
@@ -1984,7 +1984,7 @@ button:disabled {
     border: 1px solid var(--line);
     border-radius: 8px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     padding: 5px 7px;
     white-space: nowrap;
 }
@@ -2017,7 +2017,7 @@ button:disabled {
     align-items: center;
     color: var(--text);
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     gap: 5px;
     white-space: nowrap;
 }
@@ -2113,7 +2113,7 @@ button:disabled {
     border-radius: 8px;
     color: var(--muted);
     flex: 0 0 auto;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     min-height: 32px;
     padding: 6px 11px;
@@ -2190,7 +2190,7 @@ button:disabled {
 
 .holiday-overview-card > time {
     color: var(--accent);
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
     font-weight: 900;
 }
 
@@ -2206,7 +2206,7 @@ button:disabled {
 .holiday-overview-card > div span,
 .holiday-overview-card > em {
     color: var(--muted);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-style: normal;
 }
 
@@ -2222,7 +2222,7 @@ button:disabled {
     background: transparent;
     border-radius: 7px;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     min-height: 28px;
     padding: 5px 8px;
@@ -2260,13 +2260,13 @@ button:disabled {
 }
 
 .holiday-detail-card h3 {
-    font-size: 16px;
+    font-size: calc(16px * var(--content-font-scale, 1));
     margin: 0;
 }
 
 .holiday-detail-card header em {
     color: var(--accent);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-style: normal;
     font-weight: 800;
 }
@@ -2290,12 +2290,12 @@ button:disabled {
 .holiday-detail-grid span,
 .holiday-series > strong {
     color: var(--muted);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
 }
 
 .holiday-detail-grid strong {
     color: var(--text);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
 }
 
 .holiday-series {
@@ -2316,7 +2316,7 @@ button:disabled {
     border: 1px solid var(--line);
     border-radius: 999px;
     color: var(--text);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     padding: 5px 8px;
 }
 
@@ -2445,7 +2445,7 @@ button:disabled {
 .setting-hint {
     color: var(--muted);
     display: block;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     line-height: 1.55;
     min-height: 0;
 }
@@ -2459,13 +2459,13 @@ button:disabled {
 .setting-line span,
 .setting-line strong {
     color: var(--text);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
 }
 
 .setting-group-title {
     color: var(--text);
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
     margin: 0;
 }
@@ -2575,7 +2575,7 @@ button:disabled {
     border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
     border-radius: 10px;
     color: var(--text);
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     font-weight: 800;
     outline: 0;
     padding: 12px 14px;
@@ -2622,7 +2622,7 @@ button:disabled {
     border: 0;
     border-radius: 6px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     padding: 6px 12px;
 }
@@ -2641,7 +2641,7 @@ button:disabled {
 .editor-markdown-hint,
 .editor-preview-empty {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
 }
 
 .editor-markdown-preview {
@@ -2657,7 +2657,7 @@ button:disabled {
 }
 
 .editor-markdown-preview > h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     line-height: 1.4;
     margin: 0;
 }
@@ -2825,6 +2825,7 @@ html.sticky-root body,
     margin: 0;
     min-height: 0;
     overflow: hidden;
+    position: relative;
     width: 100%;
 }
 
@@ -2861,7 +2862,7 @@ html.sticky-root body,
     align-items: center;
     color: var(--accent);
     display: inline-flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 5px;
     letter-spacing: .04em;
@@ -2908,7 +2909,7 @@ html.sticky-root body,
 
 .sticky-title-only {
     color: var(--text);
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     font-weight: 800;
     line-height: 1.5;
     max-width: 100%;
@@ -2916,7 +2917,7 @@ html.sticky-root body,
 
 .sticky-heading {
     color: var(--text);
-    font-size: 17px;
+    font-size: calc(17px * var(--content-font-scale, 1));
     font-weight: 800;
     line-height: 1.45;
 }
@@ -2933,7 +2934,7 @@ html.sticky-root body,
 
 .sticky-detail {
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     line-height: 1.58;
 }
 
@@ -2953,7 +2954,7 @@ html.sticky-root body,
     color: var(--muted);
     display: flex;
     flex-wrap: wrap;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     gap: 6px;
     min-width: 0;
 }
@@ -2977,7 +2978,7 @@ html.sticky-root body,
     color: var(--accent);
     display: inline-flex;
     flex: 0 0 auto;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 4px;
     min-height: 26px;
@@ -3067,21 +3068,21 @@ html.sticky-root body,
 
 .recurring-card h3 {
     color: var(--text);
-    font-size: 15px;
+    font-size: calc(15px * var(--content-font-scale, 1));
     line-height: 1.45;
     margin: 4px 0 0;
 }
 
 .recurring-kicker {
     color: var(--accent);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     letter-spacing: .06em;
 }
 
 .recurring-detail {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     line-height: 1.55;
 }
 
@@ -3090,7 +3091,7 @@ html.sticky-root body,
     color: var(--muted);
     display: flex;
     flex-wrap: wrap;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     gap: 7px 12px;
     margin-top: auto;
 }
@@ -3116,7 +3117,7 @@ html.sticky-root body,
 
 .recurring-empty span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
 }
 
 .todo-source-tag {
@@ -3210,7 +3211,7 @@ html.sticky-root body,
     background: color-mix(in srgb, var(--accent) 14%, var(--card));
     border-radius: 12px;
     display: flex;
-    font-size: 22px;
+    font-size: calc(22px * var(--content-font-scale, 1));
     height: 42px;
     justify-content: center;
     width: 42px;
@@ -3223,13 +3224,13 @@ html.sticky-root body,
 
 .recurring-intro strong {
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     margin-bottom: 3px;
 }
 
 .recurring-intro > div > span {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1.45;
 }
 
@@ -3237,7 +3238,7 @@ html.sticky-root body,
     align-items: center;
     color: var(--accent);
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 6px;
 }
@@ -3265,7 +3266,7 @@ html.sticky-root body,
 
 .recurring-cycle-head small {
     color: var(--muted);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 500;
     margin-top: 2px;
 }
@@ -3280,7 +3281,7 @@ html.sticky-root body,
 .recurring-editor-body .two-col label {
     color: var(--muted);
     display: grid;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 6px;
 }
@@ -3329,7 +3330,7 @@ html.sticky-root body,
     border-radius: 9px;
     color: var(--muted);
     cursor: pointer;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     padding: 9px;
     text-align: center;
 }
@@ -3361,7 +3362,7 @@ html.sticky-root body,
     border: 1px solid color-mix(in srgb, var(--urgent) 34%, var(--line));
     border-radius: 9px;
     color: var(--urgent);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     padding: 9px 11px;
 }
 
@@ -3378,7 +3379,7 @@ html.sticky-root body,
 
 .todo-detail-preview {
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     line-height: 1.7;
 }
 
@@ -3418,7 +3419,7 @@ html.sticky-root body,
     align-items: center;
     color: #8d929b;
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 6px;
 }
@@ -3437,7 +3438,7 @@ html.sticky-root body,
     align-items: center;
     color: var(--text);
     display: inline-flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 600;
     gap: 8px;
 }
@@ -3455,7 +3456,7 @@ html.sticky-root body,
 
 .field span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
 }
 
 .field input,
@@ -3493,7 +3494,7 @@ html.sticky-root body,
     border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
     border-radius: 9px;
     color: var(--accent-strong, var(--accent));
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     min-width: 44px;
     padding: 0 8px;
@@ -3513,7 +3514,7 @@ html.sticky-root body,
     border: 0;
     border-radius: 0;
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     min-width: 42px;
     padding: 0 8px;
@@ -3588,20 +3589,20 @@ html.sticky-root body,
 }
 
 .lunar-picker-dialog header strong {
-    font-size: 16px;
+    font-size: calc(16px * var(--content-font-scale, 1));
 }
 
 .lunar-picker-dialog header span,
 .lunar-leap small {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     margin-top: 3px;
 }
 
 .lunar-picker-dialog header button {
     border-radius: 8px;
     color: var(--muted);
-    font-size: 20px;
+    font-size: calc(20px * var(--content-font-scale, 1));
     height: 28px;
     width: 28px;
 }
@@ -3616,7 +3617,7 @@ html.sticky-root body,
 .lunar-picker-fields label {
     color: var(--muted);
     display: grid;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     gap: 5px;
 }
 
@@ -3637,7 +3638,7 @@ html.sticky-root body,
     border-radius: 10px;
     color: var(--text);
     display: grid;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     gap: 7px;
     grid-template-columns: auto auto 1fr;
     padding: 8px 10px;
@@ -3650,13 +3651,13 @@ html.sticky-root body,
 
 .lunar-picker-result {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     margin-top: 12px;
 }
 
 .lunar-picker-error {
     color: #d14343;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     min-height: 18px;
     padding-top: 4px;
 }
@@ -3784,7 +3785,7 @@ html.sticky-root body,
 
 .reminder-state-badge {
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3810,12 +3811,12 @@ html.sticky-root body,
 .reminder-rule-phrase,
 .reminder-rule-foot > span {
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
 }
 
 .reminder-panel-hint {
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     line-height: 1.55;
     margin: -2px 0 2px;
 }
@@ -3834,7 +3835,7 @@ html.sticky-root body,
     border-radius: var(--radius-sm);
     color: var(--text);
     display: inline-flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 4px;
     min-height: 28px;
@@ -3866,7 +3867,7 @@ html.sticky-root body,
     background: var(--accent-soft);
     color: var(--accent);
     display: inline-flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 5px;
     justify-content: center;
@@ -3906,7 +3907,7 @@ html.sticky-root body,
     border-radius: var(--radius-sm);
     color: var(--muted);
     display: inline-flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 600;
     gap: 6px;
     height: 34px;
@@ -3918,7 +3919,7 @@ html.sticky-root body,
     align-items: center;
     display: inline-flex;
     flex: 0 0 auto;
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
     line-height: 1;
 }
 
@@ -3974,7 +3975,7 @@ html.sticky-root body,
     border-radius: var(--radius-sm);
     box-shadow: 0 8px 14px color-mix(in srgb, var(--accent) 18%, transparent);
     color: #fff;
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
     font-weight: 900;
     min-height: 36px;
     min-width: 104px;
@@ -4042,7 +4043,7 @@ html.sticky-root body,
 
 .dock-title-center {
     color: var(--accent);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 800;
     left: 50%;
     letter-spacing: 0.02em;
@@ -4059,7 +4060,7 @@ html.sticky-root body,
 }
 
 .dock-title-center .dock-title-count {
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     font-weight: 900;
     line-height: 1;
 }
@@ -4075,7 +4076,7 @@ html.sticky-root body,
 
 .dock-title .brand-text {
     color: var(--accent);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     font-weight: 900;
     letter-spacing: 0.06em;
     line-height: 1;
@@ -4101,7 +4102,7 @@ html.sticky-root body,
     box-shadow: 0 8px 24px rgba(107, 79, 79, 0.10);
     color: var(--text);
     display: flex;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 8px;
     left: 50%;
@@ -4582,7 +4583,7 @@ select {
 .close-dialog strong,
 .confirm-dialog strong {
     display: block;
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     margin-bottom: 8px;
 }
 
@@ -4597,7 +4598,7 @@ select {
     align-items: center;
     color: var(--text);
     display: inline-flex;
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
     font-weight: 700;
     gap: 8px;
     margin: 0 0 18px;
@@ -4612,7 +4613,7 @@ select {
     box-shadow: 0 8px 32px rgba(107, 79, 79, 0.12);
     color: var(--text);
     display: flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     gap: 10px;
     max-width: 360px;
     opacity: 0;
@@ -4632,21 +4633,21 @@ select {
 
 .app-toast-emoji {
     flex-shrink: 0;
-    font-size: 18px;
+    font-size: calc(18px * var(--content-font-scale, 1));
     line-height: 1;
 }
 
 .app-toast-copy strong {
     color: var(--text);
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 800;
 }
 
 .app-toast-copy span {
     color: var(--muted);
     display: block;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1.45;
     margin-top: 2px;
 }
@@ -4898,13 +4899,13 @@ html.reminder-root body.reminder-window-page {
 }
 
 .reminder-copy strong {
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
     line-height: 1.25;
 }
 
 .reminder-copy span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     line-height: 1.35;
 }
 
@@ -4922,7 +4923,7 @@ html.reminder-root body.reminder-window-page {
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     display: inline-flex;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 700;
     height: 30px;
     justify-content: center;
@@ -4955,7 +4956,7 @@ html.reminder-root body.reminder-window-page {
     border: 1px dashed var(--card-border, var(--line));
     border-radius: 12px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     max-width: 720px;
     padding: 18px;
 }
@@ -5025,13 +5026,13 @@ html.reminder-root body.reminder-window-page {
 
 .custom-theme-head strong {
     color: var(--text);
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
 }
 
 .custom-theme-head span,
 .custom-theme-form label > span {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
 }
 
 .custom-theme-form {
@@ -5118,7 +5119,7 @@ html.reminder-root body.reminder-window-page {
     align-items: center;
     color: var(--accent);
     display: flex;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     font-weight: 800;
     gap: 7px;
     letter-spacing: .03em;
@@ -5172,7 +5173,7 @@ html.reminder-root body.reminder-window-page {
 
 .reminder-copy strong {
     color: var(--text);
-    font-size: 14px;
+    font-size: calc(14px * var(--content-font-scale, 1));
     line-height: 1.35;
     white-space: nowrap;
 }
@@ -5182,7 +5183,7 @@ html.reminder-root body.reminder-window-page {
     -webkit-line-clamp: 2;
     color: var(--muted);
     display: -webkit-box;
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     line-height: 1.45;
     white-space: normal;
 }
@@ -5198,7 +5199,7 @@ html.reminder-root body.reminder-window-page {
 
 .reminder-countdown {
     color: var(--muted);
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     white-space: nowrap;
 }
 
@@ -5281,7 +5282,7 @@ button.deadline {
 
 .dock-list .todo-title strong {
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     line-height: 1.2;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5292,7 +5293,7 @@ button.deadline {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     display: -webkit-box;
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1.3;
     margin-top: 1px;
     overflow: hidden;
@@ -5306,7 +5307,7 @@ button.deadline {
 
 .dock-list .todo-detail-toggle {
     color: var(--dock-readable-text, var(--accent));
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
 }
 
 .dock-list .todo-copy {
@@ -5322,7 +5323,7 @@ button.deadline {
 }
 
 .dock-list .deadline {
-    font-size: 9px;
+    font-size: calc(9px * var(--content-font-scale, 1));
     min-height: 0;
     padding: 1px 4px;
 }
@@ -5349,7 +5350,7 @@ button.deadline {
     border-radius: 8px;
     color: var(--text);
     cursor: default;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 700;
     padding: 8px 10px;
     text-align: left;
@@ -5758,14 +5759,14 @@ input::-webkit-calendar-picker-indicator {
 
 .setting-card > header > strong {
     color: var(--text);
-    font-size: 13px;
+    font-size: calc(13px * var(--content-font-scale, 1));
 }
 
 .setting-card > header > span,
 .setting-toggle small,
 .notification-test-line > div:first-child > span {
     color: var(--muted);
-    font-size: 10px;
+    font-size: calc(10px * var(--content-font-scale, 1));
     line-height: 1.5;
 }
 
@@ -5785,7 +5786,7 @@ input::-webkit-calendar-picker-indicator {
 
 .setting-toggle strong {
     color: var(--text);
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
 }
 
 .notification-test-line {
@@ -5803,6 +5804,590 @@ input::-webkit-calendar-picker-indicator {
 .settings-save-state {
     color: var(--accent);
     font-weight: 700;
+}
+
+.settings-save-state[data-save-state="saving"] {
+    opacity: .72;
+}
+
+.settings-save-state[data-save-state="error"] {
+    color: var(--urgent);
+}
+
+/* Scaled layouts use the post-scale logical width instead of physical media queries. */
+:root[data-ui-layout="compact"] .body-grid,
+:root[data-ui-layout="narrow"] .body-grid {
+    grid-template-columns: 168px minmax(0, 1fr);
+}
+
+:root[data-ui-layout="compact"] .content-head,
+:root[data-ui-layout="narrow"] .content-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+}
+
+:root[data-ui-layout="compact"] .head-actions,
+:root[data-ui-layout="narrow"] .head-actions {
+    margin-left: 0;
+    min-width: 0;
+    width: 100%;
+}
+
+:root[data-ui-layout="narrow"] .body-grid {
+    grid-template-columns: 146px minmax(0, 1fr);
+}
+
+:root[data-ui-layout="narrow"] .sidebar {
+    padding: 8px;
+}
+
+:root[data-ui-layout="narrow"] .content {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.page-title {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.page-title > :first-child,
+.page-title {
+    word-break: keep-all;
+}
+
+.head-actions .create-btn-inline {
+    white-space: nowrap;
+}
+
+/* Themeable select replacement; the native element remains the form value source. */
+.custom-select {
+    display: block;
+    min-width: 0;
+    position: relative;
+    width: 100%;
+}
+
+.custom-select-native {
+    height: 1px !important;
+    opacity: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    position: absolute !important;
+    width: 1px !important;
+}
+
+.custom-select-control {
+    align-items: center;
+    background: var(--input, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--card-border, var(--line)));
+    border-radius: var(--radius-sm);
+    color: var(--input-text, var(--text));
+    display: flex;
+    font-weight: 600;
+    gap: 10px;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 7px 10px;
+    text-align: left;
+    width: 100%;
+}
+
+.custom-select-control:hover,
+.custom-select-control[aria-expanded="true"],
+.custom-select-control:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    outline: 0;
+}
+
+.custom-select-chevron {
+    border-bottom: 2px solid currentColor;
+    border-right: 2px solid currentColor;
+    color: var(--accent);
+    flex: 0 0 auto;
+    height: 7px;
+    margin: -3px 3px 0 0;
+    transform: rotate(45deg);
+    transform-origin: center;
+    transition: transform .18s ease, margin .18s ease;
+    width: 7px;
+}
+
+.custom-select-control[aria-expanded="true"] .custom-select-chevron {
+    margin: 3px 3px 0 0;
+    transform: rotate(225deg);
+}
+
+.custom-select-popover {
+    background: color-mix(in srgb, var(--card, var(--bg)) 97%, var(--accent) 3%);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--card-border, var(--line)));
+    border-radius: 11px;
+    box-shadow: 0 16px 42px color-mix(in srgb, var(--text) 18%, transparent);
+    overflow: auto;
+    padding: 5px;
+    position: fixed;
+    z-index: 2200;
+}
+
+.custom-select-popover::-webkit-scrollbar,
+.schedule-picker-dialog::-webkit-scrollbar,
+.lunar-picker-dialog::-webkit-scrollbar {
+    height: 10px;
+    width: 10px;
+}
+
+.custom-select-popover::-webkit-scrollbar-track,
+.schedule-picker-dialog::-webkit-scrollbar-track,
+.lunar-picker-dialog::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.custom-select-popover::-webkit-scrollbar-thumb,
+.schedule-picker-dialog::-webkit-scrollbar-thumb,
+.lunar-picker-dialog::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--scroll, var(--accent)) 68%, transparent);
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+}
+
+.custom-select-popover::-webkit-scrollbar-thumb:hover,
+.schedule-picker-dialog::-webkit-scrollbar-thumb:hover,
+.lunar-picker-dialog::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--scroll, var(--accent)) 88%, transparent);
+    background-clip: content-box;
+}
+
+.custom-select-option {
+    align-items: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--text);
+    display: flex;
+    font-weight: 600;
+    gap: 10px;
+    justify-content: space-between;
+    min-height: 34px;
+    padding: 6px 9px;
+    text-align: left;
+    width: 100%;
+}
+
+.custom-select-option:hover,
+.custom-select-option:focus-visible,
+.custom-select-option.selected {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 20%, transparent);
+    color: var(--accent-strong, var(--accent));
+    outline: 0;
+}
+
+/* Unified Gregorian/lunar scheduler. */
+.lunar-date-field {
+    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.schedule-picker-trigger {
+    align-items: center;
+    background: var(--input, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--card-border, var(--line)));
+    border-radius: var(--radius-sm);
+    color: var(--input-text, var(--text));
+    display: flex;
+    font-weight: 600;
+    gap: 8px;
+    justify-content: space-between;
+    min-height: 38px;
+    padding: 8px 10px;
+    text-align: left;
+    width: 100%;
+}
+
+.schedule-picker-trigger [data-schedule-display] {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.schedule-picker-trigger.empty {
+    color: var(--placeholder, var(--muted));
+    font-weight: 500;
+}
+
+.schedule-picker-trigger:hover,
+.schedule-picker-trigger:focus-visible {
+    background: var(--input, var(--panel));
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    color: var(--text);
+    outline: 0;
+}
+
+.schedule-picker-icon {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 6px;
+    color: var(--accent);
+    display: inline-flex;
+    height: 22px;
+    justify-content: center;
+    width: 22px;
+}
+
+.schedule-picker-icon svg {
+    fill: none;
+    height: 14px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+    width: 14px;
+}
+
+.lunar-date-field > .lunar-date-button {
+    align-items: center;
+    display: inline-flex;
+    gap: 3px;
+    justify-content: center;
+    min-width: 56px;
+    white-space: nowrap;
+}
+
+.schedule-picker-layer {
+    align-items: center;
+    background: rgba(20, 24, 28, .34);
+    display: flex;
+    inset: 0;
+    justify-content: center;
+    padding: 16px;
+    border-radius: inherit;
+    overflow: hidden;
+    position: absolute;
+    z-index: 2100;
+}
+
+.schedule-picker-dialog {
+    background: var(--card, var(--bg));
+    border: 1px solid var(--card-border, var(--line));
+    border-radius: 16px;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, .22);
+    color: var(--text);
+    max-height: calc(100% - 32px);
+    max-width: 390px;
+    overflow: auto;
+    padding: 16px;
+    width: 100%;
+}
+
+.schedule-picker-dialog > header,
+.schedule-picker-nav,
+.schedule-picker-dialog > footer,
+.schedule-picker-time {
+    align-items: center;
+    display: flex;
+}
+
+.schedule-picker-dialog > header {
+    justify-content: space-between;
+}
+
+.schedule-picker-dialog > header div {
+    display: grid;
+    gap: 2px;
+}
+
+.schedule-picker-dialog > header span {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+}
+
+.schedule-picker-dialog > header button,
+.schedule-picker-nav > button {
+    background: var(--panel);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: calc(18px * var(--content-font-scale, 1));
+    height: 30px;
+    width: 30px;
+}
+
+.schedule-picker-nav {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: 30px 30px minmax(82px, 1fr) minmax(42px, auto) 30px 30px;
+    margin: 13px 0 8px;
+}
+
+.schedule-picker-nav > button {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.schedule-picker-nav > strong {
+    align-items: center;
+    display: flex;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.schedule-picker-year {
+    align-items: center;
+    background: var(--input, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+    border-radius: 8px;
+    display: flex;
+    min-width: 0;
+    padding-right: 7px;
+}
+
+.schedule-picker-year input {
+    background: transparent;
+    border: 0;
+    min-height: 28px;
+    min-width: 0;
+    outline: 0;
+    padding: 3px 2px 3px 8px;
+    width: 100%;
+}
+
+.schedule-picker-year:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.schedule-picker-weekdays,
+.schedule-picker-days {
+    display: grid;
+    gap: 3px;
+    grid-template-columns: repeat(7, 1fr);
+}
+
+.schedule-picker-weekdays span {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    padding: 4px;
+    text-align: center;
+}
+
+.schedule-picker-days button {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: var(--text);
+    min-height: 36px;
+    min-width: 0;
+}
+
+.schedule-picker-days button.outside {
+    color: color-mix(in srgb, var(--muted) 52%, transparent);
+}
+
+.schedule-picker-days button:hover {
+    background: var(--accent-soft);
+}
+
+.schedule-picker-days button.selected {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 800;
+}
+
+.schedule-picker-time {
+    background: var(--panel);
+    border-radius: 10px;
+    gap: 7px;
+    margin-top: 10px;
+    padding: 8px 10px;
+}
+
+.schedule-picker-time span {
+    color: var(--muted);
+    margin-right: auto;
+}
+
+.schedule-picker-time input {
+    background: var(--input);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    min-height: 32px;
+    padding: 4px;
+    text-align: center;
+    width: 54px;
+}
+
+.schedule-picker-time .custom-select {
+    width: 68px;
+}
+
+.schedule-picker-time .custom-select-control {
+    min-height: 32px;
+    padding: 4px 8px;
+}
+
+.schedule-picker-dialog > footer {
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.lunar-mode-icon {
+    align-items: center;
+    display: inline-flex;
+    height: 14px;
+    justify-content: center;
+    width: 14px;
+}
+
+.lunar-mode-icon svg {
+    fill: none;
+    height: 14px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+    width: 14px;
+}
+
+.schedule-picker-dialog > footer span {
+    flex: 1;
+}
+
+.schedule-clear-btn {
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--urgent) 34%, var(--line));
+    border-radius: 9px;
+    color: var(--urgent);
+    font-weight: 700;
+    min-height: 34px;
+    padding: 6px 11px;
+}
+
+.schedule-clear-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--urgent) 10%, transparent);
+}
+
+.lunar-picker-fields input:focus,
+.lunar-picker-fields select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    outline: 0;
+}
+
+.schedule-picker-layer,
+.lunar-picker-layer,
+.todo-detail-modal,
+.close-choice,
+.confirm-choice,
+.modal-layer {
+    border-radius: inherit;
+    overflow: hidden;
+    position: absolute;
+}
+
+@media (max-width: 520px) {
+    .schedule-picker-nav {
+        gap: 4px;
+        grid-template-columns: 28px 28px minmax(72px, 1fr) minmax(38px, auto) 28px 28px;
+    }
+
+    .schedule-picker-dialog > footer {
+        flex-wrap: wrap;
+    }
+
+    .schedule-picker-dialog > footer > span {
+        display: none;
+    }
+}
+
+/* Compact card actions live in a themed context menu. */
+.check-btn {
+    border-width: 2px;
+    height: 22px;
+    margin-top: 0;
+    width: 22px;
+}
+
+.check-btn:not(.done):hover {
+    background: var(--accent-soft);
+}
+
+.todo-menu-button {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: calc(12px * var(--content-font-scale, 1));
+    font-weight: 900;
+    height: 28px;
+    letter-spacing: 1px;
+    padding: 0 6px;
+}
+
+.todo-menu-button:hover,
+.todo-menu-button:focus-visible {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+    outline: 0;
+}
+
+.todo-context-menu {
+    background: color-mix(in srgb, var(--card, var(--bg)) 97%, var(--accent) 3%);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--card-border, var(--line)));
+    border-radius: 12px;
+    box-shadow: 0 18px 48px color-mix(in srgb, var(--text) 18%, transparent);
+    display: grid;
+    gap: 2px;
+    padding: 5px;
+    position: fixed;
+    width: 190px;
+    z-index: 2300;
+}
+
+.todo-context-title {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    overflow: hidden;
+    padding: 6px 9px 7px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.todo-context-menu button {
+    align-items: center;
+    background: transparent;
+    border-radius: 8px;
+    color: var(--text);
+    display: grid;
+    font-weight: 650;
+    gap: 8px;
+    grid-template-columns: 20px 1fr;
+    min-height: 34px;
+    padding: 6px 9px;
+    text-align: left;
+}
+
+.todo-context-menu button:hover,
+.todo-context-menu button:focus-visible {
+    background: var(--accent-soft);
+    color: var(--accent-strong, var(--accent));
+    outline: 0;
+}
+
+.todo-context-menu button.danger:hover,
+.todo-context-menu button.danger:focus-visible {
+    background: color-mix(in srgb, var(--urgent) 12%, transparent);
+    color: var(--urgent);
+}
+
+.todo-context-separator {
+    border-top: 1px solid var(--card-border, var(--line));
+    margin: 3px 5px;
 }
 
 @media (max-width: 560px) {
@@ -5870,7 +6455,7 @@ input::-webkit-calendar-picker-indicator {
     color: var(--text, #6B4F4F);
     display: grid;
     flex-shrink: 0;
-    font-size: 12px;
+    font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 600;
     gap: 8px;
     grid-template-columns: 20px minmax(0, 1fr) 14px;
@@ -5917,7 +6502,7 @@ input::-webkit-calendar-picker-indicator {
 
 .tray-menu-state {
     color: var(--accent);
-    font-size: 11px;
+    font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 900;
     text-align: center;
 }

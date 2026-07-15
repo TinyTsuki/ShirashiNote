@@ -379,8 +379,7 @@ export function scheduleFieldMarkup(id, value, allDay, lunarLabel = "农历", so
     const hint = allDay ? SCHEDULE_DATE_HINT : SCHEDULE_DATETIME_HINT;
     const valueText = toLocalInput(value, allDay);
     const safe = valueText.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-    const emptyClass = valueText ? "" : " empty";
-    return `<span class="lunar-date-field"><span class="schedule-control${emptyClass}" data-placeholder="${hint}"><input id="${id}" type="${type}" class="schedule-input" autocomplete="off" lang="en-CA" title="${hint}" value="${safe}"/></span><span class="date-mode-actions"><button class="solar-date-button" data-solar-target="${id}" type="button">${solarLabel}</button><button class="lunar-date-button" data-lunar-target="${id}" type="button">${lunarLabel}</button></span></span>`;
+    return `<span class="lunar-date-field"><span class="schedule-control"><input id="${id}" type="hidden" class="schedule-input" data-schedule-kind="${type}" data-empty-label="${hint}" value="${safe}"/><button class="schedule-picker-trigger solar-date-button${valueText ? "" : " empty"}" data-solar-target="${id}" type="button" title="${solarLabel}"><span data-schedule-display>${hint}</span><span class="schedule-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></svg></span></button></span><button class="lunar-date-button" data-lunar-target="${id}" type="button"><span class="lunar-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg></span>${lunarLabel}</button></span>`;
 }
 
 /** @deprecated 使用 fromScheduleInput */
@@ -787,7 +786,8 @@ async function mockCall(fullName, ...args) {
     if (name === "SettingsViewState") return {Settings: mockSettings, I18N: {}};
     if (name === "LocaleBundle") return {};
     if (name === "ListRecurringTasks") return mockRecurringTasks;
-    if (name === "HideAuxWindow" || name === "ResizeSettingsWindow") return null;
+    if (name === "HideAuxWindow") return null;
+    if (name === "IsMainMaximised") return false;
     if (name === "HolidayState") return mockHolidayState(Number(args[0]) || new Date().getFullYear());
     if (name === "HolidaySeries") {
         const key = String(args[0] || "");

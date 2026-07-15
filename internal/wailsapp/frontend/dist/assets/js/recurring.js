@@ -83,7 +83,8 @@ function endOption(value, selected, label) {
 }
 
 function lunarInput(id, type, inputValue, required = false) {
-    return `<span class="lunar-date-field"><input id="${id}" type="${type}" value="${escapeAttr(inputValue)}" ${required ? "required" : ""}/><span class="date-mode-actions"><button class="solar-date-button" data-solar-target="${id}" type="button">${t("solar.button", "公历")}</button><button class="lunar-date-button" data-lunar-target="${id}" type="button">${t("lunar.button", "农历")}</button></span></span>`;
+    const hint = type === "date" ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm";
+    return `<span class="lunar-date-field"><span class="schedule-control"><input id="${id}" type="hidden" data-schedule-kind="${type}" data-empty-label="${hint}" data-required="${required ? "true" : "false"}" value="${escapeAttr(inputValue)}"/><button class="schedule-picker-trigger solar-date-button${inputValue ? "" : " empty"}" data-solar-target="${id}" type="button"><span data-schedule-display>${hint}</span><span class="schedule-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></svg></span></button></span><button class="lunar-date-button" data-lunar-target="${id}" type="button"><span class="lunar-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg></span>${t("lunar.button", "农历")}</button></span>`;
 }
 
 function recurringPreview() {
@@ -124,6 +125,11 @@ function bindEvents() {
 async function save(event) {
     event.preventDefault();
     syncFields();
+    if (!String(item.StartAt || "").trim()) {
+        errorText = t("recurring.start_required", "请选择循环开始时间");
+        render({skipSync: true});
+        return;
+    }
     const allDay = Boolean(item.AllDay);
     const recurrence = String(item.Recurrence || "daily");
     const payload = {

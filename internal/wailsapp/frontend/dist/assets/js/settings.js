@@ -8,7 +8,7 @@ import {
 } from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, langOptions, t} from "./i18n.js";
-import {normalizeAccessibility, syncAccessibilityFromSettings} from "./accessibility.mjs";
+import {normalizeAccessibility, shouldRebuildSettingsForAppearanceChange, syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -17,6 +17,8 @@ let i18n = {};
 let activeTab = "general";
 let saving = false;
 let saveQueued = false;
+let saveState = "saved";
+let rangeSaveTimer = 0;
 installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
@@ -51,7 +53,7 @@ function render(options = {}) {
       </div>
       <footer class="settings-footer">
         <span>${t("settings.footer_local", "所有设置自动保存，并仅保存在本机")}</span>
-        <span class="settings-save-state">${saving ? t("settings.saving", "正在保存…") : t("settings.saved", "已自动保存")}</span>
+        <span class="settings-save-state" data-save-state="${saveState}">${saveStateText()}</span>
       </footer>
       ${windowResizeHandlesMarkup()}
     </section>
@@ -140,7 +142,7 @@ function accessibilityTab() {
         <div class="setting-line range-line"><span>${t("settings.font_size", "字体大小")}</span><input id="uiFontSize" type="range" min="11" max="20" step="1" value="${preferences.fontSize}"/><strong>${preferences.fontSize}px</strong></div>
       </section>
       <section class="setting-card"><header><strong>${t("settings.accessibility_content", "辅助内容")}</strong><span>${t("settings.accessibility_content_hint", "控制主窗口左下角的每日一言。")}</span></header>
-        <label class="setting-toggle"><input class="check-input" type="checkbox" id="showDailyQuote" ${showDailyQuote ? "checked" : ""}/><span><strong>${t("settings.show_daily_quote", "显示每日一言")}</strong><small>${t("settings.show_daily_quote_hint", "关闭后可在这里重新开启")}</small></span></label>
+        <label class="setting-toggle"><input class="check-input" type="checkbox" id="showDailyQuote" ${showDailyQuote ? "checked" : ""}/><span><strong>${t("settings.show_daily_quote", "显示每日一言")}</strong><small>${t("settings.show_daily_quote_hint", "在这里关闭会永久隐藏；卡片叉号只隐藏当天")}</small></span></label>
       </section>
       <div class="setting-line settings-reset-line"><button class="settings-reset-btn" data-settings-action="reset-accessibility" type="button">${icon("reset", 14)} ${t("settings.accessibility_reset", "恢复辅助功能默认值")}</button></div>
     </div>`;
@@ -185,8 +187,37 @@ function bindEvents() {
     document.querySelector("[data-settings-action='reset-accessibility']")?.addEventListener("click", resetAccessibilitySettings);
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
         updateRangeLabel(event);
-        persistFromForm();
+        if (["uiScale", "uiFontSize"].includes(event.currentTarget.id)) {
+            syncAccessibilityFromSettings(collectFormSettings());
+        }
+        scheduleRangeSave();
     }));
+    document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("change", flushRangeSave));
+}
+
+function saveStateText() {
+    if (saveState === "saving") return t("settings.saving", "正在保存…");
+    if (saveState === "error") return t("settings.save_failed", "保存失败，请重试");
+    return t("settings.saved", "已自动保存");
+}
+
+function setSaveState(next) {
+    saveState = next;
+    const element = document.querySelector(".settings-save-state");
+    if (!element) return;
+    element.dataset.saveState = next;
+    element.textContent = saveStateText();
+}
+
+function scheduleRangeSave() {
+    clearTimeout(rangeSaveTimer);
+    rangeSaveTimer = setTimeout(() => persistFromForm(), 240);
+}
+
+function flushRangeSave() {
+    clearTimeout(rangeSaveTimer);
+    rangeSaveTimer = 0;
+    persistFromForm();
 }
 
 async function testSystemNotification(event) {
@@ -312,6 +343,7 @@ async function persistFromForm() {
         return;
     }
     saving = true;
+    setSaveState("saving");
     const previousLanguage = settingValue(settings, "UILanguage", "ui_language", "auto");
     let shouldRender = false;
     try {
@@ -319,11 +351,14 @@ async function persistFromForm() {
             saveQueued = false;
             const next = collectFormSettings();
             settings = await call("SaveSettings", next);
-            const accessibility = syncAccessibilityFromSettings(settings);
-            scheduleSettingsWindowResize(accessibility.uiScale);
+            syncAccessibilityFromSettings(settings);
             i18n = await call("LocaleBundle");
             applyI18n(i18n);
         } while (saveQueued);
+        setSaveState("saved");
+    } catch (error) {
+        setSaveState("error");
+        console.error("save settings failed", error);
     } finally {
         saving = false;
     }
@@ -333,6 +368,8 @@ async function persistFromForm() {
 
 async function resetAccessibilitySettings() {
     settings = {...settings, UIScale: 100, ui_scale: 100, UIFontSize: 13, ui_font_size: 13, ShowDailyQuote: true, show_daily_quote: true};
+    syncAccessibilityFromSettings(settings);
+    render({preserveScroll: true});
     await persistFromForm();
     render({preserveScroll: true});
 }
@@ -362,19 +399,13 @@ function escapeHtml(value) {
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
-watchThemeChanges(() => render({preserveScroll: true}));
+watchThemeChanges((_themeID, reason) => {
+    if (shouldRebuildSettingsForAppearanceChange(reason)) render({preserveScroll: true});
+});
 render();
 callWithTimeout("SettingsViewState", 5000).then((state) => {
     settings = state.Settings || {};
-    const accessibility = syncAccessibilityFromSettings(settings);
-    scheduleSettingsWindowResize(accessibility.uiScale);
+    syncAccessibilityFromSettings(settings);
     i18n = state.I18N || state.i18n || {};
     render();
 }).catch(() => render());
-
-let settingsResizeTimer = 0;
-
-function scheduleSettingsWindowResize(scale) {
-    clearTimeout(settingsResizeTimer);
-    settingsResizeTimer = setTimeout(() => call("ResizeSettingsWindow", Number(scale) || 100).catch(() => {}), 90);
-}

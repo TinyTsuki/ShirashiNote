@@ -85,13 +85,14 @@ func Run() error {
 		if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
 			platform.SyncFramelessWindowDecorations(hwnd)
 		}
+		syncMainWindowState(mainWindow)
 		service.RefreshWindowHitArea("main")
 	})
 	mainWindow.OnWindowEvent(events.Common.WindowMaximise, func(_ *application.WindowEvent) {
-		mainWindow.ExecJS(`document.querySelector('.main-window')?.classList.add('maximized')`)
+		syncMainWindowState(mainWindow)
 	})
 	mainWindow.OnWindowEvent(events.Common.WindowUnMaximise, func(_ *application.WindowEvent) {
-		mainWindow.ExecJS(`document.querySelector('.main-window')?.classList.remove('maximized')`)
+		syncMainWindowState(mainWindow)
 		if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
 			platform.SyncFramelessWindowDecorations(hwnd)
 		}
@@ -104,6 +105,17 @@ func Run() error {
 		service.RestoreTodoStickies()
 	}()
 	return app.Run()
+}
+
+func syncMainWindowState(win application.Window) {
+	if win == nil {
+		return
+	}
+	if win.IsMaximised() {
+		win.ExecJS(`window.dispatchEvent(new CustomEvent("shirashi-window-maximized", {detail:{maximized:true}}))`)
+		return
+	}
+	win.ExecJS(`window.dispatchEvent(new CustomEvent("shirashi-window-maximized", {detail:{maximized:false}}))`)
 }
 
 func isAutostartLaunch(args []string) bool {

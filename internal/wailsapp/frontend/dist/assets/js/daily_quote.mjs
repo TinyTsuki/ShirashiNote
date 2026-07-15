@@ -13,6 +13,22 @@ export const DAILY_QUOTES = [
     {text: "岁不寒，无以知松柏。", source: "《荀子》"},
 ];
 
+export const DAILY_QUOTE_DISMISS_KEY = "shirashi.daily_quote.dismissed";
+
+export function quoteDayKey(value = new Date()) {
+    const date = value instanceof Date ? value : new Date(value);
+    const pad = (part) => String(part).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function dismissQuoteForToday(storage = globalThis.localStorage, value = new Date()) {
+    storage?.setItem?.(DAILY_QUOTE_DISMISS_KEY, quoteDayKey(value));
+}
+
+export function isQuoteDismissedToday(storage = globalThis.localStorage, value = new Date()) {
+    return storage?.getItem?.(DAILY_QUOTE_DISMISS_KEY) === quoteDayKey(value);
+}
+
 export function quoteForDate(value = new Date(), quotes = DAILY_QUOTES) {
     if (!Array.isArray(quotes) || !quotes.length) return {text: "", source: ""};
     const date = value instanceof Date ? value : new Date(value);

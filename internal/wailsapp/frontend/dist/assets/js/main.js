@@ -35,7 +35,8 @@ import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "
 import {dedupeHolidayEvents, filterHolidayEvents, groupHolidayOverview, holidayRunLength} from "./holiday_view.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 import {syncAccessibilityFromSettings} from "./accessibility.mjs";
-import {quoteForDate} from "./daily_quote.mjs";
+import {dismissQuoteForToday, isQuoteDismissedToday, quoteForDate} from "./daily_quote.mjs";
+import {bindSchedulePickers} from "./schedule_picker.mjs";
 
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
@@ -65,6 +66,7 @@ const state = {
     holidaySeries: [],
     holidaySeriesLoading: false,
     holidaySourcesExpanded: false,
+    mainMaximized: false,
 };
 
 const navEmoji = {
@@ -103,7 +105,7 @@ function render(options = {}) {
     state.themeId = currentThemeId();
     const listViewActive = ["all", "today", "upcoming", "done"].includes(state.active);
     document.querySelector("#app").innerHTML = `
-    <section class="window main-window">
+    <section class="window main-window${state.mainMaximized ? " maximized" : ""}">
       ${titlebar()}
       <div class="body-grid">
         <aside class="sidebar">
@@ -184,6 +186,7 @@ function titlebar() {
 
 function sidebarSticker() {
     if (settingValue(state.settings, "ShowDailyQuote", "show_daily_quote", true) === false) return "";
+    if (isQuoteDismissedToday()) return "";
     const quote = quoteForDate();
     return `<div class="sidebar-sticker">
     <button class="sidebar-sticker-close" data-action="quote-close" type="button" title="${t("main.quote_close", "关闭每日一言")}">${icon("close", 10)}</button>
@@ -441,9 +444,7 @@ function todoSubRow(todo) {
         ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-sub-detail") : ""}
       </div>
       <div class="todo-sub-tools">
-        <button class="todo-tool-link" data-action="sticky" data-id="${todo.ID}" draggable="false" type="button">${t("todo.sticky", "便签")}</button>
-        <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
-        <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" data-has-children="0" type="button">${t("todo.delete", "删除")}</button>
+        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">•••</button>
       </div>
     </div>`;
 }
@@ -465,10 +466,7 @@ function parentTodoCard(todo, subs, collapsed) {
         </div>
       </div>
       <div class="todo-tools">
-        <button class="todo-tool-link" data-action="sticky" data-id="${todo.ID}" draggable="false" type="button">${t("todo.sticky", "便签")}</button>
-        <button class="todo-tool-link" data-action="add-sub" data-id="${todo.ID}" type="button">${t("todo.add_sub", "子项")}</button>
-        <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
-        <button class="todo-tool-link danger" data-action="delete" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" type="button">${t("todo.delete", "删除")}</button>
+        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">•••</button>
       </div>
     </div>
     <div class="todo-card-footer">
@@ -846,11 +844,17 @@ function holidayRuleRow(rule, index) {
       <select data-holiday-rule-offset aria-label="${t("holiday.offset", "相对日期")}">
         ${[[-7, "提前 7 天"], [-2, "提前 2 天"], [-1, "提前 1 天"], [0, "节日当天"], [1, "节日后 1 天"]].map(([value, label]) => `<option value="${value}" ${offset === value ? "selected" : ""}>${t(`holiday.offset_${value}`, label)}</option>`).join("")}
       </select>
-      <input data-holiday-rule-time type="time" value="${escapeAttr(time)}" aria-label="${t("holiday.time", "提醒时间")}"/>
+      ${timePickerMarkup(time, index)}
       <label><input data-holiday-rule-notify type="checkbox" ${notify ? "checked" : ""}/> 🔔 ${t("holiday.action_notify", "发送通知")}</label>
       <label><input data-holiday-rule-create type="checkbox" ${createTodo ? "checked" : ""}/> 📝 ${t("holiday.action_create", "创建待办")}</label>
       <button class="icon-only" data-action="holiday-editor-remove" data-index="${index}" type="button" title="${t("todo.delete", "删除")}">${icon("close", 12)}</button>
     </div>`;
+}
+
+function timePickerMarkup(value, index) {
+    const safe = escapeAttr(value || "10:00");
+    const id = `holidayRuleTime-${index}`;
+    return `<span class="schedule-control holiday-time-control"><input id="${id}" data-holiday-rule-time type="hidden" data-schedule-kind="time" data-empty-label="HH:mm" value="${safe}"/><button class="schedule-picker-trigger" data-solar-target="${id}" type="button"><span data-schedule-display>${safe}</span><span class="schedule-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></span></button></span>`;
 }
 
 function readHolidayEditorRules() {
@@ -961,6 +965,7 @@ function settingValue(source, pascalKey, snakeKey, fallback) {
 }
 
 function bindEvents() {
+    bindSchedulePickers(document, {t});
     document.querySelectorAll("[data-main-window]").forEach((btn) => {
         btn.addEventListener("click", handleMainWindowAction);
         btn.addEventListener("shirashi-direct-click", handleMainWindowAction);
@@ -1016,6 +1021,7 @@ function bindEvents() {
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
     document.querySelectorAll(".todo-card, .todo-sub-row").forEach((el) => {
         el.addEventListener("dblclick", handleTodoDblClick);
+        el.addEventListener("contextmenu", openTodoContextMenuFromEvent);
         el.addEventListener("dragstart", handleTodoDragStart);
         el.addEventListener("dragend", handleTodoDragEnd);
     });
@@ -1094,8 +1100,13 @@ function bindBootControls() {
 
 async function toggleMainMaximise() {
     const maximized = await call("ToggleMaximiseMain");
-    document.querySelector(".main-window")?.classList.toggle("maximized", Boolean(maximized));
+    syncMainMaximized(Boolean(maximized));
     await call("RefreshWindowHitArea", "main");
+}
+
+function syncMainMaximized(maximized) {
+    state.mainMaximized = Boolean(maximized);
+    document.querySelector(".main-window")?.classList.toggle("maximized", state.mainMaximized);
 }
 
 function showCloseChoice() {
@@ -1124,7 +1135,7 @@ function showCloseChoice() {
       </div>
     </div>
   `;
-    document.body.appendChild(layer);
+    (document.querySelector(".main-window") || document.body).appendChild(layer);
     const choose = async (nextAction) => {
         const remember = Boolean(layer.querySelector("#rememberCloseChoice")?.checked);
         layer.remove();
@@ -1147,8 +1158,13 @@ async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
     if (action === "new") await call("OpenEditor", 0, 0);
+    if (action === "todo-menu") {
+        const rect = event.currentTarget.getBoundingClientRect();
+        openTodoContextMenu(id, rect.right, rect.bottom, event.currentTarget.dataset.hasChildren === "1");
+        return;
+    }
     if (action === "quote-close") {
-        state.settings = await call("SaveSettings", {...state.settings, ShowDailyQuote: false, show_daily_quote: false});
+        dismissQuoteForToday();
         render({preserveScroll: true});
         return;
     }
@@ -1380,6 +1396,42 @@ async function handleAction(event) {
     }
 }
 
+function openTodoContextMenuFromEvent(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const id = Number(event.currentTarget.dataset.todoId || 0);
+    const todo = findTodoById(id);
+    openTodoContextMenu(id, event.clientX, event.clientY, childrenOf(todo).length > 0);
+}
+
+function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
+    const todo = findTodoById(id);
+    if (!todo) return;
+    document.querySelector(".todo-context-menu")?.remove();
+    const menu = document.createElement("div");
+    menu.className = "todo-context-menu";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = `
+      <div class="todo-context-title">${escapeHtml(todo.Title ?? todo.title ?? "")}</div>
+      <button data-context-action="toggle" type="button"><span>${todo.Done ? "↩" : "✓"}</span>${todo.Done ? t("todo.restore", "恢复待办") : t("todo.complete", "标记完成")}</button>
+      ${parentId(todo) > 0 ? "" : `<button data-context-action="add-sub" type="button"><span>＋</span>${t("todo.add_sub", "新增子项")}</button>`}
+      <button data-context-action="edit" type="button"><span>✎</span>${t("todo.edit", "编辑")}</button>
+      <button data-context-action="sticky" type="button"><span>▣</span>${t("todo.sticky", "贴为便签")}</button>
+      <span class="todo-context-separator"></span>
+      <button class="danger" data-context-action="delete" type="button"><span>×</span>${t("todo.delete", "删除")}</button>`;
+    document.body.appendChild(menu);
+    const width = 190;
+    const height = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(clientX, innerWidth - width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(clientY, innerHeight - height - 8))}px`;
+    menu.querySelectorAll("[data-context-action]").forEach((button) => button.addEventListener("click", () => {
+        const action = button.dataset.contextAction;
+        menu.remove();
+        handleAction({currentTarget: {dataset: {action, id: String(id), hasChildren: hasChildren ? "1" : "0"}}});
+    }));
+    menu.querySelector("button")?.focus();
+}
+
 function handleTodoDragStart(event) {
     const source = event.target.closest?.('[draggable="true"]');
     if (source !== event.currentTarget) return;
@@ -1499,7 +1551,7 @@ function showTodoDetail(id) {
         <button class="outline-btn" data-detail-edit type="button">${t("todo.edit", "编辑")}</button>
       </footer>
     </article>`;
-    document.body.appendChild(layer);
+    (document.querySelector(".main-window") || document.body).appendChild(layer);
     const close = () => layer.remove();
     layer.querySelectorAll("[data-detail-close]").forEach((btn) => btn.addEventListener("click", close));
     layer.querySelector("[data-detail-edit]")?.addEventListener("click", async () => {
@@ -1638,7 +1690,15 @@ function refreshTemporalTodoLabels(now = new Date()) {
     syncTodoTooltips();
 }
 
-document.addEventListener("contextmenu", (event) => event.preventDefault());
+document.addEventListener("contextmenu", (event) => {
+    if (!event.target.closest?.(".todo-card,.todo-sub-row")) event.preventDefault();
+});
+document.addEventListener("pointerdown", (event) => {
+    if (!event.target.closest?.(".todo-context-menu,.todo-menu-button")) document.querySelector(".todo-context-menu")?.remove();
+});
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") document.querySelector(".todo-context-menu")?.remove();
+});
 window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
@@ -1661,7 +1721,15 @@ window.addEventListener("shirashi-focus-recurring", (event) => {
 window.addEventListener("shirashi-focus-holiday", (event) => {
     focusHolidayByKey(String(event.detail?.key || ""), String(event.detail?.date || "")).catch(() => {});
 });
-window.addEventListener("resize", () => requestAnimationFrame(() => syncDetailDisclosures()));
+let mainWindowStateTimer = 0;
+window.addEventListener("shirashi-window-maximized", (event) => syncMainMaximized(Boolean(event.detail?.maximized)));
+window.addEventListener("resize", () => {
+    requestAnimationFrame(() => syncDetailDisclosures());
+    clearTimeout(mainWindowStateTimer);
+    mainWindowStateTimer = setTimeout(() => {
+        call("IsMainMaximised").then(syncMainMaximized).catch(() => {});
+    }, 80);
+});
 setInterval(() => {
     if (!["all", "today", "upcoming", "done"].includes(state.active)) return;
     if (!document.querySelector(".main-window .scroll-area")) return;
@@ -1669,4 +1737,6 @@ setInterval(() => {
 }, 45000);
 watchThemeChanges(() => render({preserveScroll: true}));
 renderBoot();
-load().catch(renderBootError);
+Promise.all([load(), call("IsMainMaximised")])
+    .then(([, maximized]) => syncMainMaximized(Boolean(maximized)))
+    .catch(renderBootError);

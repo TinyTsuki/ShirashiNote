@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+    accessibilityLayoutMode,
     accessibilityViewportPercent,
     normalizeAccessibility,
     readAccessibility,
+    shouldRebuildSettingsForAppearanceChange,
     writeAccessibility,
 } from "../dist/assets/js/accessibility.mjs";
 
@@ -26,6 +28,17 @@ test("compensates the root viewport when CSS zoom changes", () => {
     assert.equal(accessibilityViewportPercent(160), 62.5);
     assert.equal(accessibilityViewportPercent(100), 100);
     assert.equal(accessibilityViewportPercent(75), 133.3333);
+});
+
+test("selects responsive layouts from the post-scale logical width", () => {
+    assert.equal(accessibilityLayoutMode(920, 100), "wide");
+    assert.equal(accessibilityLayoutMode(700, 125), "compact");
+    assert.equal(accessibilityLayoutMode(700, 160), "narrow");
+});
+
+test("keeps the settings form mounted during live accessibility changes", () => {
+    assert.equal(shouldRebuildSettingsForAppearanceChange("accessibility"), false);
+    assert.equal(shouldRebuildSettingsForAppearanceChange("theme"), true);
 });
 
 test("round trips accessibility preferences through storage", () => {

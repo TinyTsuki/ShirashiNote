@@ -18,6 +18,18 @@ export function accessibilityViewportPercent(uiScale) {
     return Number((10000 / normalized).toFixed(4));
 }
 
+export function accessibilityLayoutMode(viewportWidth, uiScale) {
+    const normalized = normalizeAccessibility({uiScale}).uiScale;
+    const logicalWidth = Math.max(0, Number(viewportWidth) || 0) * 100 / normalized;
+    if (logicalWidth < 560) return "narrow";
+    if (logicalWidth < 860) return "compact";
+    return "wide";
+}
+
+export function shouldRebuildSettingsForAppearanceChange(reason) {
+    return reason !== "accessibility";
+}
+
 export function readAccessibility(storage = globalThis.localStorage) {
     if (!storage) return normalizeAccessibility();
     try {
@@ -38,12 +50,13 @@ export function applyAccessibility(value = readAccessibility(), root = globalThi
     if (!root) return normalized;
     const viewportPercent = accessibilityViewportPercent(normalized.uiScale);
     root.style.zoom = String(normalized.uiScale / 100);
-    root.style.width = `${viewportPercent}%`;
-    root.style.height = `${viewportPercent}%`;
+    root.style.removeProperty("width");
+    root.style.removeProperty("height");
     root.style.setProperty("--ui-viewport-height", `${viewportPercent}vh`);
     root.style.setProperty("--ui-viewport-width", `${viewportPercent}vw`);
     root.style.setProperty("--base-font-size", `${normalized.fontSize}px`);
     root.style.setProperty("--content-font-scale", String(normalized.fontSize / 13));
+    root.dataset.uiLayout = accessibilityLayoutMode(globalThis.innerWidth, normalized.uiScale);
     return normalized;
 }
 
@@ -59,4 +72,13 @@ export function syncAccessibilityFromSettings(settings, storage = globalThis.loc
         // Cross-window sync is best effort on older WebView runtimes.
     }
     return normalized;
+}
+
+if (globalThis.window && !globalThis.window.__shirashiAccessibilityResizeBound) {
+    globalThis.window.__shirashiAccessibilityResizeBound = true;
+    let resizeFrame = 0;
+    globalThis.window.addEventListener("resize", () => {
+        cancelAnimationFrame(resizeFrame);
+        resizeFrame = requestAnimationFrame(() => applyAccessibility(readAccessibility()));
+    });
 }
