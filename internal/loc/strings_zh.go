@@ -397,4 +397,8 @@ var stringsZH = map[string]string{
 	"tray.through_enable":           "启用穿透",
 	"tray.through_disable":          "关闭穿透",
 	"tray.quit":                     "退出",
+	"reminder.label":                "白芷笺提醒",
+	"reminder.view":                 "查看待办",
+	"reminder.dismiss":              "知道了",
+	"reminder.auto_close":           "{n} 秒后自动关闭",
 }

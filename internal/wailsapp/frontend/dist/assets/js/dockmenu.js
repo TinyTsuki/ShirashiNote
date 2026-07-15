@@ -1,4 +1,5 @@
 import {call} from "./api.js";
+import {icon} from "./icons.js";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 
 applyStoredTheme();
@@ -21,16 +22,30 @@ function apply(state) {
     const pin = document.getElementById("dockMenuPin");
     const through = document.getElementById("dockMenuThrough");
     const close = document.getElementById("dockMenuClose");
-    if (fold) fold.textContent = label(state, "fold", "Fold");
-    if (pin) pin.textContent = label(state, "pin", "Pin");
-    if (close) close.textContent = label(state, "close", "Close");
+    setMenuItem(fold, label(state, "fold", "Fold"), state.folded ?? state.Folded ? "maximize" : "minimize", Boolean(state.folded ?? state.Folded), true);
+    setMenuItem(pin, label(state, "pin", "Pin"), state.pinned ?? state.Pinned ? "pinOff" : "pin", Boolean(state.pinned ?? state.Pinned), true);
+    setMenuItem(close, label(state, "close", "Close"), "close");
     if (through) {
         const show = Boolean(state.showThrough ?? state.ShowThrough);
         through.hidden = !show;
         if (show) {
-            through.textContent = label(state, "through", "Through");
+            const active = Boolean(state.throughOn ?? state.ThroughOn);
+            setMenuItem(through, label(state, "through", "Through"), active ? "pointerOff" : "pointer", active, true);
         }
     }
+    if (!document.querySelector("#dockMenuRoot")?.contains(document.activeElement)) requestAnimationFrame(() => fold?.focus());
+}
+
+function setMenuItem(element, text, iconName, active = false, toggle = false) {
+    if (!element) return;
+    element.classList.toggle("active", active);
+    if (toggle) element.setAttribute("aria-pressed", String(active));
+    else element.removeAttribute("aria-pressed");
+    element.innerHTML = `<span class="tray-menu-icon">${icon(iconName, 16)}</span><span class="tray-menu-label">${escapeHtml(text)}</span>${active ? `<span class="tray-menu-state" aria-hidden="true">✓</span>` : ""}`;
+}
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
 }
 
 window.shirashiDockMenuApply = apply;
@@ -61,3 +76,15 @@ document.getElementById("dockMenuClose")?.addEventListener("click", () => {
 void pullState();
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
+document.addEventListener("keydown", (event) => navigateMenu(event));
+
+function navigateMenu(event) {
+    const items = [...document.querySelectorAll(".tray-menu-item:not([hidden])")];
+    const index = Math.max(0, items.indexOf(document.activeElement));
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        items[(index + step + items.length) % items.length]?.focus();
+    }
+    if (event.key === "Escape") void call("DockMenuHide");
+}

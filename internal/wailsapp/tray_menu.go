@@ -11,10 +11,12 @@ import (
 )
 
 type TrayMenuLabels struct {
-	Open    string `json:"open"`
-	Float   string `json:"float"`
-	Through string `json:"through"`
-	Quit    string `json:"quit"`
+	Open          string `json:"open"`
+	Float         string `json:"float"`
+	Through       string `json:"through"`
+	Quit          string `json:"quit"`
+	FloatActive   bool   `json:"floatActive"`
+	ThroughActive bool   `json:"throughActive"`
 }
 
 // TrayMenuState 由前端在加载或刷新时拉取，与后端 ExecJS 推送的路径并列，避免竞态。
@@ -28,8 +30,10 @@ func (a *App) trayMenuLabels() TrayMenuLabels {
 	through := a.floatingClickThrough
 	a.mu.Unlock()
 	out := TrayMenuLabels{
-		Open: loc.T("tray.open"),
-		Quit: loc.T("tray.quit"),
+		Open:          loc.T("tray.open"),
+		Quit:          loc.T("tray.quit"),
+		FloatActive:   visible,
+		ThroughActive: through,
 	}
 	if visible {
 		out.Float = loc.T("tray.float_disable")
@@ -118,6 +122,10 @@ func (a *App) trayMenuHideAsync() {
 			win.Hide()
 		}
 	})
+}
+
+func (a *App) TrayMenuHide() {
+	a.trayMenuHideAsync()
 }
 
 // TrayMenuOpenMain 从托盘菜单打开主窗口并关闭菜单。

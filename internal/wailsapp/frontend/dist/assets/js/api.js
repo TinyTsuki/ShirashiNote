@@ -748,6 +748,8 @@ const mockSettings = {
 async function mockCall(fullName, ...args) {
     const name = fullName.split(".").pop();
     if (name === "State" || name === "ImportBackup") return {Todos: mockTodos, RecurringTasks: mockRecurringTasks, Settings: mockSettings, I18N: {}};
+    if (name === "TrayMenuState") return {open: "Open main window", float: "Disable overlay", through: "Enable click-through", quit: "Exit", floatActive: true, throughActive: false};
+    if (name === "DockMenuState") return {fold: "Collapse", pin: "Unpin", through: "Enable click-through", close: "Close overlay", showThrough: true, folded: false, pinned: true, throughOn: false};
     if (name === "GetTodo") return mockTodos.find((todo) => todo.ID === args[0]);
     if (name === "GetRecurringTask") return mockRecurringTasks.find((item) => item.ID === args[0]);
     if (name === "SetRecurringTaskEnabled") {

@@ -399,4 +399,8 @@ var stringsEN = map[string]string{
 	"tray.through_enable":           "Enable click-through",
 	"tray.through_disable":          "Disable click-through",
 	"tray.quit":                     "Exit",
+	"reminder.label":                "Shirashi reminder",
+	"reminder.view":                 "View todo",
+	"reminder.dismiss":              "Dismiss",
+	"reminder.auto_close":           "Closes automatically in {n}s",
 }

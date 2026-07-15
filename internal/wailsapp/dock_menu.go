@@ -31,6 +31,9 @@ type DockMenuState struct {
 	Through     string `json:"through,omitempty"`
 	Close       string `json:"close"`
 	ShowThrough bool   `json:"showThrough"`
+	Folded      bool   `json:"folded"`
+	Pinned      bool   `json:"pinned"`
+	ThroughOn   bool   `json:"throughOn"`
 }
 
 func (a *App) dockMenuState() DockMenuState {
@@ -46,7 +49,10 @@ func (a *App) dockMenuState() DockMenuState {
 	through := a.floatingClickThrough
 	a.mu.Unlock()
 	st := DockMenuState{
-		Close: loc.T("dock.menu.close"),
+		Close:     loc.T("dock.menu.close"),
+		Folded:    folded,
+		Pinned:    pinned,
+		ThroughOn: through,
 	}
 	if folded {
 		st.Fold = loc.T("dock.fold_expand_tip")

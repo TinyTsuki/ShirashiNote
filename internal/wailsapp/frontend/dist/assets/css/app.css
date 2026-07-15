@@ -3897,6 +3897,149 @@ html.reminder-root body.reminder-window-page {
     color: var(--text);
 }
 
+.reminder-card {
+    align-items: stretch;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--card, var(--bg)) 97%, var(--accent) 3%), var(--card, var(--bg)));
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--card-border, var(--line)));
+    border-radius: 14px;
+    box-shadow: 0 18px 46px color-mix(in srgb, var(--text) 18%, transparent), 0 2px 8px rgba(24, 24, 27, .08);
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    position: relative;
+}
+
+.reminder-progress {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    height: 3px;
+    left: 12px;
+    overflow: hidden;
+    position: absolute;
+    right: 12px;
+    top: 0;
+}
+
+.reminder-progress span {
+    background: linear-gradient(90deg, var(--accent), var(--mint));
+    display: block;
+    height: 100%;
+    transform-origin: left center;
+    transition: transform .1s linear;
+    width: 100%;
+}
+
+.reminder-head {
+    --wails-draggable: drag;
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    display: flex;
+    flex: 0 0 38px;
+    justify-content: space-between;
+    min-height: 38px;
+    padding: 3px 8px 0 11px;
+}
+
+.reminder-app-label {
+    align-items: center;
+    color: var(--accent);
+    display: flex;
+    font-size: 10px;
+    font-weight: 800;
+    gap: 7px;
+    letter-spacing: .03em;
+}
+
+.reminder-app-label time {
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.reminder-mark {
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    border-radius: 7px;
+    height: 24px;
+    width: 24px;
+}
+
+.reminder-icon-close {
+    --wails-draggable: no-drag;
+    align-items: center;
+    background: transparent;
+    border-radius: 7px;
+    color: var(--muted);
+    display: inline-flex;
+    height: 24px;
+    justify-content: center;
+    width: 24px;
+}
+
+.reminder-icon-close:hover {
+    background: color-mix(in srgb, var(--urgent) 12%, transparent);
+    color: var(--urgent);
+}
+
+.reminder-copy {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 5px;
+    justify-content: center;
+    min-height: 0;
+    padding: 11px 14px 8px;
+}
+
+.reminder-copy strong,
+.reminder-copy div {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.reminder-copy strong {
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.reminder-copy div {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--muted);
+    display: -webkit-box;
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: normal;
+}
+
+.reminder-footer {
+    align-items: center;
+    display: flex;
+    flex: 0 0 42px;
+    gap: 10px;
+    justify-content: space-between;
+    padding: 5px 10px 8px 14px;
+}
+
+.reminder-countdown {
+    color: var(--muted);
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+.reminder-actions {
+    margin-left: auto;
+}
+
+.reminder-open,
+.reminder-close {
+    border-radius: 8px;
+    height: 28px;
+    padding: 0 11px;
+}
+
 button.deadline {
     align-items: center;
     border: 0;
@@ -4255,10 +4398,10 @@ body.tray-menu-page {
 }
 
 .tray-menu {
-    background: var(--bg, #ffffff);
-    border: 1px solid color-mix(in srgb, var(--card-border, var(--line)) 86%, transparent);
-    border-radius: 10px;
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 4px 12px rgba(24, 24, 27, 0.10);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--card, var(--bg)) 98%, var(--accent) 2%), var(--bg));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--card-border, var(--line)));
+    border-radius: 13px;
+    box-shadow: 0 16px 42px color-mix(in srgb, var(--text) 16%, transparent), 0 2px 7px rgba(24, 24, 27, 0.08);
     box-sizing: border-box;
     display: flex;
     flex: 1;
@@ -4272,12 +4415,18 @@ body.tray-menu-page {
 }
 
 .tray-menu-item {
+    align-items: center;
     background: transparent;
-    border-radius: 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
     color: var(--text, #6B4F4F);
+    display: grid;
     flex-shrink: 0;
     font-size: 12px;
     font-weight: 600;
+    gap: 9px;
+    grid-template-columns: 22px minmax(0, 1fr) 16px;
+    min-height: 36px;
     padding: 10px 12px;
     text-align: left;
     width: 100%;
@@ -4285,7 +4434,43 @@ body.tray-menu-page {
 
 .tray-menu-item:hover {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--accent);
+}
+
+.tray-menu-item:focus-visible {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+    outline: none;
+}
+
+.tray-menu-item.active {
+    color: var(--accent);
+}
+
+.tray-menu-icon {
+    align-items: center;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    border-radius: 7px;
+    display: inline-flex;
+    height: 22px;
+    justify-content: center;
+    width: 22px;
+}
+
+.tray-menu-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tray-menu-state {
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 900;
+    text-align: center;
 }
 
 .tray-menu-item.tray-menu-danger:hover {
