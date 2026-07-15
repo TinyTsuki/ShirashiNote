@@ -27,6 +27,7 @@ installFirstClickBridge("main");
 
 const state = {
     todos: [],
+    recurringTasks: [],
     settings: {},
     i18n: {},
     active: "all",
@@ -49,6 +50,7 @@ const navEmoji = {
     today: "☀️",
     upcoming: "📅",
     done: "✨",
+    recurring: "🔁",
     holidays: "🎁",
 };
 
@@ -60,6 +62,7 @@ const navTop = [
 ];
 
 const navBottom = [
+    ["recurring", "Recurring tasks", "clock"],
     ["holidays", "Subscriptions", "gift"],
 ];
 
@@ -192,6 +195,7 @@ function pageTitle() {
         today: t("main.nav.today", "Today"),
         upcoming: t("main.nav.upcoming", "Next 7 days"),
         done: t("main.nav.done", "Completed"),
+        recurring: t("main.nav.recurring", "循环任务"),
         holidays: t("main.nav.holidays", "Subscriptions"),
         themes: t("main.nav.themes", "Themes"),
     }[state.active] || t("main.nav.all", "All todos");
@@ -208,6 +212,7 @@ function headActions() {
     if (["all", "today", "upcoming", "done"].includes(state.active)) {
         return `${searchBox()}<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
     }
+    if (state.active === "recurring") return `<button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add", "新建循环任务")}</button>`;
     return "";
 }
 
@@ -220,6 +225,7 @@ function searchBox() {
 
 function activeView() {
     if (state.active === "themes") return themeView();
+    if (state.active === "recurring") return recurringView();
     if (state.active === "holidays") return holidayView();
     return listView();
 }
@@ -506,6 +512,13 @@ function todoBadges(todo) {
     if (reminder) {
         badges.push(`<span class="todo-badge remind" data-tooltip="${escapeAttr(reminderTooltip(todo))}">🔔 ${escapeHtml(reminderTagLabel(todo))}</span>`);
     }
+    const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
+    if (sourceID > 0) {
+        const source = state.recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
+        const sourceName = source?.Title ?? source?.title ?? t("recurring.source", "循环任务");
+        const tip = t("recurring.source_tip", "跳转至循环任务：{name}").replace("{name}", sourceName);
+        badges.push(`<button class="todo-badge repeat todo-source-tag" data-action="recurring-source" data-id="${sourceID}" type="button" data-tooltip="${escapeAttr(tip)}">🔁 ${escapeHtml(sourceName)}</button>`);
+    }
     return badges.join("");
 }
 
@@ -616,6 +629,32 @@ function holidayView() {
     return `<section class="panel">${section("holiday", t("holiday.traditional", "Traditional and public holidays"), "gift")}${section("solar", t("holiday.solar_terms", "Solar terms"), "sun")}</section>`;
 }
 
+function recurringView() {
+    if (!state.recurringTasks.length) {
+        return `<section class="panel recurring-panel"><div class="empty-state recurring-empty">${icon("clock", 42)}<strong>${t("recurring.empty", "还没有循环任务")}</strong><span>${t("recurring.empty_hint", "设置循环点后，白芷笺会自动创建普通待办。")}</span><button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add", "新建循环任务")}</button></div></section>`;
+    }
+    return `<section class="panel recurring-panel"><div class="recurring-grid">${state.recurringTasks.map(recurringCard).join("")}</div></section>`;
+}
+
+function recurringCard(item) {
+    const id = Number(item.ID ?? item.id);
+    const enabled = Boolean(item.Enabled ?? item.enabled);
+    const title = item.Title ?? item.title ?? "";
+    const detail = item.Detail ?? item.detail ?? "";
+    const recurrence = item.Recurrence ?? item.recurrence ?? "daily";
+    const next = item.NextRunAt ?? item.next_run_at;
+    const occurrences = Number(item.Occurrences ?? item.occurrences ?? 0);
+    const nextText = next
+        ? t("recurring.next", "下次：{time}").replace("{time}", fmtDate(next, Boolean(item.AllDay ?? item.all_day), langCode()))
+        : t("recurring.ended", "循环已结束");
+    return `<article class="recurring-card ${enabled ? "enabled" : "disabled"}" data-recurring-id="${id}">
+      <header><div><span class="recurring-kicker">${escapeHtml(repeatLabel(recurrence))}</span><h3 class="markdown-inline">${renderMarkdownInline(title)}</h3></div><button class="switch ${enabled ? "on" : ""}" data-recurring-toggle="${id}" type="button" aria-pressed="${enabled}"><span></span></button></header>
+      ${detail ? `<div class="recurring-detail markdown-block markdown-compact">${renderMarkdownBlock(detail)}</div>` : ""}
+      <div class="recurring-schedule"><span>${icon("calendar", 13)} ${escapeHtml(nextText)}</span><span>${escapeHtml(t("recurring.generated_count", "已生成 {n} 次").replace("{n}", String(occurrences)))}</span></div>
+      <footer><button class="todo-tool-link" data-action="edit-recurring" data-id="${id}" type="button">${t("todo.edit", "编辑")}</button><button class="todo-tool-link danger" data-action="delete-recurring" data-id="${id}" type="button">${t("todo.delete", "删除")}</button></footer>
+    </article>`;
+}
+
 function settingValue(source, pascalKey, snakeKey, fallback) {
     const value = source?.[pascalKey] ?? source?.[snakeKey];
     return value === undefined || value === null || value === "" ? fallback : value;
@@ -643,6 +682,11 @@ function bindEvents() {
         const item = state.holidays.find((h) => h[0] === btn.dataset.holiday);
         item[3] = !item[3];
         render({preserveScroll: true});
+    }));
+    document.querySelectorAll("[data-recurring-toggle]").forEach((btn) => btn.addEventListener("click", async () => {
+        const id = Number(btn.dataset.recurringToggle || 0);
+        await call("SetRecurringTaskEnabled", id, !btn.classList.contains("on"));
+        await load({preserveScroll: true});
     }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
     document.querySelectorAll(".todo-card, .todo-sub-row").forEach((el) => {
@@ -778,6 +822,9 @@ async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
     if (action === "new") await call("OpenEditor", 0, 0);
+    if (action === "new-recurring") await call("OpenRecurringEditor", 0);
+    if (action === "edit-recurring") await call("OpenRecurringEditor", id);
+    if (action === "recurring-source") focusRecurringById(id);
     if (action === "add-sub") await call("OpenEditor", 0, id);
     if (action === "open-themes") {
         state.active = "themes";
@@ -832,6 +879,14 @@ async function handleAction(event) {
             await call("DeleteTodo", id);
             showToast(t("todo.delete_toast", "任务已移去"), t("todo.delete_hint", "该待办已被静静地移出本地数据库。"), "🗑️");
             await load();
+        }
+    }
+    if (action === "delete-recurring") {
+        const item = state.recurringTasks.find((entry) => Number(entry.ID ?? entry.id) === id);
+        const message = t("recurring.delete_message", "确认删除循环任务「{name}」？已经生成的普通待办会保留。").replace("{name}", item?.Title ?? item?.title ?? "");
+        if (await showConfirm(t("recurring.delete_title", "删除循环任务？"), message)) {
+            await call("DeleteRecurringTask", id);
+            await load({preserveScroll: true});
         }
     }
     if (action === "export") await call("ExportBackup");
@@ -995,8 +1050,26 @@ function focusTodoById(id, retry = true) {
     });
 }
 
+function focusRecurringById(id, retry = true) {
+    const exists = state.recurringTasks.some((item) => Number(item.ID ?? item.id) === Number(id));
+    if (!exists) {
+        if (retry) load({preserveScroll: true}).then(() => focusRecurringById(id, false)).catch(() => {});
+        return;
+    }
+    state.active = "recurring";
+    render();
+    requestAnimationFrame(() => {
+        const target = document.querySelector(`[data-recurring-id="${id}"]`);
+        if (!target) return;
+        target.scrollIntoView({block: "center", behavior: "smooth"});
+        target.classList.add("recurring-focus");
+        setTimeout(() => target.classList.remove("recurring-focus"), 4200);
+    });
+}
+
 function applyState(next, options = {}) {
     state.todos = (next.Todos || next.todos || []).map((item) => normalizeTodoFields({...item}));
+    state.recurringTasks = next.RecurringTasks || next.recurringTasks || next.recurring_tasks || [];
     state.settings = next.Settings || {};
     state.i18n = next.I18N || next.i18n || {};
     state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
@@ -1035,6 +1108,9 @@ window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
 });
+window.addEventListener("shirashi-recurring-change", () => {
+    load({preserveScroll: true}).catch(() => {});
+});
 window.addEventListener("shirashi-settings-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
@@ -1042,6 +1118,10 @@ window.addEventListener("shirashi-settings-change", () => {
 window.addEventListener("shirashi-focus-todo", (event) => {
     const id = Number(event.detail?.id || 0);
     if (id > 0) focusTodoById(id);
+});
+window.addEventListener("shirashi-focus-recurring", (event) => {
+    const id = Number(event.detail?.id || 0);
+    if (id > 0) focusRecurringById(id);
 });
 setInterval(() => {
     if (!["all", "today", "upcoming", "done"].includes(state.active)) return;

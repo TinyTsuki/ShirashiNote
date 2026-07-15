@@ -1,0 +1,56 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"vanilla.xin/shirashi/internal/model"
+	"vanilla.xin/shirashi/internal/storage"
+)
+
+func TestBackupRoundTripIncludesRecurringTasks(t *testing.T) {
+	ctx := context.Background()
+	source, err := storage.Open(filepath.Join(t.TempDir(), "source.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 7, 15, 8, 0, 0, 0, time.Local)
+	if _, err := source.InsertRecurringTask(ctx, model.RecurringTask{
+		Title: "每日回顾", Enabled: true, StartAt: start,
+		Recurrence: model.RecurDaily, RecurEnd: model.RecurEndNever,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := Marshal(ctx, source)
+	source.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file File
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	if len(file.RecurringTasks) != 1 {
+		t.Fatalf("exported recurring tasks = %d, want 1", len(file.RecurringTasks))
+	}
+
+	target, err := storage.Open(filepath.Join(t.TempDir(), "target.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Close()
+	if _, err := ImportReader(ctx, target, bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := target.ListRecurringTasks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Title != "每日回顾" {
+		t.Fatalf("imported recurring tasks = %#v", items)
+	}
+}

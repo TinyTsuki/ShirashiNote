@@ -17,7 +17,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 7
+	currentSchema    = 8
 )
 
 type Store struct {
@@ -154,6 +154,34 @@ CREATE TABLE IF NOT EXISTS todo_stickies (
 	height INTEGER NOT NULL DEFAULT 260,
 	updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recurring_tasks (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	title TEXT NOT NULL,
+	detail TEXT NOT NULL DEFAULT '',
+	priority INTEGER NOT NULL DEFAULT 1,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	start_at TEXT NOT NULL,
+	end_at TEXT,
+	all_day INTEGER NOT NULL DEFAULT 0,
+	item_color TEXT NOT NULL DEFAULT '',
+	list_bg_color TEXT NOT NULL DEFAULT '',
+	recurrence TEXT NOT NULL,
+	recur_end_mode TEXT NOT NULL DEFAULT 'never',
+	recur_until TEXT,
+	max_occurrences INTEGER NOT NULL DEFAULT 0,
+	occurrences INTEGER NOT NULL DEFAULT 0,
+	next_run_at TEXT,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recurring_tasks_due ON recurring_tasks(enabled, next_run_at);
+CREATE TABLE IF NOT EXISTS recurring_task_runs (
+	recurring_task_id INTEGER NOT NULL REFERENCES recurring_tasks(id) ON DELETE CASCADE,
+	scheduled_for TEXT NOT NULL,
+	todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY(recurring_task_id, scheduled_for)
+);
 `
 	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
 		return err
@@ -184,6 +212,8 @@ CREATE TABLE IF NOT EXISTS todo_stickies (
 		{"reminder_desktop", `ALTER TABLE todos ADD COLUMN reminder_desktop INTEGER NOT NULL DEFAULT 1`},
 		{"reminder_dialog", `ALTER TABLE todos ADD COLUMN reminder_dialog INTEGER NOT NULL DEFAULT 0`},
 		{"next_reminder_at", `ALTER TABLE todos ADD COLUMN next_reminder_at TEXT`},
+		{"source_recurring_id", `ALTER TABLE todos ADD COLUMN source_recurring_id INTEGER`},
+		{"source_recurring_at", `ALTER TABLE todos ADD COLUMN source_recurring_at TEXT`},
 	}
 	for _, c := range extraCols {
 		if err := s.ensureTodoColumn(ctx, c.name, c.alterSQL); err != nil {
@@ -560,7 +590,7 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	return tx.Commit()
 }
 
-const todoSelectCols = `id, parent_id, title, detail, priority, done, due_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, recur_times_left, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, created_at, updated_at`
+const todoSelectCols = `id, parent_id, title, detail, priority, done, due_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, recur_times_left, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, source_recurring_id, source_recurring_at, created_at, updated_at`
 
 // todoSelectFrom 生成 SELECT 列清单，插入/扫描逻辑必须与之对齐。
 func todoSelectFrom() string {
@@ -581,6 +611,13 @@ func boolToInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+func nullablePositiveInt(value int64) any {
+	if value <= 0 {
+		return nil
+	}
+	return value
 }
 
 // ListTodos 按「未完成优先 → 优先级降序 → 有到期优先 → 到期升序」加载全部行。
@@ -640,7 +677,8 @@ func scanTodo(sc interface {
 	Scan(dest ...any) error
 }) (model.Todo, error) {
 	var t model.Todo
-	var due, endAt, recurUntil, nextRem sql.NullString
+	var due, endAt, recurUntil, nextRem, sourceRecurringAt sql.NullString
+	var sourceRecurringID sql.NullInt64
 	var recur, recurEnd string
 	var remKindNs sql.NullString
 	var allDay, remDesk, remDlg, remOff, recurLeft int
@@ -648,7 +686,7 @@ func scanTodo(sc interface {
 	if err := sc.Scan(
 		&t.ID, &t.ParentID, &t.Title, &t.Detail, &t.Priority, &t.Done,
 		&due, &endAt, &allDay, &t.ItemColor, &t.ListBgColor, &recur, &recurEnd, &recurUntil, &recurLeft,
-		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &cat, &uat,
+		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &sourceRecurringID, &sourceRecurringAt, &cat, &uat,
 	); err != nil {
 		return t, err
 	}
@@ -672,6 +710,10 @@ func scanTodo(sc interface {
 	parseRFC3339Ptr(endAt, &t.EndAt)
 	parseRFC3339Ptr(recurUntil, &t.RecurUntil)
 	parseRFC3339Ptr(nextRem, &t.NextReminderAt)
+	if sourceRecurringID.Valid {
+		t.SourceRecurringID = sourceRecurringID.Int64
+	}
+	parseRFC3339Ptr(sourceRecurringAt, &t.SourceRecurringAt)
 	return t, nil
 }
 
@@ -764,14 +806,14 @@ func (s *Store) InsertTodo(ctx context.Context, t model.Todo) (int64, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,created_at,updated_at)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,created_at,updated_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.ParentID, t.Title, t.Detail, t.Priority, boolToInt(t.Done),
 		formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 		t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 		formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
 		string(t.ReminderKind), t.ReminderOffsetMins, boolToInt(t.ReminderDesktop), boolToInt(t.ReminderDialog),
-		formatTimePtr(t.NextReminderAt), now, now,
+		formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt), now, now,
 	)
 	if err != nil {
 		return 0, err
@@ -797,14 +839,14 @@ func (s *Store) UpdateTodo(ctx context.Context, t model.Todo) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx,
-		`UPDATE todos SET parent_id=?, title=?, detail=?, priority=?, done=?, due_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, recur_times_left=?, reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=?, next_reminder_at=?, updated_at=?
+		`UPDATE todos SET parent_id=?, title=?, detail=?, priority=?, done=?, due_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, recur_times_left=?, reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=?, next_reminder_at=?, source_recurring_id=?, source_recurring_at=?, updated_at=?
 		 WHERE id=?`,
 		t.ParentID, t.Title, t.Detail, t.Priority, boolToInt(t.Done),
 		formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 		t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 		formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
 		string(t.ReminderKind), t.ReminderOffsetMins, boolToInt(t.ReminderDesktop), boolToInt(t.ReminderDialog),
-		formatTimePtr(t.NextReminderAt), now, t.ID,
+		formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt), now, t.ID,
 	)
 	if err != nil {
 		return err
@@ -893,7 +935,7 @@ func (s *Store) DueNotDone(ctx context.Context, before time.Time) ([]model.Todo,
 	return list, rows.Err()
 }
 
-// ReplaceAllData 用于导入备份：清空 todos/settings 后以事务重写（与 Export 互为逆操作）。
+// ReplaceAllData 用于导入备份：以事务重写设置、普通待办与可选循环模板。
 type DueReminder struct {
 	Todo model.Todo
 	Rule model.ReminderRule
@@ -911,7 +953,8 @@ func scanDueReminder(sc interface {
 	Scan(dest ...any) error
 }) (DueReminder, error) {
 	var out DueReminder
-	var due, endAt, recurUntil, nextRem, ruleFiredAt, ruleNext sql.NullString
+	var due, endAt, recurUntil, nextRem, sourceRecurringAt, ruleFiredAt, ruleNext sql.NullString
+	var sourceRecurringID sql.NullInt64
 	var recur, recurEnd, ruleKind string
 	var remKindNs sql.NullString
 	var allDay, remDesk, remDlg, remOff, recurLeft, ruleDesk, ruleDlg, ruleEnabled int
@@ -919,7 +962,7 @@ func scanDueReminder(sc interface {
 	if err := sc.Scan(
 		&out.Todo.ID, &out.Todo.ParentID, &out.Todo.Title, &out.Todo.Detail, &out.Todo.Priority, &out.Todo.Done,
 		&due, &endAt, &allDay, &out.Todo.ItemColor, &out.Todo.ListBgColor, &recur, &recurEnd, &recurUntil, &recurLeft,
-		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &cat, &uat,
+		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &sourceRecurringID, &sourceRecurringAt, &cat, &uat,
 		&out.Rule.ID, &out.Rule.TodoID, &ruleKind, &out.Rule.OffsetMins, &ruleDesk, &ruleDlg, &ruleEnabled, &ruleFiredAt, &ruleNext,
 	); err != nil {
 		return out, err
@@ -944,6 +987,10 @@ func scanDueReminder(sc interface {
 	parseRFC3339Ptr(endAt, &out.Todo.EndAt)
 	parseRFC3339Ptr(recurUntil, &out.Todo.RecurUntil)
 	parseRFC3339Ptr(nextRem, &out.Todo.NextReminderAt)
+	if sourceRecurringID.Valid {
+		out.Todo.SourceRecurringID = sourceRecurringID.Int64
+	}
+	parseRFC3339Ptr(sourceRecurringAt, &out.Todo.SourceRecurringAt)
 	out.Rule.Kind = model.ReminderKind(ruleKind)
 	out.Rule.Desktop = ruleDesk != 0
 	out.Rule.Dialog = ruleDlg != 0
@@ -1007,16 +1054,22 @@ func (s *Store) MarkReminderRuleFired(ctx context.Context, td model.Todo, rule m
 	return tx.Commit()
 }
 
-func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo) error {
+func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurring ...[]model.RecurringTask) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recurring_task_runs`); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM todo_reminders`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM todos`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recurring_tasks`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM settings`); err != nil {
@@ -1199,6 +1252,28 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		return err
 	}
 	nowFn := time.Now().UTC().Format(time.RFC3339)
+	var recurringTasks []model.RecurringTask
+	if len(recurring) > 0 {
+		recurringTasks = recurring[0]
+	}
+	for _, item := range recurringTasks {
+		created := item.CreatedAt.UTC().Format(time.RFC3339)
+		if item.CreatedAt.IsZero() {
+			created = nowFn
+		}
+		updated := item.UpdatedAt.UTC().Format(time.RFC3339)
+		if item.UpdatedAt.IsZero() {
+			updated = nowFn
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(id,title,detail,priority,enabled,start_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,max_occurrences,occurrences,next_run_at,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			item.ID, item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
+			item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
+			formatTimePtr(item.NextRunAt), created, updated,
+		); err != nil {
+			return err
+		}
+	}
 	for i := range todos {
 		t := todos[i]
 		model.SyncNextReminderAt(&t)
@@ -1211,14 +1286,14 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 			updated = nowFn
 		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,created_at,updated_at)
-			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,created_at,updated_at)
+			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			t.ParentID, t.Title, t.Detail, t.Priority, t.Done,
 			formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 			t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 			formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
 			string(t.ReminderKind), t.ReminderOffsetMins, boolToInt(t.ReminderDesktop), boolToInt(t.ReminderDialog),
-			formatTimePtr(t.NextReminderAt), created, updated,
+			formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt), created, updated,
 		)
 		if err != nil {
 			return err

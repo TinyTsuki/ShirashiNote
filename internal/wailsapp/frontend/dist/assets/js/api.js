@@ -679,7 +679,8 @@ let mockTodos = [
         EndAt: new Date(Date.now() + 45 * 60000).toISOString(),
         ItemColor: "#EC407A",
         ReminderKind: "before_start",
-        ReminderOffsetMins: 15
+        ReminderOffsetMins: 15,
+        SourceRecurringID: 1
     },
     {
         ID: 2,
@@ -710,6 +711,19 @@ let mockTodos = [
     },
 ];
 
+let mockRecurringTasks = [{
+    ID: 1,
+    Title: "Daily review",
+    Detail: "Capture progress and the next **priority**.",
+    Priority: 1,
+    Enabled: true,
+    StartAt: new Date(Date.now() + 3600000).toISOString(),
+    Recurrence: "daily",
+    RecurEnd: "never",
+    Occurrences: 3,
+    NextRunAt: new Date(Date.now() + 3600000).toISOString(),
+}];
+
 const mockSettings = {
     Autostart: true,
     NotifyDesktop: true,
@@ -733,8 +747,25 @@ const mockSettings = {
 
 async function mockCall(fullName, ...args) {
     const name = fullName.split(".").pop();
-    if (name === "State" || name === "ImportBackup") return {Todos: mockTodos, Settings: mockSettings, I18N: {}};
+    if (name === "State" || name === "ImportBackup") return {Todos: mockTodos, RecurringTasks: mockRecurringTasks, Settings: mockSettings, I18N: {}};
     if (name === "GetTodo") return mockTodos.find((todo) => todo.ID === args[0]);
+    if (name === "GetRecurringTask") return mockRecurringTasks.find((item) => item.ID === args[0]);
+    if (name === "SetRecurringTaskEnabled") {
+        const item = mockRecurringTasks.find((entry) => entry.ID === args[0]);
+        if (item) item.Enabled = Boolean(args[1]);
+        return null;
+    }
+    if (name === "DeleteRecurringTask") {
+        mockRecurringTasks = mockRecurringTasks.filter((item) => item.ID !== args[0]);
+        return null;
+    }
+    if (name === "SaveRecurringTask") {
+        const recurring = {...args[0], ID: args[0].ID || Date.now(), Occurrences: 0, NextRunAt: args[0].StartAt};
+        const index = mockRecurringTasks.findIndex((item) => item.ID === recurring.ID);
+        if (index >= 0) mockRecurringTasks[index] = recurring;
+        else mockRecurringTasks.unshift(recurring);
+        return recurring;
+    }
     if (name === "ToggleDone") {
         const todo = mockTodos.find((item) => item.ID === args[0]);
         if (todo) todo.Done = args[1];

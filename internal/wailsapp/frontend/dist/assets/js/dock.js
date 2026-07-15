@@ -12,6 +12,7 @@ installFirstClickBridge("taskdock");
 
 let folded = false;
 let todos = [];
+let recurringTasks = [];
 const collapsedParents = new Set();
 let settings = {};
 let i18n = {};
@@ -273,6 +274,9 @@ function dockTodoCard(todo, subs, collapsed) {
     const subBlock = subs.length && !collapsed
         ? `<div class="dock-sublist"><div class="dock-sublist-scroll">${subs.map((item) => dockSubRow(item)).join("")}</div></div>`
         : "";
+    const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
+    const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
+    const sourceTag = sourceID > 0 ? `<button class="todo-badge repeat dock-source-tag" data-dock-action="recurring-source" data-id="${todo.ID ?? todo.id}" data-source-id="${sourceID}" type="button">🔁 ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : "";
     return `<article class="todo-card todo-parent ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
     <div class="dock-card-head">
       <div class="todo-main">
@@ -290,6 +294,7 @@ function dockTodoCard(todo, subs, collapsed) {
         ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">⚠️</span>` : ""}
       </div>
     </div>
+    ${sourceTag ? `<div class="dock-card-tags">${sourceTag}</div>` : ""}
     ${subBlock}
   </article>`;
 }
@@ -359,6 +364,10 @@ async function handleDockAction(event) {
     const id = Number(event.currentTarget.dataset.id || 0);
     const todo = todos.find((item) => (item.ID ?? item.id) === id);
     if (!todo) return;
+    if (action === "recurring-source") {
+        await call("OpenMainRecurring", Number(event.currentTarget.dataset.sourceId || 0));
+        return;
+    }
     if (action === "toggle") {
         try {
             const ok = await call("ConfirmCompleteTodo", id);
@@ -397,6 +406,7 @@ async function reloadState() {
         try {
             const state = await callWithTimeout("State", 12000);
             todos = state.Todos || state.todos || [];
+            recurringTasks = state.RecurringTasks || state.recurringTasks || state.recurring_tasks || [];
             settings = state.Settings || {};
             i18n = state.I18N || state.i18n || {};
             dockPinned = Boolean(state.DockPinned ?? state.dockPinned ?? (settingValue(settings, "WindowMode", "window_mode", "normal") === "topmost"));

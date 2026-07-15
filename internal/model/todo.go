@@ -27,6 +27,8 @@ type Todo struct {
 	ReminderDialog     bool           `json:"reminder_dialog,omitempty"`
 	ReminderRules      []ReminderRule `json:"reminder_rules,omitempty"`
 	NextReminderAt     *time.Time     `json:"next_reminder_at,omitempty"`
+	SourceRecurringID  int64          `json:"source_recurring_id,omitempty"`
+	SourceRecurringAt  *time.Time     `json:"source_recurring_at,omitempty"`
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }

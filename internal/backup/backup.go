@@ -15,14 +15,15 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 7
+const FileSchema = 8
 
-// File JSON 磁盘格式：schema、导出时刻、嵌入设置与完整待办切片。
+// File JSON 磁盘格式：schema、导出时刻、设置、普通待办与循环模板。
 type File struct {
-	Schema     int            `json:"schema"`
-	ExportedAt time.Time      `json:"exported_at"`
-	Settings   model.Settings `json:"settings"`
-	Todos      []model.Todo   `json:"todos"`
+	Schema         int                   `json:"schema"`
+	ExportedAt     time.Time             `json:"exported_at"`
+	Settings       model.Settings        `json:"settings"`
+	Todos          []model.Todo          `json:"todos"`
+	RecurringTasks []model.RecurringTask `json:"recurring_tasks,omitempty"`
 }
 
 // ExportPath 序列化数据库到 path（覆盖写入；权限 0o600）。
@@ -44,7 +45,11 @@ func Marshal(ctx context.Context, st *storage.Store) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := File{Schema: FileSchema, ExportedAt: time.Now(), Settings: set, Todos: todos}
+	recurringTasks, err := st.ListRecurringTasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f := File{Schema: FileSchema, ExportedAt: time.Now(), Settings: set, Todos: todos, RecurringTasks: recurringTasks}
 	return json.MarshalIndent(f, "", "  ")
 }
 
@@ -81,6 +86,10 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 	}
 	f.Settings = normalizeImportedSettings(f.Settings)
 	for i := range f.Todos {
+		if f.Schema < 8 {
+			f.Todos[i].SourceRecurringID = 0
+			f.Todos[i].SourceRecurringAt = nil
+		}
 		if f.Todos[i].Recur != "" && !f.Todos[i].Recur.Valid() {
 			f.Todos[i].Recur = model.RecurNone
 		}
@@ -100,7 +109,17 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 			f.Todos[i].RecurEnd = model.RecurEndNever
 		}
 	}
-	if err := st.ReplaceAllData(ctx, f.Settings, f.Todos); err != nil {
+	for i := range f.RecurringTasks {
+		item := &f.RecurringTasks[i]
+		if item.Recurrence == model.RecurNone || !item.Recurrence.Valid() {
+			item.Enabled = false
+			item.Recurrence = model.RecurDaily
+		}
+		if !item.RecurEnd.Valid() {
+			item.RecurEnd = model.RecurEndNever
+		}
+	}
+	if err := st.ReplaceAllData(ctx, f.Settings, f.Todos, f.RecurringTasks); err != nil {
 		return nil, err
 	}
 	return &f.Settings, nil

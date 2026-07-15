@@ -123,9 +123,10 @@ type TodoInput struct {
 	ReminderRules      []model.ReminderRule `json:"reminder_rules"`
 }
 
-// AppState 是主界面初始化时一次性拉取的聚合状态：列表、设置、文案与浮窗置顶/可见/折叠标记。
+// AppState 是主界面初始化时一次性拉取的聚合状态：待办、循环模板、设置、文案与浮窗标记。
 type AppState struct {
 	Todos           []model.Todo
+	RecurringTasks  []model.RecurringTask
 	Settings        model.Settings
 	I18N            loc.Bundle
 	DockPinned      bool
@@ -291,6 +292,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	a.mu.Unlock()
 	a.startDockGeometryFlushLoop()
 	go a.loop.Run(runCtx)
+	go a.runRecurringTasks(runCtx)
 	return nil
 }
 
@@ -336,12 +338,16 @@ func (a *App) State() (AppState, error) {
 	if err != nil {
 		return AppState{}, err
 	}
+	recurringTasks, err := a.store.ListRecurringTasks(ctx)
+	if err != nil {
+		return AppState{}, err
+	}
 	a.mu.Lock()
 	pinned := a.effectiveDockTopLocked(set)
 	visible := a.floatingVisible
 	folded := a.dockFolded
 	a.mu.Unlock()
-	return AppState{Todos: todos, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned, FloatingVisible: visible, DockFolded: folded}, nil
+	return AppState{Todos: todos, RecurringTasks: recurringTasks, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned, FloatingVisible: visible, DockFolded: folded}, nil
 }
 
 // SaveSettings 校验并归一化设置后写入数据库；同步更新自动启动、日志级别、提醒策略与任务浮窗 Win32 属性。
@@ -460,6 +466,8 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 		if td.ParentID == 0 && existing.ParentID != 0 {
 			td.ParentID = existing.ParentID
 		}
+		td.SourceRecurringID = existing.SourceRecurringID
+		td.SourceRecurringAt = existing.SourceRecurringAt
 		if err := a.store.UpdateTodo(ctx, td); err != nil {
 			return model.Todo{}, err
 		}

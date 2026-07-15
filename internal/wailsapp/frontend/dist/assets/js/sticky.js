@@ -15,6 +15,7 @@ import {installWebErrorReporting} from "./weblog.js";
 const todoID = Number(new URLSearchParams(location.search).get("id") || 0);
 let todo = null;
 let i18n = {};
+let recurringTasks = [];
 
 document.documentElement.classList.add("sticky-root");
 installWebErrorReporting("sticky");
@@ -35,6 +36,8 @@ function render() {
     const detail = String(value(todo, "Detail", "detail", "")).trim();
     const status = deadlineStatus(todo || {}, t);
     const due = value(todo, "EndAt", "end_at") || value(todo, "DueAt", "due_at");
+    const sourceID = Number(value(todo, "SourceRecurringID", "source_recurring_id", 0));
+    const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
     document.querySelector("#stickyApp").innerHTML = `
       <section class="sticky-window ${isDone() ? "done" : ""}">
         <header class="sticky-titlebar" title="${t("sticky.drag_hint", "可拖动标题栏移动便签")}">
@@ -52,6 +55,7 @@ function render() {
           <div class="sticky-meta">
             ${due ? `<span>${icon("calendar", 12)} ${fmtDate(due)}</span>` : ""}
             ${status ? `<span class="sticky-status ${status.kind}">${status.text}</span>` : ""}
+            ${sourceID > 0 ? `<button class="todo-badge repeat sticky-source-tag" data-sticky-action="source" type="button">🔁 ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : ""}
           </div>
           <button class="sticky-done-btn ${isDone() ? "done" : ""}" data-sticky-action="toggle" type="button">
             ${isDone() ? "✓ " + t("todo.restore", "恢复") : icon("circle", 12) + " " + t("todo.complete", "完成")}
@@ -79,6 +83,7 @@ async function handleAction(event) {
     const action = event.currentTarget.dataset.stickyAction;
     if (action === "close") await call("CloseTodoSticky", todoID);
     if (action === "edit") await call("OpenEditor", todoID, 0);
+    if (action === "source") await call("OpenMainRecurring", Number(value(todo, "SourceRecurringID", "source_recurring_id", 0)));
     if (action === "toggle") {
         if (isDone()) await call("ToggleDone", todoID, false);
         else if (!await call("ConfirmCompleteTodo", todoID)) return;
@@ -91,6 +96,7 @@ async function boot() {
     try {
         const state = await call("State");
         i18n = state?.I18N ?? state?.i18n ?? {};
+        recurringTasks = state?.RecurringTasks ?? state?.recurringTasks ?? state?.recurring_tasks ?? [];
     } catch {
         i18n = {};
     }
@@ -105,3 +111,7 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("contextmenu", (event) => event.preventDefault());
 watchThemeChanges(render);
 boot();
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+}
