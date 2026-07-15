@@ -6299,12 +6299,12 @@ input::-webkit-calendar-picker-indicator {
     color: transparent;
     display: inline-flex;
     flex: 0 0 auto;
-    height: 22px;
+    height: 18px;
     justify-content: center;
     margin-top: 0;
     padding: 0;
     transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
-    width: 22px;
+    width: 18px;
 }
 
 .todo-complete-button svg {
@@ -6333,8 +6333,8 @@ input::-webkit-calendar-picker-indicator {
 
 .todo-sub-row .todo-complete-button,
 .dock-sub-row .todo-complete-button {
-    height: 18px;
-    width: 18px;
+    height: 16px;
+    width: 16px;
 }
 
 .sub-fold-icon {
