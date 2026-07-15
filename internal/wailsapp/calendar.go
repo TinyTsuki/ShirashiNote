@@ -253,3 +253,55 @@ func (a *App) SolarToLunar(date string) (calendarx.DateInfo, error) {
 func (a *App) LunarToSolar(year, month, day int, leap bool) (calendarx.DateInfo, error) {
 	return calendarx.LunarToSolar(year, month, day, leap)
 }
+
+// HolidaySeries 返回可由本地历法可靠计算的未来日期；法定放假安排不会被推测。
+func (a *App) HolidaySeries(eventKey string, startYear, count int) ([]model.HolidayEvent, error) {
+	kind, name, ok := strings.Cut(strings.TrimSpace(eventKey), ":")
+	if !ok || strings.TrimSpace(name) == "" {
+		return nil, errors.New("invalid holiday event key")
+	}
+	switch kind {
+	case calendarx.KindTraditionalFestival, calendarx.KindSolarFestival, calendarx.KindSolarTerm:
+	default:
+		return []model.HolidayEvent{}, nil
+	}
+	if marker := strings.LastIndex(name, "#"); marker > 0 {
+		name = name[:marker]
+	}
+	if startYear < 1900 || startYear > 2100 {
+		return nil, errors.New("calendar year out of range")
+	}
+	if count < 1 {
+		count = 1
+	}
+	if count > 10 {
+		count = 10
+	}
+	if startYear+count-1 > 2100 {
+		count = 2101 - startYear
+	}
+	baseKey := kind + ":" + strings.TrimSpace(name)
+	out := make([]model.HolidayEvent, 0, count)
+	for year := startYear; year < startYear+count; year++ {
+		events, err := a.localCalendarEvents(year)
+		if err != nil {
+			return nil, err
+		}
+		for _, event := range events {
+			if event.Kind != kind || strings.TrimSpace(event.Name) != strings.TrimSpace(name) {
+				continue
+			}
+			out = append(out, model.HolidayEvent{
+				OccurrenceKey: baseKey + "@" + event.Date,
+				EventKey:      baseKey,
+				Year:          year,
+				Date:          event.Date,
+				Name:          event.Name,
+				Kind:          event.Kind,
+				Lunar:         event.Lunar,
+			})
+			break
+		}
+	}
+	return out, nil
+}

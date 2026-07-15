@@ -32,6 +32,7 @@ import {
 } from "./themes.js";
 import {detailNeedsToggle, localDayKey, shouldRebuildForDay} from "./view_state.mjs";
 import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "./holiday_rules.mjs";
+import {dedupeHolidayEvents, filterHolidayEvents, groupHolidayOverview, holidayRunLength} from "./holiday_view.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 import {syncAccessibilityFromSettings} from "./accessibility.mjs";
 
@@ -56,6 +57,12 @@ const state = {
     holidaySelected: new Set(),
     holidayEditor: null,
     customThemeEditor: null,
+    holidayTab: "overview",
+    holidaySearch: "",
+    holidayMonth: new Date().getMonth() + 1,
+    holidayDetailKey: "",
+    holidaySeries: [],
+    holidaySeriesLoading: false,
 };
 
 const navEmoji = {
@@ -228,6 +235,14 @@ function headActions() {
     if (state.active === "themes") return `<button class="outline-btn" data-action="custom-theme">${icon("plus", 14)} ${t("theme.custom", "Custom theme")}</button>`;
     if (["all", "today", "upcoming", "done"].includes(state.active)) {
         return `${searchBox()}<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
+    }
+    if (options.focusHolidaySearch) {
+        requestAnimationFrame(() => {
+            const input = document.querySelector("#holidaySearch");
+            if (!input) return;
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+        });
     }
     if (state.active === "recurring") return `<button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add", "新建循环任务")}</button>`;
     return "";
@@ -721,7 +736,7 @@ function holidayView() {
         cache_invalid: t("holiday.warning_invalid_cache", "法定节假日接口与本地缓存均不可用"),
         no_cache: t("holiday.warning_no_cache", "法定节假日接口暂不可用，尚无本地缓存"),
     }[warning] || warning;
-    const events = state.calendar?.Events || state.calendar?.events || [];
+    const events = holidayVisibleEvents();
     const cards = options.map(([key, emoji, title, hint]) => `<article class="sub-card holiday-sub-card">
       <span class="holiday-sub-icon">${emoji}</span><span class="holiday-sub-copy"><strong>${title}</strong><small>${hint}</small></span>
       <button class="switch ${subscriptions[key] !== false ? "on" : ""}" data-holiday-subscription="${key}" type="button" aria-pressed="${subscriptions[key] !== false}"><span></span></button>
@@ -731,7 +746,7 @@ function holidayView() {
       <div class="subscription-grid holiday-subscriptions">${cards}</div>
       <div class="holiday-source ${source}">${icon(source === "remote" ? "cloud" : "calendar", 14)}<span>${escapeHtml(sourceLabel)}</span></div>
       ${warningText ? `<div class="holiday-warning">${escapeHtml(warningText)}</div>` : ""}
-      <section class="holiday-events">${holidayEventToolbar(events)}${holidayReminderEditor()}${holidayEventList(events)}</section>
+      <section class="holiday-events">${holidayBrowserToolbar()}${holidayEventToolbar(events)}${holidayReminderEditor()}${holidayEventDetails()}${holidayEventList(events)}</section>
     </section>`;
 }
 
@@ -743,12 +758,54 @@ function holidayEventRules(event) {
     return event.ReminderRules ?? event.reminder_rules ?? [];
 }
 
+function holidayLocalSeriesKey(event) {
+    const kind = event?.Kind || event?.kind || "";
+    if (kind === "traditional_festival") return holidayEventKey(event);
+    const name = String(event?.Name || event?.name || "").trim();
+    const date = String(event?.Date || event?.date || "");
+    const local = holidayRawEvents().find((candidate) => (candidate.Kind || candidate.kind) === "traditional_festival"
+        && String(candidate.Name || candidate.name || "").trim() === name
+        && String(candidate.Date || candidate.date || "") === date);
+    return local ? holidayEventKey(local) : "";
+}
+
+function holidayRawEvents() {
+    return state.calendar?.Events || state.calendar?.events || [];
+}
+
+function localTodayText() {
+    const date = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function holidayVisibleEvents() {
+    return filterHolidayEvents(dedupeHolidayEvents(holidayRawEvents()), {
+        tab: state.holidayTab,
+        month: state.holidayMonth,
+        today: localTodayText(),
+        search: state.holidaySearch,
+    });
+}
+
+function holidayBrowserToolbar() {
+    const tabs = [
+        ["overview", t("holiday.tab.overview", "总览")],
+        ["year", t("holiday.tab.year", "年度")],
+        ["month", t("holiday.tab.month", "月份")],
+        ["today", t("holiday.tab.today", "今天")],
+        ["reminders", t("holiday.tab.reminders", "已提醒")],
+    ];
+    const monthSelect = state.holidayTab === "month" ? `<select id="holidayMonth" aria-label="${t("holiday.month", "月份")}">${Array.from({length: 12}, (_, index) => `<option value="${index + 1}" ${state.holidayMonth === index + 1 ? "selected" : ""}>${index + 1} ${t("holiday.month_unit", "月")}</option>`).join("")}</select>` : "";
+    return `<div class="holiday-browser-toolbar"><div class="holiday-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="${state.holidayTab === id ? "active" : ""}" data-holiday-tab="${id}" type="button" role="tab" aria-selected="${state.holidayTab === id}">${label}</button>`).join("")}</div><div class="holiday-browser-filters">${monthSelect}<label class="holiday-search">${icon("search", 13)}<input id="holidaySearch" type="search" value="${escapeAttr(state.holidaySearch)}" placeholder="${t("holiday.search", "搜索节日、节气或农历日期")}"/></label></div></div>`;
+}
+
 function holidayEventToolbar(events) {
     const keys = [...new Set(events.map(holidayEventKey).filter(Boolean))];
     const selected = keys.filter((key) => state.holidaySelected.has(key)).length;
     const allSelected = keys.length > 0 && selected === keys.length;
     return `<div class="holiday-event-toolbar">
-      <div><h3>${t("holiday.events", "年度日期")}</h3><span>${t("holiday.reminder_hint", "可单独选择，也可批量设置多个提醒时间")}</span></div>
+      <div><h3>${escapeHtml({overview: t("holiday.tab.overview", "总览"), year: `${state.calendarYear} ${t("holiday.year_events", "年度日期")}`, month: `${state.holidayMonth} ${t("holiday.month_unit", "月")}`, today: t("holiday.tab.today", "今天"), reminders: t("holiday.tab.reminders", "已提醒")}[state.holidayTab] || t("holiday.events", "年度日期"))}</h3><span>${t("holiday.reminder_hint", "可单独选择，也可批量设置多个提醒时间")}</span></div>
       <div class="holiday-batch-actions">
         <button class="outline-btn compact" data-action="holiday-select-all" type="button">${allSelected ? t("holiday.clear_selection", "取消全选") : t("holiday.select_all", "全选")}</button>
         <button class="outline-btn compact" data-action="holiday-batch-disable" type="button" ${selected ? "" : "disabled"}>${t("holiday.disable_reminder", "关闭提醒")} (${selected})</button>
@@ -795,34 +852,70 @@ function readHolidayEditorRules() {
     }));
 }
 
-function holidayEventList(events) {
-    if (state.calendarLoading) return `<div class="holiday-loading">${t("holiday.loading", "正在计算农历与节气…")}</div>`;
-    if (!events.length) return `<div class="empty-state holiday-empty">${icon("calendar", 34)}<strong>${t("holiday.empty", "当前订阅没有日期")}</strong></div>`;
-    const kindLabels = {
+function holidayKindLabel(kind) {
+    return {
         public_holiday: t("holiday.kind_public", "法定休假"),
         adjusted_workday: t("holiday.kind_workday", "调休上班"),
         traditional_festival: t("holiday.kind_lunar", "农历节日"),
         solar_term: t("holiday.kind_term", "节气"),
         solar_festival: t("holiday.kind_solar", "公历节日"),
-    };
-    return `<div class="holiday-event-list">${events.map((event) => {
-        const date = event.Date || event.date || "";
-        const name = event.Name || event.name || "";
-        const kind = event.Kind || event.kind || "";
-        const lunar = event.Lunar || event.lunar || "";
-        const eventKey = holidayEventKey(event);
+    }[kind] || kind;
+}
+
+function holidayEventDetails() {
+    if (!state.holidayDetailKey) return "";
+    const event = holidayRawEvents().find((item) => holidayEventKey(item) === state.holidayDetailKey);
+    if (!event) return "";
+    const date = event.Date || event.date || "";
+    const name = event.Name || event.name || "";
+    const kind = event.Kind || event.kind || "";
+    const lunar = event.Lunar || event.lunar || "";
+    const rules = holidayEventRules(event);
+    const seriesKey = holidayLocalSeriesKey(event);
+    const daysOff = holidayRunLength(event, dedupeHolidayEvents(holidayRawEvents()));
+    const series = state.holidaySeriesLoading
+        ? `<span>${t("holiday.series_loading", "正在计算未来日期…")}</span>`
+        : state.holidaySeries.length
+            ? state.holidaySeries.map((item) => `<time datetime="${escapeAttr(item.Date || item.date)}">${escapeHtml(item.Date || item.date)}</time>`).join("")
+            : `<span>${t("holiday.series_unavailable", "该类型不推测未来日期")}</span>`;
+    return `<section class="holiday-detail-card"><header><div><em>${escapeHtml(holidayKindLabel(kind))}</em><h3>${escapeHtml(name)}</h3></div><button class="icon-only" data-action="holiday-detail-close" type="button">${icon("close", 12)}</button></header><div class="holiday-detail-grid"><div><span>${t("holiday.solar_date", "公历日期")}</span><strong>${escapeHtml(date)}</strong></div><div><span>${t("holiday.lunar_date", "农历日期")}</span><strong>${escapeHtml(lunar || "—")}</strong></div><div><span>${t("holiday.days_off", "休假天数")}</span><strong>${daysOff ? t("holiday.days_count", "{n} 天").replace("{n}", String(daysOff)) : "—"}</strong></div><div><span>${t("holiday.reminder_rules", "提醒规则")}</span><strong>${rules.length ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒")}</strong></div></div>${seriesKey ? `<div class="holiday-series"><strong>${t("holiday.next_dates", "未来五年日期")}</strong><div>${series}</div></div>` : ""}<footer><button class="outline-btn compact" data-action="holiday-config" data-key="${escapeAttr(holidayEventKey(event))}" type="button">${icon("settings", 12)} ${t("holiday.configure", "设置提醒")}</button></footer></section>`;
+}
+
+function holidayOverviewList(events) {
+    const groups = groupHolidayOverview(events);
+    return `<div class="holiday-overview-list">${groups.map((item) => {
+        const event = item.event;
         const enabled = Boolean(event.ReminderEnabled ?? event.reminder_enabled);
-        const rules = holidayEventRules(event);
-        const selected = state.holidaySelected.has(eventKey);
-        const ruleSummary = enabled ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒");
-        return `<article class="holiday-event ${kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(eventKey)}">
-          <label class="holiday-select"><input data-holiday-select="${escapeAttr(eventKey)}" type="checkbox" ${selected ? "checked" : ""}/></label>
-          <time datetime="${escapeAttr(date)}"><strong>${escapeHtml(date.slice(5))}</strong><span>${escapeHtml(date.slice(0, 4))}</span></time>
-          <div class="holiday-event-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(lunar)}</span><small>${escapeHtml(ruleSummary)}</small></div>
-          <em>${escapeHtml(kindLabels[kind] || kind)}</em>
-          <button class="holiday-config-btn ${enabled ? "enabled" : ""}" data-action="holiday-config" data-key="${escapeAttr(eventKey)}" type="button">${enabled ? "🔔" : icon("settings", 12)} ${t("holiday.configure", "设置")}</button>
-        </article>`;
+        const selected = state.holidaySelected.has(item.key);
+        return `<article class="holiday-overview-card ${item.kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(item.key)}"><label class="holiday-select"><input data-holiday-select="${escapeAttr(item.key)}" type="checkbox" ${selected ? "checked" : ""}/></label><time datetime="${escapeAttr(item.date)}">${escapeHtml(item.dateLabel)}</time><div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.lunar || holidayKindLabel(item.kind))}</span></div>${item.daysOff ? `<em>${t("holiday.days_count", "{n} 天").replace("{n}", String(item.daysOff))}</em>` : `<em>${escapeHtml(holidayKindLabel(item.kind))}</em>`}<button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(item.key)}" type="button">${t("holiday.details", "详情")}</button></article>`;
     }).join("")}</div>`;
+}
+
+function holidayEventCard(event) {
+    const date = event.Date || event.date || "";
+    const name = event.Name || event.name || "";
+    const kind = event.Kind || event.kind || "";
+    const lunar = event.Lunar || event.lunar || "";
+    const eventKey = holidayEventKey(event);
+    const enabled = Boolean(event.ReminderEnabled ?? event.reminder_enabled);
+    const rules = holidayEventRules(event);
+    const selected = state.holidaySelected.has(eventKey);
+    const ruleSummary = enabled ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒");
+    const year = state.holidayTab === "overview" ? "" : `<span>${escapeHtml(date.slice(0, 4))}</span>`;
+    return `<article class="holiday-event ${kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(eventKey)}">
+      <label class="holiday-select"><input data-holiday-select="${escapeAttr(eventKey)}" type="checkbox" ${selected ? "checked" : ""}/></label>
+      <time datetime="${escapeAttr(date)}"><strong>${escapeHtml(date.slice(5))}</strong>${year}</time>
+      <div class="holiday-event-copy"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(lunar)}</span><small>${escapeHtml(ruleSummary)}</small></div>
+      <em>${escapeHtml(holidayKindLabel(kind))}</em>
+      <span class="holiday-card-actions"><button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(eventKey)}" type="button">${t("holiday.details", "详情")}</button><button class="holiday-config-btn ${enabled ? "enabled" : ""}" data-action="holiday-config" data-key="${escapeAttr(eventKey)}" type="button">${enabled ? "🔔" : icon("settings", 12)} ${t("holiday.configure", "设置")}</button></span>
+    </article>`;
+}
+
+function holidayEventList(events) {
+    if (state.calendarLoading) return `<div class="holiday-loading">${t("holiday.loading", "正在计算农历与节气…")}</div>`;
+    if (!events.length) return `<div class="empty-state holiday-empty">${icon("calendar", 34)}<strong>${state.holidaySearch ? t("holiday.search_empty", "没有匹配的节日") : t("holiday.empty", "当前视图没有日期")}</strong></div>`;
+    if (state.holidayTab === "overview") return holidayOverviewList(events);
+    return `<div class="holiday-event-list">${events.map(holidayEventCard).join("")}</div>`;
 }
 
 function recurringView() {
@@ -882,8 +975,24 @@ function bindEvents() {
     }));
     document.querySelectorAll("[data-calendar-year]").forEach((btn) => btn.addEventListener("click", async () => {
         state.calendarYear = Math.max(1900, Math.min(2100, state.calendarYear + Number(btn.dataset.calendarYear || 0)));
+        state.holidayDetailKey = "";
+        state.holidaySeries = [];
         await loadHolidays();
     }));
+    document.querySelectorAll("[data-holiday-tab]").forEach((btn) => btn.addEventListener("click", () => {
+        state.holidayTab = btn.dataset.holidayTab;
+        state.holidayDetailKey = "";
+        state.holidaySeries = [];
+        render({preserveScroll: true});
+    }));
+    document.querySelector("#holidayMonth")?.addEventListener("change", (event) => {
+        state.holidayMonth = Number(event.currentTarget.value) || new Date().getMonth() + 1;
+        render({preserveScroll: true});
+    });
+    document.querySelector("#holidaySearch")?.addEventListener("input", (event) => {
+        state.holidaySearch = event.currentTarget.value || "";
+        render({preserveScroll: true, focusHolidaySearch: true});
+    });
     document.querySelectorAll("[data-holiday-select]").forEach((input) => input.addEventListener("change", () => {
         toggleHolidaySelection(state.holidaySelected, input.dataset.holidaySelect, input.checked);
         render({preserveScroll: true});
@@ -1034,8 +1143,32 @@ async function handleAction(event) {
         await focusHolidayByKey(event.currentTarget.dataset.key, event.currentTarget.dataset.date);
         return;
     }
+    if (action === "holiday-open") {
+        const key = event.currentTarget.dataset.key;
+        const item = holidayRawEvents().find((candidate) => holidayEventKey(candidate) === key);
+        const seriesKey = holidayLocalSeriesKey(item);
+        state.holidayDetailKey = key;
+        state.holidaySeries = [];
+        state.holidaySeriesLoading = true;
+        render({preserveScroll: true});
+        try {
+            state.holidaySeries = seriesKey ? await callWithTimeout("HolidaySeries", 9000, seriesKey, state.calendarYear, 5) || [] : [];
+        } catch {
+            state.holidaySeries = [];
+        } finally {
+            state.holidaySeriesLoading = false;
+            render({preserveScroll: true});
+        }
+        return;
+    }
+    if (action === "holiday-detail-close") {
+        state.holidayDetailKey = "";
+        state.holidaySeries = [];
+        render({preserveScroll: true});
+        return;
+    }
     if (action === "holiday-select-all") {
-        const keys = [...new Set((state.calendar?.Events || state.calendar?.events || []).map(holidayEventKey).filter(Boolean))];
+        const keys = [...new Set(holidayVisibleEvents().map(holidayEventKey).filter(Boolean))];
         const shouldSelect = keys.some((key) => !state.holidaySelected.has(key));
         state.holidaySelected = shouldSelect ? new Set(keys) : new Set();
         render({preserveScroll: true});
@@ -1404,6 +1537,8 @@ async function focusHolidayByKey(key, date) {
     const year = Number(String(date || "").slice(0, 4));
     if (year >= 1900 && year <= 2100) state.calendarYear = year;
     state.active = "holidays";
+    state.holidayTab = "year";
+    state.holidaySearch = "";
     await loadHolidays();
     requestAnimationFrame(() => {
         const target = [...document.querySelectorAll("[data-holiday-key]")].find((item) => item.dataset.holidayKey === key);

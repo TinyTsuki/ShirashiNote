@@ -129,3 +129,30 @@ func TestEnablingPublicHolidaySubscriptionRefreshesInSameMonth(t *testing.T) {
 		t.Fatalf("provider calls after enabling = %d, want 1", calls.Load())
 	}
 }
+
+func TestHolidaySeriesReturnsFiveLocalLunarOccurrences(t *testing.T) {
+	app := &App{}
+	events, err := app.HolidaySeries("traditional_festival:春节", 2026, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 5 {
+		t.Fatalf("HolidaySeries() returned %d events, want 5: %#v", len(events), events)
+	}
+	for index, event := range events {
+		if event.Year != 2026+index || event.Name != "春节" || event.Kind != calendarx.KindTraditionalFestival {
+			t.Fatalf("event[%d] = %#v", index, event)
+		}
+	}
+}
+
+func TestHolidaySeriesDoesNotInventFuturePublicHolidays(t *testing.T) {
+	app := &App{}
+	events, err := app.HolidaySeries("public_holiday:春节", 2026, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("public HolidaySeries() = %#v, want none", events)
+	}
+}

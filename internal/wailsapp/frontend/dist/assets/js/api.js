@@ -785,6 +785,18 @@ async function mockCall(fullName, ...args) {
     const name = fullName.split(".").pop();
     if (name === "State" || name === "ImportBackup") return {Todos: mockTodos, RecurringTasks: mockRecurringTasks, Settings: mockSettings, I18N: {}};
     if (name === "HolidayState") return mockHolidayState(Number(args[0]) || new Date().getFullYear());
+    if (name === "HolidaySeries") {
+        const key = String(args[0] || "");
+        if (!key.startsWith("traditional_festival:")) return [];
+        const startYear = Number(args[1]) || new Date().getFullYear();
+        return Array.from({length: Math.max(1, Math.min(5, Number(args[2]) || 5))}, (_, index) => ({
+            EventKey: key,
+            Date: `${startYear + index}-02-17`,
+            Name: key.split(":").slice(1).join(":"),
+            Kind: "traditional_festival",
+            Lunar: "正月初一",
+        }));
+    }
     if (name === "SetHolidaySubscription") {
         mockHolidaySubscriptions[args[0]] = Boolean(args[1]);
         return null;
