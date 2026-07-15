@@ -941,6 +941,20 @@ button:disabled {
     white-space: nowrap;
 }
 
+.dock-sub-copy {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dock-sub-detail {
+    color: var(--dock-readable-muted, var(--muted));
+    font-size: 9px;
+    line-height: 1.35;
+    margin-top: 2px;
+}
+
 .dock-todo-group .todo-title-row {
     align-items: center;
     display: flex;
@@ -1120,6 +1134,40 @@ button:disabled {
     line-height: 1.55;
     margin-top: 2px;
     word-break: break-word;
+}
+
+.todo-detail-disclosure {
+    min-width: 0;
+}
+
+.todo-detail-body {
+    max-height: 4.8em;
+    overflow: hidden;
+}
+
+.todo-detail-disclosure:not(.expanded) .todo-detail-body {
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+}
+
+.todo-detail-disclosure.expanded .todo-detail-body {
+    -webkit-mask-image: none;
+    mask-image: none;
+    max-height: none;
+}
+
+.todo-detail-toggle {
+    background: transparent;
+    color: var(--accent);
+    display: inline-flex;
+    font-size: 10px;
+    font-weight: 800;
+    margin-top: 3px;
+    padding: 1px 0;
+}
+
+.todo-detail-toggle[hidden] {
+    display: none;
 }
 
 .done .todo-detail {
@@ -1985,7 +2033,9 @@ button:disabled {
 .editor-body {
     display: grid;
     gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
     padding: 26px 24px 22px;
+    width: 100%;
 }
 
 .editor-scroll {
@@ -2076,12 +2126,14 @@ button:disabled {
 }
 
 .editor-markdown-preview {
+    align-content: start;
     background: var(--card, var(--bg));
     border: 1px solid var(--card-border, var(--line));
     border-radius: var(--radius-md);
     display: grid;
     gap: 12px;
     min-height: 146px;
+    min-width: 0;
     padding: 16px;
 }
 
@@ -2124,16 +2176,24 @@ button:disabled {
 .markdown-block h1,
 .markdown-block h2,
 .markdown-block h3,
+.markdown-block h4,
+.markdown-block h5,
+.markdown-block h6,
 .markdown-block ul,
 .markdown-block ol,
 .markdown-block blockquote,
-.markdown-block pre {
+.markdown-block pre,
+.markdown-block table,
+.markdown-block hr {
     margin: 0 0 9px;
 }
 
 .markdown-block h1,
 .markdown-block h2,
-.markdown-block h3 {
+.markdown-block h3,
+.markdown-block h4,
+.markdown-block h5,
+.markdown-block h6 {
     color: var(--text);
     line-height: 1.35;
 }
@@ -2141,6 +2201,50 @@ button:disabled {
 .markdown-block h1 { font-size: 1.35em; }
 .markdown-block h2 { font-size: 1.2em; }
 .markdown-block h3 { font-size: 1.08em; }
+.markdown-block h4 { font-size: 1em; }
+.markdown-block h5 { font-size: .94em; }
+.markdown-block h6 { font-size: .88em; }
+
+.markdown-inline mark,
+.markdown-block mark {
+    background: color-mix(in srgb, #facc15 45%, var(--card, var(--bg)));
+    border-radius: 3px;
+    color: inherit;
+    padding: 0 2px;
+}
+
+.markdown-block hr {
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+
+.markdown-block table {
+    border-collapse: collapse;
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.markdown-block th,
+.markdown-block td {
+    border: 1px solid var(--line);
+    padding: 5px 8px;
+    text-align: left;
+}
+
+.markdown-block th {
+    background: var(--surface-soft);
+    color: var(--text);
+}
+
+.markdown-block .task-list-item {
+    list-style: none;
+}
+
+.task-list-checkbox {
+    accent-color: var(--accent);
+    margin: 0 5px 0 -1.25em;
+}
 
 .markdown-block ul,
 .markdown-block ol {
@@ -2171,6 +2275,9 @@ button:disabled {
 .markdown-compact h1,
 .markdown-compact h2,
 .markdown-compact h3,
+.markdown-compact h4,
+.markdown-compact h5,
+.markdown-compact h6,
 .markdown-compact ul,
 .markdown-compact ol,
 .markdown-compact blockquote,
@@ -2242,6 +2349,12 @@ html.sticky-root body,
     min-width: 0;
 }
 
+.sticky-caption {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sticky-controls {
     align-items: center;
     display: inline-flex;
@@ -2268,6 +2381,20 @@ html.sticky-root body,
     padding: 16px 17px 10px;
 }
 
+.sticky-content.title-only {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.sticky-title-only {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.5;
+    max-width: 100%;
+}
+
 .sticky-heading {
     color: var(--text);
     font-size: 17px;
@@ -2278,6 +2405,11 @@ html.sticky-root body,
 .sticky-window.done .sticky-heading {
     color: var(--muted);
     text-decoration: line-through;
+}
+
+.sticky-window.done .sticky-title-only,
+.sticky-window.done .sticky-detail {
+    color: var(--muted);
 }
 
 .sticky-detail {
@@ -3663,6 +3795,7 @@ select {
 .sidebar-scroll,
 .dock-list,
 .editor-scroll,
+.sticky-content,
 .settings-tabs,
 .settings-tab-panel {
     scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 20%, transparent) transparent;
@@ -3673,6 +3806,7 @@ select {
 .sidebar-scroll:hover,
 .dock-list:hover,
 .editor-scroll:hover,
+.sticky-content:hover,
 .settings-tabs:hover,
 .settings-tab-panel:hover {
     scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 70%, transparent) transparent;
@@ -3682,6 +3816,7 @@ select {
 .sidebar-scroll::-webkit-scrollbar,
 .dock-list::-webkit-scrollbar,
 .editor-scroll::-webkit-scrollbar,
+.sticky-content::-webkit-scrollbar,
 .settings-tabs::-webkit-scrollbar,
 .settings-tab-panel::-webkit-scrollbar {
     height: 6px;
@@ -3692,6 +3827,7 @@ select {
 .sidebar-scroll:hover::-webkit-scrollbar,
 .dock-list:hover::-webkit-scrollbar,
 .editor-scroll:hover::-webkit-scrollbar,
+.sticky-content:hover::-webkit-scrollbar,
 .settings-tabs:hover::-webkit-scrollbar,
 .settings-tab-panel:hover::-webkit-scrollbar {
     height: 11px;
@@ -3712,6 +3848,7 @@ select {
 .sidebar-scroll::-webkit-scrollbar-track,
 .dock-list::-webkit-scrollbar-track,
 .editor-scroll::-webkit-scrollbar-track,
+.sticky-content::-webkit-scrollbar-track,
 .settings-tabs::-webkit-scrollbar-track,
 .settings-tab-panel::-webkit-scrollbar-track {
     background: transparent;
@@ -3721,6 +3858,7 @@ select {
 .sidebar-scroll::-webkit-scrollbar-thumb,
 .dock-list::-webkit-scrollbar-thumb,
 .editor-scroll::-webkit-scrollbar-thumb,
+.sticky-content::-webkit-scrollbar-thumb,
 .settings-tabs::-webkit-scrollbar-thumb,
 .settings-tab-panel::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--scroll, var(--accent)) 20%, transparent);
@@ -3733,6 +3871,7 @@ select {
 .sidebar-scroll:hover::-webkit-scrollbar-thumb,
 .dock-list:hover::-webkit-scrollbar-thumb,
 .editor-scroll:hover::-webkit-scrollbar-thumb,
+.sticky-content:hover::-webkit-scrollbar-thumb,
 .settings-tabs:hover::-webkit-scrollbar-thumb,
 .settings-tab-panel:hover::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--scroll, var(--accent)) 70%, transparent);
@@ -4437,6 +4576,16 @@ button.deadline {
     margin-top: 1px;
     overflow: hidden;
     white-space: normal;
+}
+
+.dock-list .todo-detail.todo-detail-body {
+    -webkit-line-clamp: unset;
+    display: block;
+}
+
+.dock-list .todo-detail-toggle {
+    color: var(--dock-readable-text, var(--accent));
+    font-size: 9px;
 }
 
 .dock-list .todo-copy {

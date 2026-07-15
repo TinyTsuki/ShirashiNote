@@ -13,6 +13,7 @@ wails_windows_*.syso
 
 # 依赖与工作区
 /vendor/
+node_modules/
 go.work
 go.work.sum
 

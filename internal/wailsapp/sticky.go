@@ -3,6 +3,7 @@ package wailsapp
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -23,6 +24,14 @@ const (
 
 func stickyWindowName(todoID int64) string {
 	return "sticky-" + strconv.FormatInt(todoID, 10)
+}
+
+func stickyWindowTitle(title string) string {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return loc.T("sticky.window_title")
+	}
+	return title
 }
 
 // OpenTodoSticky 打开当前待办的独立便签；已有窗口会恢复上次的位置与大小。
@@ -91,7 +100,7 @@ func (a *App) openTodoStickySync(todoID int64, drop *windowplace.Point, focus bo
 	if !exists {
 		win = application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
 			Name:                       name,
-			Title:                      loc.T("app.title") + " - " + todo.Title,
+			Title:                      stickyWindowTitle(todo.Title),
 			URL:                        "/sticky.html?id=" + strconv.FormatInt(todoID, 10),
 			Width:                      bounds.Width,
 			Height:                     bounds.Height,
@@ -128,7 +137,7 @@ func (a *App) openTodoStickySync(todoID int64, drop *windowplace.Point, focus bo
 		})
 	} else {
 		win.SetURL("/sticky.html?id=" + strconv.FormatInt(todoID, 10))
-		win.SetTitle(loc.T("app.title") + " - " + todo.Title)
+		win.SetTitle(stickyWindowTitle(todo.Title))
 	}
 	win.SetBounds(bounds)
 	win.Show()

@@ -24,6 +24,7 @@ import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {bindLunarButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
+import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 
 installWebErrorReporting("editor");
@@ -34,6 +35,7 @@ let todo = blankTodo();
 let i18n = {};
 let parentTitle = "";
 let contentTab = "edit";
+let detailEditorHeight = 80;
 
 function editorIdFromURL() {
     return Number(new URLSearchParams(location.search).get("id") || 0);
@@ -57,7 +59,7 @@ function renderBootEditor() {
           <button class="control-btn close" data-window="Close" type="button" title="${t("window.close", "Close")}">${icon("close", 12)}</button>
         </div>
       </header>
-      <div class="editor-body editor-scroll boot-state"><strong>${escapeHtml(t("app.loading", "Loading…"))}</strong></div>
+      <div class="editor-scroll"><div class="editor-body boot-state"><strong>${escapeHtml(t("app.loading", "Loading…"))}</strong></div></div>
     </section>
   `;
     document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
@@ -75,7 +77,7 @@ function render(options = {}) {
     <section class="window editor-window ${todo.ID ? "" : "editor-new"}">
       ${titlebar()}
       <form class="editor-modal editor-standalone" id="editorForm">
-        <div class="editor-body editor-scroll">
+        <div class="editor-scroll"><div class="editor-body">
           ${parentTitle ? `<div class="editor-parent-hint">${escapeHtml(t("editor.parent_hint", "隶属于：{title}").replace("{title}", parentTitle))}</div>` : ""}
           <div class="editor-content-tabs" role="tablist" aria-label="${t("editor.markdown_mode", "Markdown mode")}">
             <button type="button" role="tab" class="editor-content-tab ${contentTab === "edit" ? "active" : ""}" data-content-tab="edit" aria-selected="${contentTab === "edit"}">${t("editor.markdown_edit", "编辑")}</button>
@@ -89,7 +91,7 @@ function render(options = {}) {
             ${toolButton("color", "palette", t("editor.color", "Color"))}
           </div>
           <div class="editor-panels">${Array.from(panels).map(panelMarkup).join("")}</div>
-        </div>
+        </div></div>
         <footer class="editor-actions">
           <button type="button" class="cancel-btn" data-action="close">${t("editor.cancel", "Cancel")}</button>
           <button type="submit" class="primary-btn">${todo.ID ? t("editor.save_task", "Save task") : t("editor.create_task", "Create task")}</button>
@@ -115,8 +117,8 @@ function render(options = {}) {
 function editorMarkdownInputs() {
     return `<div class="editor-markdown-source" role="tabpanel">
       <input class="title-input" id="title" maxlength="120" required placeholder="${t("editor.title_ph", "What to do")}" value="${escapeAttr(todo.Title)}" />
-      <textarea class="detail-input" id="detail" placeholder="${t("editor.detail_ph", "Notes (optional)")}">${escapeHtml(todo.Detail || "")}</textarea>
-      <div class="editor-markdown-hint">${t("editor.markdown_hint", "支持 Markdown：标题、列表、引用、代码与链接")}</div>
+      <textarea class="detail-input" id="detail" style="${detailEditorHeightStyle(detailEditorHeight)}" placeholder="${t("editor.detail_ph", "Notes (optional)")}">${escapeHtml(todo.Detail || "")}</textarea>
+      <div class="editor-markdown-hint">${t("editor.markdown_hint", "支持 Markdown：标题、表格、任务列表、分隔线、高亮、引用、代码与链接")}</div>
     </div>`;
 }
 
@@ -412,7 +414,10 @@ function syncBaseFields() {
     const titleInput = document.querySelector("#title");
     const detailInput = document.querySelector("#detail");
     if (titleInput) todo.Title = titleInput.value || "";
-    if (detailInput) todo.Detail = detailInput.value || "";
+    if (detailInput) {
+        todo.Detail = detailInput.value || "";
+        detailEditorHeight = normalizeDetailEditorHeight(detailInput.getBoundingClientRect().height);
+    }
     const allDay = todoAllDay(todo);
     const due = document.querySelector("#dueAt")?.value;
     const end = document.querySelector("#endAt")?.value;
@@ -488,6 +493,7 @@ async function bootstrapEditor() {
     const id = editorIdFromURL();
     const parent = editorParentFromURL();
     todo = blankTodo();
+    detailEditorHeight = 80;
     parentTitle = "";
     panels.clear();
     if (id > 0) {

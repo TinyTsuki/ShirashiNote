@@ -4,6 +4,7 @@ import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
+import {detailNeedsToggle} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 
 document.documentElement.classList.add("dock-root");
@@ -14,6 +15,7 @@ let folded = false;
 let todos = [];
 let recurringTasks = [];
 const collapsedParents = new Set();
+const expandedDetails = new Set();
 let settings = {};
 let i18n = {};
 let dockPinned = false;
@@ -100,6 +102,7 @@ function render() {
     document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
     document.querySelectorAll("[data-dock-fold]").forEach((btn) => btn.addEventListener("click", handleDockFold));
     layoutDockTodoMasonry();
+    requestAnimationFrame(() => requestAnimationFrame(() => syncDockDetailDisclosures()));
     bindDockShellResize();
 }
 
@@ -248,10 +251,11 @@ function dockTodoGroup(todo) {
 
 function dockSubRow(todo) {
     const title = todo.Title ?? todo.title ?? "";
+    const detail = String(todo.Detail ?? todo.detail ?? "").trim();
     const itemColor = todo.ItemColor || todo.item_color || "";
     return `<div class="dock-sub-row" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
       <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("circle", 12)}</button>
-      <span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>
+      <div class="dock-sub-copy"><span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>${detail ? dockDetailDisclosure(todo, detail, "dock-sub-detail") : ""}</div>
     </div>`;
 }
 
@@ -270,7 +274,7 @@ function dockTodoCard(todo, subs, collapsed) {
     const itemColor = todo.ItemColor || todo.item_color || "";
     const subOpen = subs.length;
     const detailText = dockDetailText(todo);
-    const detailBlock = detailText ? `<div class="todo-detail markdown-block markdown-compact">${renderMarkdownBlock(detailText)}</div>` : "";
+    const detailBlock = detailText ? dockDetailDisclosure(todo, detailText, "todo-detail") : "";
     const subBlock = subs.length && !collapsed
         ? `<div class="dock-sublist"><div class="dock-sublist-scroll">${subs.map((item) => dockSubRow(item)).join("")}</div></div>`
         : "";
@@ -297,6 +301,25 @@ function dockTodoCard(todo, subs, collapsed) {
     ${sourceTag ? `<div class="dock-card-tags">${sourceTag}</div>` : ""}
     ${subBlock}
   </article>`;
+}
+
+function dockDetailDisclosure(todo, detail, className) {
+    const id = Number(todo.ID ?? todo.id ?? 0);
+    const expanded = expandedDetails.has(id);
+    const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
+    return `<div class="todo-detail-disclosure ${expanded ? "expanded" : ""}" data-detail-disclosure>
+      <div class="${className} todo-detail-body markdown-block markdown-compact">${renderMarkdownBlock(detail)}</div>
+      <button class="todo-detail-toggle" data-dock-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>${escapeHtml(actionText)}</button>
+    </div>`;
+}
+
+function syncDockDetailDisclosures() {
+    document.querySelectorAll("[data-detail-disclosure]").forEach((shell) => {
+        const body = shell.querySelector(".todo-detail-body");
+        const button = shell.querySelector(".todo-detail-toggle");
+        if (!body || !button) return;
+        button.hidden = !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight);
+    });
 }
 
 function handleDockFold(event) {
@@ -364,6 +387,12 @@ async function handleDockAction(event) {
     const id = Number(event.currentTarget.dataset.id || 0);
     const todo = todos.find((item) => (item.ID ?? item.id) === id);
     if (!todo) return;
+    if (action === "toggle-detail") {
+        if (expandedDetails.has(id)) expandedDetails.delete(id);
+        else expandedDetails.add(id);
+        render();
+        return;
+    }
     if (action === "recurring-source") {
         await call("OpenMainRecurring", Number(event.currentTarget.dataset.sourceId || 0));
         return;
@@ -443,6 +472,7 @@ window.addEventListener("shirashi-settings-change", () => reloadState().catch(()
 }));
 window.addEventListener("shirashi-todos-change", () => reloadState().catch(() => {
 }));
+window.addEventListener("resize", () => requestAnimationFrame(() => syncDockDetailDisclosures()));
 watchThemeChanges(() => render());
 renderBoot();
 reloadState().catch((err) => {

@@ -10,6 +10,7 @@ import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
+import {stickyContentModel} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 
 const todoID = Number(new URLSearchParams(location.search).get("id") || 0);
@@ -32,8 +33,7 @@ function isDone() {
 function render() {
     applyStoredTheme();
     applyI18n(i18n);
-    const title = String(value(todo, "Title", "title", "")).trim();
-    const detail = String(value(todo, "Detail", "detail", "")).trim();
+    const content = stickyContentModel(todo, t("todo.untitled", "未命名待办"));
     const status = deadlineStatus(todo || {}, t);
     const due = value(todo, "EndAt", "end_at") || value(todo, "DueAt", "due_at");
     const sourceID = Number(value(todo, "SourceRecurringID", "source_recurring_id", 0));
@@ -41,15 +41,16 @@ function render() {
     document.querySelector("#stickyApp").innerHTML = `
       <section class="sticky-window ${isDone() ? "done" : ""}">
         <header class="sticky-titlebar" title="${t("sticky.drag_hint", "可拖动标题栏移动便签")}">
-          <span class="sticky-brand">${icon("pin", 13)} ${t("sticky.window_title", "待办便签")}</span>
+          <span class="sticky-brand">${icon("pin", 13)} <span class="sticky-caption markdown-inline">${renderMarkdownInline(content.title)}</span></span>
           <div class="sticky-controls">
             <button class="control-btn" data-sticky-action="edit" type="button" title="${t("todo.edit", "编辑")}">${icon("edit", 13)}</button>
             <button class="control-btn" data-sticky-action="close" type="button" title="${t("dialog.close", "关闭")}">${icon("close", 13)}</button>
           </div>
         </header>
-        <div class="sticky-content">
-          <div class="sticky-heading markdown-inline">${title ? renderMarkdownInline(title) : t("todo.untitled", "未命名待办")}</div>
-          ${detail ? `<div class="sticky-detail markdown-block">${renderMarkdownBlock(detail)}</div>` : ""}
+        <div class="sticky-content ${content.titleOnly ? "title-only" : ""}">
+          ${content.titleOnly
+        ? `<div class="sticky-title-only markdown-inline">${renderMarkdownInline(content.body)}</div>`
+        : `<div class="sticky-detail markdown-block">${renderMarkdownBlock(content.body)}</div>`}
         </div>
         <footer class="sticky-footer">
           <div class="sticky-meta">

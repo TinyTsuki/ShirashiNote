@@ -19,6 +19,7 @@ import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {shouldOpenStickyFromDrag} from "./dragout.mjs";
 import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
+import {detailNeedsToggle, localDayKey, shouldRebuildForDay} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 
 window.__shirashiBootStarted = true;
@@ -35,6 +36,7 @@ const state = {
     themeId: currentThemeId(),
     floatVisible: false,
     collapsedParents: new Set(),
+    expandedDetails: new Set(),
     calendar: null,
     calendarYear: new Date().getFullYear(),
     calendarLoading: false,
@@ -96,6 +98,7 @@ function render(options = {}) {
     bindWindowResizeHandles();
     syncTodoTooltips();
     layoutMainTodoMasonry();
+    requestAnimationFrame(() => requestAnimationFrame(() => syncDetailDisclosures()));
     if (options.preserveScroll) {
         const nextScroll = document.querySelector(".scroll-area");
         if (nextScroll) {
@@ -389,7 +392,7 @@ function todoSubRow(todo) {
       <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
       <div class="todo-sub-copy">
         <div class="todo-sub-title markdown-inline">${renderMarkdownInline(todo.Title)}</div>
-        ${todo.Detail && !todo.Done ? `<div class="todo-sub-detail markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail)}</div>` : ""}
+        ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-sub-detail") : ""}
       </div>
       <div class="todo-sub-tools">
         <button class="todo-tool-link" data-action="sticky" data-id="${todo.ID}" draggable="false" type="button">${t("todo.sticky", "便签")}</button>
@@ -412,7 +415,7 @@ function parentTodoCard(todo, subs, collapsed) {
         <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
         <div class="todo-copy">
           <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(todo.Title)}</strong></div>
-          ${todo.Detail && !todo.Done ? `<div class="todo-detail markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail)}</div>` : ""}
+          ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-detail") : ""}
         </div>
       </div>
       <div class="todo-tools">
@@ -433,6 +436,25 @@ function parentTodoCard(todo, subs, collapsed) {
     </div>
     ${subBlock}
   </article>`;
+}
+
+function todoDetailDisclosure(todo, className) {
+    const id = Number(todo.ID ?? todo.id ?? 0);
+    const expanded = state.expandedDetails.has(id);
+    const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
+    return `<div class="todo-detail-disclosure ${expanded ? "expanded" : ""}" data-detail-disclosure>
+      <div class="${className} todo-detail-body markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail ?? todo.detail ?? "")}</div>
+      <button class="todo-detail-toggle" data-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>${escapeHtml(actionText)}</button>
+    </div>`;
+}
+
+function syncDetailDisclosures(root = document) {
+    root.querySelectorAll("[data-detail-disclosure]").forEach((shell) => {
+        const body = shell.querySelector(".todo-detail-body");
+        const button = shell.querySelector(".todo-detail-toggle");
+        if (!body || !button) return;
+        button.hidden = !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight);
+    });
 }
 
 function priorityMeta(priority) {
@@ -476,20 +498,21 @@ function scheduleTooltip(todo, target, diff) {
 }
 
 function datePill(todo, status) {
+    const temporalAttr = ` data-temporal-todo-id="${Number(todo.ID ?? todo.id ?? 0)}"`;
     const allDay = Boolean(todo.AllDay ?? todo.all_day);
     if (allDay && (todo.DueAt || todo.EndAt || todo.due_at || todo.end_at)) {
-        return `<span class="todo-pill" data-tooltip="${escapeAttr(`${t("todo.all_day", "全天任务")}：${scheduleText(todo)}`)}">📆 ${t("todo.all_day", "全天任务")}</span>`;
+        return `<span class="todo-pill"${temporalAttr} data-tooltip="${escapeAttr(`${t("todo.all_day", "全天任务")}：${scheduleText(todo)}`)}">📆 ${t("todo.all_day", "全天任务")}</span>`;
     }
     const target = scheduleTarget(todo);
     if (status && target) {
         const diff = new Date(target.value).getTime() - Date.now();
         const short = durationLabel(diff);
         const tooltip = scheduleTooltip(todo, target, diff);
-        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}" data-tooltip="${escapeAttr(tooltip)}">${status.kind === "overdue" ? "⚠️" : "⏰"} ${escapeHtml(short)}</span>`;
+        return `<span class="todo-pill ${status.kind === "overdue" ? "overdue" : ""}"${temporalAttr} data-tooltip="${escapeAttr(tooltip)}">${status.kind === "overdue" ? "⚠️" : "⏰"} ${escapeHtml(short)}</span>`;
     }
     const text = scheduleText(todo);
     if (!text || text === t("todo.no_date", "No date")) return "";
-    return `<span class="todo-pill" data-tooltip="${escapeAttr(text)}">⏰ ${escapeHtml(text)}</span>`;
+    return `<span class="todo-pill"${temporalAttr} data-tooltip="${escapeAttr(text)}">⏰ ${escapeHtml(text)}</span>`;
 }
 
 function todoRecur(todo) {
@@ -885,6 +908,12 @@ async function handleAction(event) {
         render({preserveScroll: true});
         return;
     }
+    if (action === "toggle-detail") {
+        if (state.expandedDetails.has(id)) state.expandedDetails.delete(id);
+        else state.expandedDetails.add(id);
+        render({preserveScroll: true});
+        return;
+    }
     if (action === "toggle") {
         const todo = findTodoById(id);
         const wasDone = Boolean(todo?.Done ?? todo?.done);
@@ -1160,6 +1189,24 @@ function escapeAttr(value) {
     return escapeHtml(value).replace(/`/g, "&#96;");
 }
 
+let temporalDay = localDayKey();
+
+function refreshTemporalTodoLabels(now = new Date()) {
+    if (shouldRebuildForDay(temporalDay, now)) {
+        temporalDay = localDayKey(now);
+        render({preserveScroll: true});
+        return;
+    }
+    document.querySelectorAll("[data-temporal-todo-id]").forEach((element) => {
+        const todo = findTodoById(Number(element.dataset.temporalTodoId || 0));
+        if (!todo) return;
+        const markup = datePill(todo, deadlineStatus(todo, t));
+        if (markup) element.outerHTML = markup;
+        else element.remove();
+    });
+    syncTodoTooltips();
+}
+
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
@@ -1180,10 +1227,11 @@ window.addEventListener("shirashi-focus-recurring", (event) => {
     const id = Number(event.detail?.id || 0);
     if (id > 0) focusRecurringById(id);
 });
+window.addEventListener("resize", () => requestAnimationFrame(() => syncDetailDisclosures()));
 setInterval(() => {
     if (!["all", "today", "upcoming", "done"].includes(state.active)) return;
     if (!document.querySelector(".main-window .scroll-area")) return;
-    render({preserveScroll: true});
+    refreshTemporalTodoLabels();
 }, 45000);
 watchThemeChanges(() => render({preserveScroll: true}));
 renderBoot();
