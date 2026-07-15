@@ -1876,7 +1876,7 @@ button:disabled {
 
 .holiday-event > div strong {
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--base-font-size, 13px);
 }
 
 .holiday-event-copy small {
@@ -5010,6 +5010,254 @@ body.tray-menu-page {
     overflow: hidden;
     padding: 6px;
     width: 220px;
+}
+
+/* Shared form controls */
+select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+        linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+        calc(100% - 15px) 50%,
+        calc(100% - 10px) 50%;
+    background-repeat: no-repeat;
+    background-size: 5px 5px, 5px 5px;
+    padding-right: 30px !important;
+}
+
+select option,
+select optgroup {
+    background: var(--card, var(--bg));
+    color: var(--text);
+}
+
+input[type="checkbox"]:not(.reminder-enabled),
+input[type="radio"]:not([name="recurringEndMode"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--input, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--muted) 48%, var(--line));
+    display: inline-grid;
+    flex: 0 0 auto;
+    height: 17px;
+    margin: 0;
+    min-height: 17px;
+    place-content: center;
+    transition: background-color .14s ease, border-color .14s ease, box-shadow .14s ease;
+    width: 17px;
+}
+
+input[type="checkbox"]:not(.reminder-enabled) {
+    border-radius: 5px;
+}
+
+input[type="radio"]:not([name="recurringEndMode"]) {
+    border-radius: 50%;
+}
+
+input[type="checkbox"]:not(.reminder-enabled)::after {
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    content: "";
+    height: 8px;
+    opacity: 0;
+    transform: rotate(45deg) translate(-1px, -1px) scale(.6);
+    transition: opacity .12s ease, transform .12s ease;
+    width: 4px;
+}
+
+input[type="radio"]:not([name="recurringEndMode"])::after {
+    background: #fff;
+    border-radius: 50%;
+    content: "";
+    height: 7px;
+    opacity: 0;
+    transform: scale(.5);
+    transition: opacity .12s ease, transform .12s ease;
+    width: 7px;
+}
+
+input[type="checkbox"]:not(.reminder-enabled):checked,
+input[type="radio"]:not([name="recurringEndMode"]):checked {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+input[type="checkbox"]:not(.reminder-enabled):checked::after,
+input[type="radio"]:not([name="recurringEndMode"]):checked::after {
+    opacity: 1;
+    transform: rotate(45deg) translate(-1px, -1px) scale(1);
+}
+
+input[type="radio"]:not([name="recurringEndMode"]):checked::after {
+    transform: scale(1);
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    outline: 0;
+}
+
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    min-height: 28px;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 72%, var(--panel)), color-mix(in srgb, var(--muted) 24%, var(--panel)));
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    height: 7px;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--card, #fff);
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 2px 7px color-mix(in srgb, var(--accent) 28%, transparent);
+    height: 18px;
+    margin-top: -6px;
+    width: 18px;
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+    color-scheme: light;
+}
+
+:root[data-theme-mode="dark"] input[type="date"],
+:root[data-theme-mode="dark"] input[type="time"],
+:root[data-theme-mode="dark"] input[type="datetime-local"] {
+    color-scheme: dark;
+}
+
+input::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: .72;
+}
+
+/* Settings cards */
+.settings-list {
+    align-content: start;
+    gap: 14px;
+}
+
+.setting-card {
+    background: color-mix(in srgb, var(--card, var(--bg)) 88%, var(--panel));
+    border: 1px solid var(--card-border, var(--line));
+    border-radius: var(--radius-md);
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+}
+
+.setting-card > header {
+    border-bottom: 1px solid var(--card-border, var(--line));
+    display: grid;
+    gap: 3px;
+    padding-bottom: 10px;
+}
+
+.setting-card > header > strong {
+    color: var(--text);
+    font-size: 13px;
+}
+
+.setting-card > header > span,
+.setting-toggle small,
+.notification-test-line > div:first-child > span {
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.setting-toggle {
+    align-items: center;
+    cursor: pointer;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: 18px minmax(0, 1fr);
+    min-height: 38px;
+}
+
+.setting-toggle > span {
+    display: grid;
+    gap: 2px;
+}
+
+.setting-toggle strong {
+    color: var(--text);
+    font-size: 12px;
+}
+
+.notification-test-line {
+    align-items: center;
+    background: var(--panel);
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.notification-test-line > div:first-child {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.settings-save-state {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+@media (max-width: 560px) {
+    .settings-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .settings-tabs {
+        border-bottom: 1px solid var(--card-border);
+        border-right: 0;
+        flex-direction: row;
+        overflow-x: auto;
+    }
+
+    .settings-tab-btn {
+        flex: 0 0 auto;
+        width: auto;
+    }
+
+    .setting-line,
+    .range-line,
+    .notification-test-line {
+        align-items: stretch;
+        grid-template-columns: 1fr;
+    }
+
+    .range-line strong {
+        position: absolute;
+        right: 30px;
+    }
+
+    .notification-test-actions {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .settings-footer {
+        gap: 8px;
+    }
 }
 
 .tray-menu {

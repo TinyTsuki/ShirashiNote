@@ -1,0 +1,22 @@
+package model
+
+import "testing"
+
+func TestAccessibilitySettingsDefaultsAndNormalization(t *testing.T) {
+	defaults := DefaultSettings()
+	if defaults.UIScale != 100 || defaults.UIFontSize != 13 || !defaults.ShowDailyQuote {
+		t.Fatalf("accessibility defaults = scale %d font %d quote %v", defaults.UIScale, defaults.UIFontSize, defaults.ShowDailyQuote)
+	}
+	if got := NormalizeUIScale(40); got != 75 {
+		t.Fatalf("NormalizeUIScale(40) = %d, want 75", got)
+	}
+	if got := NormalizeUIScale(180); got != 160 {
+		t.Fatalf("NormalizeUIScale(180) = %d, want 160", got)
+	}
+	if got := NormalizeUIFontSize(4); got != 11 {
+		t.Fatalf("NormalizeUIFontSize(4) = %d, want 11", got)
+	}
+	if got := NormalizeUIFontSize(24); got != 20 {
+		t.Fatalf("NormalizeUIFontSize(24) = %d, want 20", got)
+	}
+}

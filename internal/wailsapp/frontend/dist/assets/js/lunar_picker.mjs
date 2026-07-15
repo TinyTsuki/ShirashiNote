@@ -8,6 +8,19 @@ export function mergeSolarDate(original, solarDate) {
     return `${solarDate}${suffix}`;
 }
 
+export function openSolarPicker(target) {
+    if (!target) return;
+    try {
+        if (typeof target.showPicker === "function") {
+            target.showPicker();
+            return;
+        }
+    } catch {
+        // Older WebView runtimes may expose showPicker but reject the call.
+    }
+    target.focus?.();
+}
+
 export async function openLunarPicker({target, call, t = (_key, fallback) => fallback}) {
     if (!target || typeof call !== "function") return;
     document.querySelector(".lunar-picker-layer")?.remove();
@@ -68,6 +81,15 @@ export function bindLunarButtons(root, {call, t}) {
         const target = root.querySelector(`#${CSS.escape(button.dataset.lunarTarget)}`);
         openLunarPicker({target, call, t});
     }));
+}
+
+export function bindDatePickerButtons(root, {call, t}) {
+    root.querySelectorAll("[data-solar-target]").forEach((button) => button.addEventListener("click", (event) => {
+        event.preventDefault();
+        const target = root.querySelector(`#${CSS.escape(button.dataset.solarTarget)}`);
+        openSolarPicker(target);
+    }));
+    bindLunarButtons(root, {call, t});
 }
 
 function monthOptions(selected) {

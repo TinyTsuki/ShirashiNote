@@ -1,4 +1,7 @@
+import {applyAccessibility} from "./accessibility.mjs";
+
 export const DEFAULT_THEME_ID = "sakura";
+export const CUSTOM_THEME_STORAGE_KEY = "shirashi.customThemes";
 
 const REMOVED_THEME_ALIASES = {
     default: "sakura",
@@ -96,10 +99,57 @@ function hexRgb(hex) {
     };
 }
 
+function normalizeHex(value, fallback) {
+    const raw = String(value || "").trim().toUpperCase();
+    return /^#[0-9A-F]{6}$/.test(raw) ? raw : fallback;
+}
+
+export function normalizeCustomTheme(input = {}) {
+    const dark = Boolean(input.dark);
+    const accent = normalizeHex(input.accent, dark ? "#78A8D0" : "#54BAB9");
+    const bg = normalizeHex(input.bg, dark ? "#0C1014" : "#F7FAF9");
+    const text = normalizeHex(input.text, dark ? "#D6E0DC" : "#28433A");
+    const urgent = normalizeHex(input.urgent, dark ? "#D89090" : "#C65A5A");
+    const rawID = String(input.id || "").trim().toLocaleLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+    const id = rawID.startsWith("custom-") ? rawID : `custom-${rawID || Date.now().toString(36)}`;
+    const name = String(input.name || "自定义主题").trim().slice(0, 40) || "自定义主题";
+    const chrome = dark ? colorMix(bg, "#000000", 0.18) : colorMix(bg, "#FFFFFF", 0.45);
+    const sidebar = dark ? colorMix(bg, "#FFFFFF", 0.05) : colorMix(bg, accent, 0.08);
+    return palette(id, name, accent, urgent, chrome, bg, sidebar, text, dark, colorMix(text, bg, 0.48), accent, "自定义配色");
+}
+
+export function readCustomThemes(storage = globalThis.localStorage) {
+    if (!storage) return [];
+    try {
+        const parsed = JSON.parse(storage.getItem(CUSTOM_THEME_STORAGE_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed.map(normalizeCustomTheme).slice(0, 12) : [];
+    } catch {
+        return [];
+    }
+}
+
+export function saveCustomTheme(input, storage = globalThis.localStorage) {
+    const theme = normalizeCustomTheme(input);
+    const list = readCustomThemes(storage).filter((item) => item.id !== theme.id);
+    list.push(theme);
+    storage?.setItem(CUSTOM_THEME_STORAGE_KEY, JSON.stringify(list.slice(-12)));
+    return theme;
+}
+
+export function deleteCustomTheme(id, storage = globalThis.localStorage) {
+    const list = readCustomThemes(storage).filter((item) => item.id !== id);
+    storage?.setItem(CUSTOM_THEME_STORAGE_KEY, JSON.stringify(list));
+    return list;
+}
+
+export function themeById(id, storage = globalThis.localStorage) {
+    return themes[id] || readCustomThemes(storage).find((theme) => theme.id === id) || null;
+}
+
 export function normalizeThemeId(id) {
     const raw = (id || "").trim();
     const resolved = REMOVED_THEME_ALIASES[raw] || raw || DEFAULT_THEME_ID;
-    return themes[resolved] ? resolved : DEFAULT_THEME_ID;
+    return themeById(resolved) ? resolved : DEFAULT_THEME_ID;
 }
 
 export function currentThemeId() {
@@ -107,13 +157,13 @@ export function currentThemeId() {
 }
 
 export function currentTheme() {
-    return themes[currentThemeId()];
+    return themeById(currentThemeId()) || themes[DEFAULT_THEME_ID];
 }
 
 export function setThemeId(id) {
     const normalized = normalizeThemeId(id);
     localStorage.setItem("shirashi.theme", normalized);
-    applyTheme(themes[normalized]);
+    applyTheme(themeById(normalized) || themes[DEFAULT_THEME_ID]);
     window.dispatchEvent(new CustomEvent("shirashi-theme", {detail: normalized}));
     try {
         new BroadcastChannel("shirashi-theme").postMessage(normalized);
@@ -128,7 +178,8 @@ export function applyStoredTheme() {
     if (stored !== id) {
         localStorage.setItem("shirashi.theme", id);
     }
-    applyTheme(themes[id]);
+    applyTheme(themeById(id) || themes[DEFAULT_THEME_ID]);
+    applyAccessibility();
 }
 
 export function watchThemeChanges(onChange) {

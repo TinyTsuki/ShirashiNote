@@ -367,6 +367,16 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 			out.ThemePackID = v
 		case "ui_language":
 			out.UILanguage = model.NormalizeUILang(v)
+		case "ui_scale":
+			if n, err := strconv.Atoi(v); err == nil {
+				out.UIScale = model.NormalizeUIScale(n)
+			}
+		case "ui_font_size":
+			if n, err := strconv.Atoi(v); err == nil {
+				out.UIFontSize = model.NormalizeUIFontSize(n)
+			}
+		case "show_daily_quote":
+			out.ShowDailyQuote = v == "1" || v == "true"
 		case "overlay_alpha":
 			if n, err := strconv.Atoi(v); err == nil {
 				out.OverlayAlpha = model.NormalizeOverlayAlpha(n)
@@ -497,6 +507,19 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 		return err
 	}
 	if err := upsert("ui_language", string(st.UILanguage)); err != nil {
+		return err
+	}
+	if err := upsert("ui_scale", strconv.Itoa(model.NormalizeUIScale(st.UIScale))); err != nil {
+		return err
+	}
+	if err := upsert("ui_font_size", strconv.Itoa(model.NormalizeUIFontSize(st.UIFontSize))); err != nil {
+		return err
+	}
+	showDailyQuote := "false"
+	if st.ShowDailyQuote {
+		showDailyQuote = "true"
+	}
+	if err := upsert("show_daily_quote", showDailyQuote); err != nil {
 		return err
 	}
 	oal := model.NormalizeOverlayAlpha(st.OverlayAlpha)
@@ -1177,6 +1200,19 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		return err
 	}
 	if err := upsert("ui_language", string(st.UILanguage)); err != nil {
+		return err
+	}
+	if err := upsert("ui_scale", strconv.Itoa(model.NormalizeUIScale(st.UIScale))); err != nil {
+		return err
+	}
+	if err := upsert("ui_font_size", strconv.Itoa(model.NormalizeUIFontSize(st.UIFontSize))); err != nil {
+		return err
+	}
+	showDailyQuote := "false"
+	if st.ShowDailyQuote {
+		showDailyQuote = "true"
+	}
+	if err := upsert("show_daily_quote", showDailyQuote); err != nil {
 		return err
 	}
 	oal := model.NormalizeOverlayAlpha(st.OverlayAlpha)

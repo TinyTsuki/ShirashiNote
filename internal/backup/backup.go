@@ -153,6 +153,7 @@ func ImportPath(ctx context.Context, st *storage.Store, path string) (*model.Set
 // normalizeImportedSettings 回填缺省枚举/数值，避免空白字符串破坏 UI 语义。
 func normalizeImportedSettings(s model.Settings) model.Settings {
 	d := model.DefaultSettings()
+	legacyAccessibility := s.UIScale == 0 && s.UIFontSize == 0
 	if s.WindowMode == "" {
 		s.WindowMode = d.WindowMode
 	}
@@ -169,6 +170,11 @@ func normalizeImportedSettings(s model.Settings) model.Settings {
 	}
 	if s.UILanguage == "" {
 		s.UILanguage = d.UILanguage
+	}
+	s.UIScale = model.NormalizeUIScale(s.UIScale)
+	s.UIFontSize = model.NormalizeUIFontSize(s.UIFontSize)
+	if legacyAccessibility {
+		s.ShowDailyQuote = d.ShowDailyQuote
 	}
 	if s.OverlayAlpha == 0 {
 		s.OverlayAlpha = d.OverlayAlpha

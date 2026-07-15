@@ -9,6 +9,7 @@ import {
 } from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, langOptions, t} from "./i18n.js";
+import {normalizeAccessibility, syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -23,6 +24,7 @@ installFirstClickBridge("settings");
 const tabs = [
     ["general", "⚙️", "General"],
     ["overlay", "🪟", "Overlay"],
+    ["accessibility", "♿", "Accessibility"],
     ["system", "🔌", "Logs"],
 ];
 
@@ -49,7 +51,8 @@ function render(options = {}) {
         <div class="settings-tab-panel">${tabContent()}</div>
       </div>
       <footer class="settings-footer">
-        <span>${t("settings.footer", "底层架构: Go + SQLite + Wails v3")}</span>
+        <span>${t("settings.footer_local", "所有设置自动保存，并仅保存在本机")}</span>
+        <span class="settings-save-state">${saving ? t("settings.saving", "正在保存…") : t("settings.saved", "已自动保存")}</span>
       </footer>
       ${windowResizeHandlesMarkup()}
     </section>
@@ -66,6 +69,7 @@ function render(options = {}) {
 
 function tabContent() {
     if (activeTab === "overlay") return overlayTab();
+    if (activeTab === "accessibility") return accessibilityTab();
     if (activeTab === "system") return systemTab();
     return generalTab();
 }
@@ -76,22 +80,17 @@ function generalTab() {
     const autostart = Boolean(settingValue(settings, "Autostart", "autostart", false));
     const notifyDesktop = settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false;
     return `<div class="settings-list">
-      <span class="setting-group-title">${t("settings.ui_lang", "默认语言 (Language)")}</span>
-      <div class="setting-line"><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
-      <div class="setting-line notification-test-line">
-        <span>${t("settings.notification_test_hint", "Send a test notification to check the Windows notification path.")}</span>
-        <div class="notification-test-actions">
-          <button class="settings-secondary-btn" data-settings-action="test-notification" type="button">${t("settings.notification_test", "Test system notification")}</button>
-          <span class="notification-test-status" aria-live="polite"></span>
-        </div>
-      </div>
-      <div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
+      <section class="setting-card"><header><strong>${t("settings.general_interface", "界面与启动")}</strong><span>${t("settings.general_interface_hint", "调整语言以及应用如何随系统启动。")}</span></header>
+      <div class="setting-line"><span>${t("settings.ui_lang", "默认语言 (Language)")}</span><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="autostart" ${autostart ? "checked" : ""}/><span><strong>${t("settings.autostart", "Launch at login")}</strong><small>${t("settings.autostart_hint", "登录系统后自动启动白芷笺")}</small></span></label></section>
+      <section class="setting-card"><header><strong>${t("settings.notification_group", "通知")}</strong><span>${t("settings.notification_group_hint", "控制系统通知并验证当前 Windows 通知通道。")}</span></header>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><span><strong>${t("settings.notify_desktop", "System notifications")}</strong><small>${t("settings.notify_desktop_hint", "待办或节日到点后发送系统通知")}</small></span></label>
+      <div class="setting-line notification-test-line"><div><strong>${t("settings.notification_test", "Test system notification")}</strong><span>${t("settings.notification_test_hint", "Send a test notification to check the Windows notification path.")}</span></div><div class="notification-test-actions"><button class="settings-secondary-btn" data-settings-action="test-notification" type="button">${t("settings.notification_test_button", "发送测试通知")}</button><span class="notification-test-status" aria-live="polite"></span></div></div></section>
+      <section class="setting-card"><header><strong>${t("settings.behavior_group", "窗口行为")}</strong><span>${t("settings.behavior_group_hint", "设置主窗口关闭按钮的默认动作。")}</span></header><div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
         <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
         <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
         <option value="quit" ${closeAction === "quit" ? "selected" : ""}>${t("close.default_quit", "Exit app")}</option>
-      </select></div>
+      </select></div></section>
       <div class="setting-line settings-reset-line">
         <button class="settings-reset-btn" data-settings-action="reset" type="button">${icon("reset", 14)} ${t("settings.reset", "Reset")}</button>
         <div class="muted-title" style="font-size:11px;margin-top:8px">${t("settings.reset_hint", "恢复语言、自启、通知与关闭行为等常规设置为默认值。")}</div>
@@ -112,7 +111,7 @@ function overlayTab() {
         if (!Number.isFinite(v) || v < 0) return 0;
         return Math.min(500, v);
     })();
-    return `<div class="settings-list">
+    return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.overlay_appearance", "浮窗外观")}</strong><span>${t("settings.overlay_appearance_hint", "透明度和模糊效果会立即应用到待办浮窗。")}</span></header>
       <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="1" max="100" value="${overlayAlpha}"/><strong>${overlayAlpha}%</strong></div>
       <div class="setting-line"><span>${t("settings.overlay_backdrop_mode", "Translucent mode")}</span><select id="overlayBackdropMode">
         <option value="normal" ${backdropMode === "normal" ? "selected" : ""}>${t("settings.overlay_backdrop.normal", "Normal")}</option>
@@ -122,22 +121,36 @@ function overlayTab() {
       <div class="setting-line range-line"><span>${t("settings.overlay_blur_strength", "Blur strength")}</span><input id="overlayBlurStrength" type="range" min="4" max="32" value="${blurStrength}"/><strong>${blurStrength}px</strong></div>
       <div class="setting-line range-line"><span>${t("settings.overlay_button_bg_alpha", "Button background opacity")}</span><input id="overlayButtonBgAlpha" type="range" min="1" max="100" value="${buttonBgAlpha}"/><strong>${buttonBgAlpha}%</strong></div>
       <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="1" max="100" value="${textAlpha}"/><strong>${textAlpha}%</strong></div>
-      <div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
+      </section><section class="setting-card"><header><strong>${t("settings.overlay_behavior", "浮窗行为")}</strong><span>${t("settings.overlay_behavior_hint", "控制窗口层级、条目数量和点击穿透入口。")}</span></header><div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
         <option value="topmost" ${windowMode === "topmost" ? "selected" : ""}>${t("settings.mode.top", "Always on top")}</option>
         <option value="normal" ${windowMode === "normal" ? "selected" : ""}>${t("settings.mode.normal", "Normal")}</option>
         <option value="desktop" ${windowMode === "desktop" ? "selected" : ""}>${t("settings.mode.desktop", "Desktop")}</option>
       </select></div>
       <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
-      <div class="setting-line"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><label for="overlayThroughButtonEnabled">${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</label></div>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><span><strong>${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</strong></span></label>
       <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks.")}</span></div>
+    </section></div>`;
+}
+
+function accessibilityTab() {
+    const preferences = normalizeAccessibility(settings);
+    const showDailyQuote = settingValue(settings, "ShowDailyQuote", "show_daily_quote", true) !== false;
+    return `<div class="settings-list">
+      <section class="setting-card"><header><strong>${t("settings.accessibility_display", "显示与阅读")}</strong><span>${t("settings.accessibility_display_hint", "界面缩放影响所有控件，字体大小只调整文字基准。")}</span></header>
+        <div class="setting-line range-line"><span>${t("settings.ui_scale", "界面缩放")}</span><input id="uiScale" type="range" min="75" max="160" step="5" value="${preferences.uiScale}"/><strong>${preferences.uiScale}%</strong></div>
+        <div class="setting-line range-line"><span>${t("settings.font_size", "字体大小")}</span><input id="uiFontSize" type="range" min="11" max="20" step="1" value="${preferences.fontSize}"/><strong>${preferences.fontSize}px</strong></div>
+      </section>
+      <section class="setting-card"><header><strong>${t("settings.accessibility_content", "辅助内容")}</strong><span>${t("settings.accessibility_content_hint", "控制主窗口左下角的每日一言。")}</span></header>
+        <label class="setting-toggle"><input class="check-input" type="checkbox" id="showDailyQuote" ${showDailyQuote ? "checked" : ""}/><span><strong>${t("settings.show_daily_quote", "显示每日一言")}</strong><small>${t("settings.show_daily_quote_hint", "关闭后可在这里重新开启")}</small></span></label>
+      </section>
+      <div class="setting-line settings-reset-line"><button class="settings-reset-btn" data-settings-action="reset-accessibility" type="button">${icon("reset", 14)} ${t("settings.accessibility_reset", "恢复辅助功能默认值")}</button></div>
     </div>`;
 }
 
 function systemTab() {
     const logLevel = settingValue(settings, "LogLevel", "log_level", "auto");
     const logRetentionDays = Math.max(1, Math.min(3650, Number(settingValue(settings, "LogRetentionDays", "log_retention_days", 14)) || 14));
-    return `<div class="settings-list">
-      <span class="setting-group-title">${t("settings.log_level", "SQLite 日志调试级别")}</span>
+    return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.logs_group", "日志与诊断")}</strong><span>${t("settings.logs_group_hint", "仅在排查问题时需要提高日志级别。")}</span></header>
       <div class="setting-line"><select id="logLevel">
         <option value="off" ${logLevel === "off" ? "selected" : ""}>off</option>
         <option value="auto" ${logLevel === "auto" ? "selected" : ""}>auto</option>
@@ -148,7 +161,7 @@ function systemTab() {
       </select></div>
       <div class="setting-line"><span>${t("settings.log_retention_days", "Log retention")}</span><input id="logRetentionDays" type="number" min="1" max="3650" step="1" value="${logRetentionDays}"/></div>
       <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.log_hint", "日志能极佳地定位任务提醒偏移问题。")}</span></div>
-    </div>`;
+    </section></div>`;
 }
 
 function bindEvents() {
@@ -167,8 +180,10 @@ function bindEvents() {
     document.querySelector("#overlayBackdropMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
     document.querySelector("[data-settings-action='reset']")?.addEventListener("click", resetGeneralSettings);
+    document.querySelector("[data-settings-action='reset-accessibility']")?.addEventListener("click", resetAccessibilitySettings);
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
         updateRangeLabel(event);
         persistFromForm();
@@ -212,10 +227,14 @@ function visibleSettingsDefaults() {
 function updateRangeLabel(event) {
     const input = event.currentTarget || event;
     const label = input.parentElement?.querySelector("strong");
-    if (label) label.textContent = input.id === "overlayBlurStrength" ? `${Math.round(Number(input.value))}px` : `${Math.round(Number(input.value))}%`;
+    if (label) label.textContent = ["overlayBlurStrength", "uiFontSize"].includes(input.id) ? `${Math.round(Number(input.value))}px` : `${Math.round(Number(input.value))}%`;
 }
 
 function collectFormSettings() {
+    const accessibility = normalizeAccessibility({
+        uiScale: document.querySelector("#uiScale")?.value ?? settingValue(settings, "UIScale", "ui_scale", 100),
+        fontSize: document.querySelector("#uiFontSize")?.value ?? settingValue(settings, "UIFontSize", "ui_font_size", 13),
+    });
     const overlayAlpha = normalizeOpacityPercent(document.querySelector("#overlayAlpha")?.value || settingValue(settings, "OverlayAlpha", "overlay_alpha", 86));
     const overlayTextAlpha = normalizeOpacityPercent(document.querySelector("#overlayTextAlpha")?.value || settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100));
     const overlayButtonBgAlpha = normalizeOpacityPercent(document.querySelector("#overlayButtonBgAlpha")?.value || settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
@@ -242,6 +261,12 @@ function collectFormSettings() {
         notify_desktop: document.querySelector("#notify") ? Boolean(document.querySelector("#notify").checked) : settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false,
         UILanguage: uiLanguage,
         ui_language: uiLanguage,
+        UIScale: accessibility.uiScale,
+        ui_scale: accessibility.uiScale,
+        UIFontSize: accessibility.fontSize,
+        ui_font_size: accessibility.fontSize,
+        ShowDailyQuote: document.querySelector("#showDailyQuote") ? Boolean(document.querySelector("#showDailyQuote").checked) : settingValue(settings, "ShowDailyQuote", "show_daily_quote", true) !== false,
+        show_daily_quote: document.querySelector("#showDailyQuote") ? Boolean(document.querySelector("#showDailyQuote").checked) : settingValue(settings, "ShowDailyQuote", "show_daily_quote", true) !== false,
         OverlayAlpha: overlayAlpha,
         overlay_alpha: overlayAlpha,
         OverlayTextAlpha: overlayTextAlpha,
@@ -297,6 +322,7 @@ async function persistFromForm() {
             settings = await call("SaveSettings", next);
             const fresh = await call("State");
             settings = fresh.Settings || settings;
+            syncAccessibilityFromSettings(settings);
             i18n = fresh.I18N || fresh.i18n || i18n;
             applyI18n(i18n);
         } while (saveQueued);
@@ -305,6 +331,12 @@ async function persistFromForm() {
     }
     shouldRender = previousLanguage !== settingValue(settings, "UILanguage", "ui_language", "auto");
     if (shouldRender) render({preserveScroll: true});
+}
+
+async function resetAccessibilitySettings() {
+    settings = {...settings, UIScale: 100, ui_scale: 100, UIFontSize: 13, ui_font_size: 13, ShowDailyQuote: true, show_daily_quote: true};
+    await persistFromForm();
+    render({preserveScroll: true});
 }
 
 async function resetGeneralSettings() {
@@ -336,6 +368,7 @@ watchThemeChanges(() => render({preserveScroll: true}));
 render();
 callWithTimeout("State", 9000).then((state) => {
     settings = state.Settings || {};
+    syncAccessibilityFromSettings(settings);
     i18n = state.I18N || state.i18n || {};
     render();
 }).catch(() => render());

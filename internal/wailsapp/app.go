@@ -370,6 +370,8 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	in.ThemeSeason = model.NormalizeThemeSeason(string(in.ThemeSeason))
 	in.ThemeVariant = model.NormalizeThemeVariant(string(in.ThemeVariant))
 	in.UILanguage = model.NormalizeUILang(string(in.UILanguage))
+	in.UIScale = model.NormalizeUIScale(in.UIScale)
+	in.UIFontSize = model.NormalizeUIFontSize(in.UIFontSize)
 	in.WindowMode = model.NormalizeWindowMode(string(in.WindowMode))
 	in.OverlayBackdropMode = model.NormalizeOverlayBackdropMode(string(in.OverlayBackdropMode))
 	in.CloseAction = model.NormalizeCloseAction(string(in.CloseAction))

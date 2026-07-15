@@ -61,8 +61,11 @@ type Settings struct {
 	ThemeVariant    ThemeVariantPref `json:"theme_variant,omitempty"`
 	ThemeUserPreset string           `json:"theme_user_preset,omitempty"` // 引用 user_presets.json 中的 id
 	// ThemePackID：非空时优先使用 themes/packs/<id>.json 全套配色
-	ThemePackID string `json:"theme_pack_id,omitempty"`
-	UILanguage  UILang `json:"ui_language,omitempty"`
+	ThemePackID    string `json:"theme_pack_id,omitempty"`
+	UILanguage     UILang `json:"ui_language,omitempty"`
+	UIScale        int    `json:"ui_scale,omitempty"`
+	UIFontSize     int    `json:"ui_font_size,omitempty"`
+	ShowDailyQuote bool   `json:"show_daily_quote"`
 	// WindowMode、ClickThrough：仅作用于「任务列表浮窗」，不作用主窗口
 	WindowMode   WindowMode
 	ClickThrough bool
@@ -107,6 +110,9 @@ func DefaultSettings() Settings {
 		ThemeSeason:                 ThemeSeasonAuto,
 		ThemeVariant:                ThemeVariantAuto,
 		UILanguage:                  UILangAuto,
+		UIScale:                     100,
+		UIFontSize:                  13,
+		ShowDailyQuote:              true,
 		WindowMode:                  WindowModeNormal,
 		ClickThrough:                false,
 		OverlayAlpha:                86,
@@ -125,6 +131,32 @@ func DefaultSettings() Settings {
 		CloseAction:                 CloseActionAsk,
 		CloseRemember:               false,
 	}
+}
+
+func NormalizeUIScale(n int) int {
+	if n == 0 {
+		return DefaultSettings().UIScale
+	}
+	if n < 75 {
+		return 75
+	}
+	if n > 160 {
+		return 160
+	}
+	return n
+}
+
+func NormalizeUIFontSize(n int) int {
+	if n == 0 {
+		return DefaultSettings().UIFontSize
+	}
+	if n < 11 {
+		return 11
+	}
+	if n > 20 {
+		return 20
+	}
+	return n
 }
 
 func NormalizeLogRetentionDays(n int) int {
