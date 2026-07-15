@@ -18,10 +18,22 @@ import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {shouldOpenStickyFromDrag} from "./dragout.mjs";
-import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
+import {
+    applyStoredTheme,
+    currentTheme,
+    currentThemeId,
+    deleteCustomTheme,
+    readCustomThemes,
+    saveCustomTheme,
+    setThemeId,
+    themeGroups,
+    themes,
+    watchThemeChanges,
+} from "./themes.js";
 import {detailNeedsToggle, localDayKey, shouldRebuildForDay} from "./view_state.mjs";
 import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "./holiday_rules.mjs";
 import {installWebErrorReporting} from "./weblog.js";
+import {syncAccessibilityFromSettings} from "./accessibility.mjs";
 
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
@@ -43,6 +55,7 @@ const state = {
     calendarLoading: false,
     holidaySelected: new Set(),
     holidayEditor: null,
+    customThemeEditor: null,
 };
 
 const navEmoji = {
@@ -650,10 +663,40 @@ function themeView() {
         <div class="theme-grid theme-grid-wide">${cards}</div>
       </div>`;
     }).join("");
+    const custom = readCustomThemes();
+    const customGroup = `<div class="theme-group"><h3 class="theme-group-title">${t("theme.group.custom", "我的主题")}</h3>${custom.length ? `<div class="theme-grid theme-grid-wide">${custom.map(customThemeCard).join("")}</div>` : `<div class="theme-empty">${t("theme.custom_empty", "还没有自定义主题，点击右上角创建你的配色。")}</div>`}</div>`;
     return `<section class="panel">
     <div class="section-title">${t("theme.library", "外观主题")}</div>
-    ${groups}
-  </section>`;
+    ${customGroup}${groups}
+  </section>${customThemeDialog()}`;
+}
+
+function customThemeCard(theme) {
+    return `<article class="theme-card custom ${state.themeId === theme.id ? "active" : ""}" style="--theme-bg:${theme.bg};--theme-text:${theme.text};--theme-accent:${theme.accent}">
+      <button class="custom-theme-select" data-theme="${escapeAttr(theme.id)}" type="button"><span class="theme-dot" style="background:${theme.accent}"></span><span><span class="theme-name">${escapeHtml(theme.name)}</span><span class="theme-card-desc">${t("theme.custom_desc", "自定义配色")}</span></span></button>
+      <span class="custom-theme-tools"><button data-action="custom-theme-edit" data-theme-id="${escapeAttr(theme.id)}" type="button" title="${t("todo.edit", "编辑")}">${icon("edit", 12)}</button><button data-action="custom-theme-delete" data-theme-id="${escapeAttr(theme.id)}" type="button" title="${t("todo.delete", "删除")}">${icon("close", 12)}</button></span>
+    </article>`;
+}
+
+function customThemeDialog() {
+    if (!state.customThemeEditor) return "";
+    const base = state.customThemeEditor.id ? state.customThemeEditor : currentTheme();
+    const value = (key, fallback) => escapeAttr(state.customThemeEditor[key] ?? base?.[key] ?? fallback);
+    return `<div class="modal-layer custom-theme-layer"><section class="editor-modal custom-theme-modal" role="dialog" aria-modal="true">
+      <header class="custom-theme-head"><div><strong>${state.customThemeEditor.id ? t("theme.custom_edit", "编辑自定义主题") : t("theme.custom_create", "创建自定义主题")}</strong><span>${t("theme.custom_hint", "选择核心颜色，其余界面层级会自动生成。")}</span></div><button class="icon-only" data-action="custom-theme-cancel" type="button">${icon("close", 13)}</button></header>
+      <form class="custom-theme-form" id="customThemeForm">
+        <input id="customThemeID" type="hidden" value="${value("id", "")}"/>
+        <label class="custom-theme-name"><span>${t("theme.name", "主题名称")}</span><input id="customThemeName" maxlength="40" value="${value("name", "我的主题")}" required/></label>
+        <div class="custom-theme-colors">
+          <label><span>${t("theme.accent", "强调色")}</span><input id="customThemeAccent" type="color" value="${value("accent", "#54BAB9")}"/></label>
+          <label><span>${t("theme.background", "背景色")}</span><input id="customThemeBG" type="color" value="${value("bg", "#F7FAF9")}"/></label>
+          <label><span>${t("theme.text", "文字色")}</span><input id="customThemeText" type="color" value="${value("text", "#28433A")}"/></label>
+          <label><span>${t("theme.urgent", "警示色")}</span><input id="customThemeUrgent" type="color" value="${value("urgent", "#C65A5A")}"/></label>
+        </div>
+        <label class="setting-toggle custom-theme-dark"><input id="customThemeDark" type="checkbox" ${Boolean(state.customThemeEditor.dark ?? base?.dark) ? "checked" : ""}/><span><strong>${t("theme.dark_mode", "深色主题")}</strong><small>${t("theme.dark_mode_hint", "为原生控件和滚动条启用深色模式")}</small></span></label>
+      </form>
+      <footer class="custom-theme-actions"><button class="cancel-btn" data-action="custom-theme-cancel" type="button">${t("settings.cancel", "取消")}</button><button class="primary-btn" data-action="custom-theme-save" type="button">${t("settings.save", "保存")}</button></footer>
+    </section></div>`;
 }
 
 function holidayView() {
@@ -1142,7 +1185,45 @@ async function handleAction(event) {
     }
     if (action === "export") await call("ExportBackup");
     if (action === "import") await call("ImportBackup").then(applyState);
-    if (action === "custom-theme") showToast(t("theme.custom_pending", "Custom theme packs will be available later."));
+    if (action === "custom-theme") {
+        state.customThemeEditor = {id: ""};
+        render({preserveScroll: true});
+    }
+    if (action === "custom-theme-edit") {
+        const item = readCustomThemes().find((theme) => theme.id === event.currentTarget.dataset.themeId);
+        if (item) {
+            state.customThemeEditor = {...item};
+            render({preserveScroll: true});
+        }
+    }
+    if (action === "custom-theme-cancel") {
+        state.customThemeEditor = null;
+        render({preserveScroll: true});
+    }
+    if (action === "custom-theme-save") {
+        const saved = saveCustomTheme({
+            id: document.querySelector("#customThemeID")?.value || "",
+            name: document.querySelector("#customThemeName")?.value || "",
+            accent: document.querySelector("#customThemeAccent")?.value,
+            bg: document.querySelector("#customThemeBG")?.value,
+            text: document.querySelector("#customThemeText")?.value,
+            urgent: document.querySelector("#customThemeUrgent")?.value,
+            dark: Boolean(document.querySelector("#customThemeDark")?.checked),
+        });
+        state.customThemeEditor = null;
+        state.themeId = saved.id;
+        setThemeId(saved.id);
+        render({preserveScroll: true});
+    }
+    if (action === "custom-theme-delete") {
+        const themeID = event.currentTarget.dataset.themeId;
+        const item = readCustomThemes().find((theme) => theme.id === themeID);
+        if (item && await showConfirm(t("theme.delete_title", "删除自定义主题？"), t("theme.delete_message", "确认删除主题「{name}」？").replace("{name}", item.name))) {
+            deleteCustomTheme(themeID);
+            if (state.themeId === themeID) setThemeId("sakura");
+            render({preserveScroll: true});
+        }
+    }
 }
 
 function handleTodoDragStart(event) {
@@ -1337,6 +1418,7 @@ function applyState(next, options = {}) {
     state.todos = (next.Todos || next.todos || []).map((item) => normalizeTodoFields({...item}));
     state.recurringTasks = next.RecurringTasks || next.recurringTasks || next.recurring_tasks || [];
     state.settings = next.Settings || {};
+    syncAccessibilityFromSettings(state.settings);
     state.i18n = next.I18N || next.i18n || {};
     state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
     render({preserveScroll: options.preserveScroll});

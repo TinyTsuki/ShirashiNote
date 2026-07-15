@@ -191,9 +191,16 @@ export function watchThemeChanges(onChange) {
         if (event.key === "shirashi.theme") apply();
     });
     window.addEventListener("shirashi-theme", apply);
+    window.addEventListener("shirashi-accessibility", apply);
     try {
         const channel = new BroadcastChannel("shirashi-theme");
         channel.onmessage = apply;
+    } catch {
+        // BroadcastChannel is not required for runtime correctness.
+    }
+    try {
+        const accessibilityChannel = new BroadcastChannel("shirashi-accessibility");
+        accessibilityChannel.onmessage = apply;
     } catch {
         // BroadcastChannel is not required for runtime correctness.
     }

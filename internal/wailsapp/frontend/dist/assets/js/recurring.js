@@ -10,7 +10,7 @@ import {
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
-import {bindLunarButtons} from "./lunar_picker.mjs";
+import {bindDatePickerButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -84,7 +84,7 @@ function endOption(value, selected, label) {
 }
 
 function lunarInput(id, type, inputValue, required = false) {
-    return `<span class="lunar-date-field"><input id="${id}" type="${type}" value="${escapeAttr(inputValue)}" ${required ? "required" : ""}/><button class="lunar-date-button" data-lunar-target="${id}" type="button">${t("lunar.button", "农历")}</button></span>`;
+    return `<span class="lunar-date-field"><input id="${id}" type="${type}" value="${escapeAttr(inputValue)}" ${required ? "required" : ""}/><span class="date-mode-actions"><button class="solar-date-button" data-solar-target="${id}" type="button">${t("solar.button", "公历")}</button><button class="lunar-date-button" data-lunar-target="${id}" type="button">${t("lunar.button", "农历")}</button></span></span>`;
 }
 
 function recurringPreview() {
@@ -118,7 +118,7 @@ function bindEvents() {
     document.querySelector("#recurringAllDay")?.addEventListener("change", () => { syncFields(); render({skipSync: true}); });
     document.querySelectorAll('input[name="recurringEndMode"]').forEach((radio) => radio.addEventListener("change", () => { syncFields(); render({skipSync: true}); }));
     document.querySelector("#recurringForm")?.addEventListener("submit", save);
-    bindLunarButtons(document, {call, t});
+    bindDatePickerButtons(document, {call, t});
     bindWindowResizeHandles(document);
 }
 

@@ -38,7 +38,15 @@ export function applyAccessibility(value = readAccessibility(), root = globalThi
 }
 
 export function syncAccessibilityFromSettings(settings, storage = globalThis.localStorage, root = globalThis.document?.documentElement) {
+    const previous = readAccessibility(storage);
     const normalized = writeAccessibility(settings, storage);
     applyAccessibility(normalized, root);
+    if (previous.uiScale === normalized.uiScale && previous.fontSize === normalized.fontSize) return normalized;
+    globalThis.window?.dispatchEvent?.(new CustomEvent("shirashi-accessibility", {detail: normalized}));
+    try {
+        new BroadcastChannel("shirashi-accessibility").postMessage(normalized);
+    } catch {
+        // Cross-window sync is best effort on older WebView runtimes.
+    }
     return normalized;
 }

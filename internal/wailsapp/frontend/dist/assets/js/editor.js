@@ -22,7 +22,7 @@ import {
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
-import {bindLunarButtons} from "./lunar_picker.mjs";
+import {bindDatePickerButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
@@ -254,8 +254,8 @@ function panelMarkup(panel) {
       </label>
     </div>
     <div class="date-grid">
-      <label class="field"><span>${t("editor.start_time", "Starts")}</span>${scheduleFieldMarkup("dueAt", todoDueAt(todo), allDay, t("lunar.button", "农历"))}</label>
-      <label class="field"><span>${t("editor.end_time", "Ends")}</span>${scheduleFieldMarkup("endAt", todoEndAt(todo), allDay, t("lunar.button", "农历"))}</label>
+      <label class="field"><span>${t("editor.start_time", "Starts")}</span>${scheduleFieldMarkup("dueAt", todoDueAt(todo), allDay, t("lunar.button", "农历"), t("solar.button", "公历"))}</label>
+      <label class="field"><span>${t("editor.end_time", "Ends")}</span>${scheduleFieldMarkup("endAt", todoEndAt(todo), allDay, t("lunar.button", "农历"), t("solar.button", "公历"))}</label>
     </div>
   </div>`;
     }
@@ -325,7 +325,7 @@ function bindEvents() {
     document.querySelector("#endAt")?.addEventListener("change", onScheduleFieldChange);
     document.querySelector("#dueAt")?.addEventListener("input", onScheduleFieldInput);
     document.querySelector("#endAt")?.addEventListener("input", onScheduleFieldInput);
-    bindLunarButtons(document, {call, t});
+    bindDatePickerButtons(document, {call, t});
     bindReminderAction(document.querySelector("[data-reminder-add]"), addReminderRule);
     document.querySelectorAll("[data-reminder-remove]").forEach((btn) => bindReminderAction(btn, () => removeReminderRule(Number(btn.dataset.reminderRemove))));
     document.querySelectorAll("[data-reminder-enable]").forEach((input) => input.addEventListener("change", () => {

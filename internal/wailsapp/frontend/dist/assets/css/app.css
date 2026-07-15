@@ -3103,6 +3103,57 @@ html.sticky-root body,
     padding: 0 8px;
 }
 
+.date-mode-actions {
+    align-items: stretch;
+    background: var(--panel);
+    border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+    border-radius: 9px;
+    display: inline-flex;
+    overflow: hidden;
+}
+
+.date-mode-actions button {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    min-width: 42px;
+    padding: 0 8px;
+}
+
+.date-mode-actions button + button {
+    border-left: 1px solid var(--line);
+}
+
+.date-mode-actions button:hover,
+.date-mode-actions button:focus-visible {
+    background: var(--accent-soft);
+    color: var(--accent);
+    outline: 0;
+}
+
+.date-mode-actions .lunar-date-button {
+    border: 0;
+    border-radius: 0;
+    min-width: 42px;
+}
+
+@media (max-width: 560px) {
+    .lunar-date-field {
+        grid-template-columns: 1fr;
+    }
+
+    .date-mode-actions {
+        min-height: 32px;
+    }
+
+    .date-mode-actions button {
+        flex: 1;
+    }
+}
+
 .lunar-date-button:hover {
     background: color-mix(in srgb, var(--accent) 16%, var(--panel));
 }
@@ -4500,6 +4551,126 @@ html.reminder-root body.reminder-window-page {
 .reminder-close:hover {
     background: var(--surface-hover);
     color: var(--text);
+}
+
+.theme-empty {
+    background: var(--panel);
+    border: 1px dashed var(--card-border, var(--line));
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 11px;
+    max-width: 720px;
+    padding: 18px;
+}
+
+.theme-card.custom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 4px;
+}
+
+.custom-theme-select {
+    align-items: center;
+    background: transparent;
+    color: inherit;
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+    padding: 7px 8px;
+    text-align: left;
+}
+
+.custom-theme-tools {
+    display: inline-flex;
+    gap: 3px;
+}
+
+.custom-theme-tools button {
+    align-items: center;
+    background: color-mix(in srgb, var(--theme-text, var(--text)) 6%, transparent);
+    border-radius: 7px;
+    color: var(--theme-text, var(--text));
+    display: inline-flex;
+    height: 28px;
+    justify-content: center;
+    opacity: .68;
+    width: 28px;
+}
+
+.custom-theme-tools button:hover {
+    background: color-mix(in srgb, var(--theme-accent, var(--accent)) 16%, transparent);
+    opacity: 1;
+}
+
+.custom-theme-modal {
+    max-height: calc(100vh - 36px);
+    overflow: auto;
+    width: min(520px, calc(100vw - 36px));
+}
+
+.custom-theme-head,
+.custom-theme-actions {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 14px 16px;
+}
+
+.custom-theme-head {
+    border-bottom: 1px solid var(--card-border, var(--line));
+}
+
+.custom-theme-head > div {
+    display: grid;
+    gap: 3px;
+}
+
+.custom-theme-head strong {
+    color: var(--text);
+    font-size: 14px;
+}
+
+.custom-theme-head span,
+.custom-theme-form label > span {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.custom-theme-form {
+    padding: 16px;
+}
+
+.custom-theme-form label {
+    display: grid;
+    gap: 6px;
+}
+
+.custom-theme-colors {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.custom-theme-colors input[type="color"] {
+    cursor: pointer;
+    padding: 4px;
+    width: 100%;
+}
+
+.custom-theme-dark {
+    grid-template-columns: 18px minmax(0, 1fr) !important;
+}
+
+.custom-theme-actions {
+    border-top: 1px solid var(--card-border, var(--line));
+    justify-content: flex-end;
+}
+
+@media (max-width: 480px) {
+    .custom-theme-colors {
+        grid-template-columns: 1fr;
+    }
 }
 
 .reminder-card {

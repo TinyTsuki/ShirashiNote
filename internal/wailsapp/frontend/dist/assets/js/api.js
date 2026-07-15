@@ -374,13 +374,13 @@ export function inferAllDayFromSchedule(target) {
 }
 
 /** 日期/时间文本输入（空值时框内显示 yyyy-MM-dd HH:mm 占位） */
-export function scheduleFieldMarkup(id, value, allDay, lunarLabel = "农历") {
+export function scheduleFieldMarkup(id, value, allDay, lunarLabel = "农历", solarLabel = "公历") {
     const type = allDay ? "date" : "datetime-local";
     const hint = allDay ? SCHEDULE_DATE_HINT : SCHEDULE_DATETIME_HINT;
     const valueText = toLocalInput(value, allDay);
     const safe = valueText.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     const emptyClass = valueText ? "" : " empty";
-    return `<span class="lunar-date-field"><span class="schedule-control${emptyClass}" data-placeholder="${hint}"><input id="${id}" type="${type}" class="schedule-input" autocomplete="off" lang="en-CA" title="${hint}" value="${safe}"/></span><button class="lunar-date-button" data-lunar-target="${id}" type="button">${lunarLabel}</button></span>`;
+    return `<span class="lunar-date-field"><span class="schedule-control${emptyClass}" data-placeholder="${hint}"><input id="${id}" type="${type}" class="schedule-input" autocomplete="off" lang="en-CA" title="${hint}" value="${safe}"/></span><span class="date-mode-actions"><button class="solar-date-button" data-solar-target="${id}" type="button">${solarLabel}</button><button class="lunar-date-button" data-lunar-target="${id}" type="button">${lunarLabel}</button></span></span>`;
 }
 
 /** @deprecated 使用 fromScheduleInput */
