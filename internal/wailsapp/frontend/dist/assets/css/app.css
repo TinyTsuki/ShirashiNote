@@ -4851,28 +4851,28 @@ body.tray-menu-page {
     background: transparent !important;
     box-sizing: border-box;
     color: #18181b;
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
+    display: block;
+    height: auto;
     margin: 0;
     overflow: hidden;
-    padding: 8px;
+    padding: 6px;
+    width: 220px;
 }
 
 .tray-menu {
-    background: linear-gradient(160deg, color-mix(in srgb, var(--card, var(--bg)) 98%, var(--accent) 2%), var(--bg));
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--card-border, var(--line)));
-    border-radius: 13px;
-    box-shadow: 0 16px 42px color-mix(in srgb, var(--text) 16%, transparent), 0 2px 7px rgba(24, 24, 27, 0.08);
+    background: color-mix(in srgb, var(--card, var(--bg)) 97%, var(--accent) 3%);
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--card-border, var(--line)));
+    border-radius: 11px;
+    box-shadow: 0 12px 32px color-mix(in srgb, var(--text) 14%, transparent), 0 2px 6px rgba(24, 24, 27, 0.08);
     box-sizing: border-box;
     display: flex;
-    flex: 1;
+    flex: none;
     flex-direction: column;
     gap: 2px;
-    height: 100%;
+    height: auto;
     min-height: 0;
-    overflow: hidden;
-    padding: 6px 4px;
+    overflow: visible;
+    padding: 4px;
     width: 100%;
 }
 
@@ -4886,10 +4886,11 @@ body.tray-menu-page {
     flex-shrink: 0;
     font-size: 12px;
     font-weight: 600;
-    gap: 9px;
-    grid-template-columns: 22px minmax(0, 1fr) 16px;
-    min-height: 36px;
-    padding: 10px 12px;
+    gap: 8px;
+    grid-template-columns: 20px minmax(0, 1fr) 14px;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 10px;
     text-align: left;
     width: 100%;
 }
@@ -4915,11 +4916,11 @@ body.tray-menu-page {
 .tray-menu-icon {
     align-items: center;
     background: color-mix(in srgb, currentColor 8%, transparent);
-    border-radius: 7px;
+    border-radius: 6px;
     display: inline-flex;
-    height: 22px;
+    height: 20px;
     justify-content: center;
-    width: 22px;
+    width: 20px;
 }
 
 .tray-menu-label {
@@ -4940,8 +4941,14 @@ body.tray-menu-page {
     color: #e11d48;
 }
 
+.tray-menu-item.tray-menu-danger:focus-visible {
+    background: color-mix(in srgb, #e11d48 12%, transparent);
+    border-color: color-mix(in srgb, #e11d48 38%, transparent);
+    color: #e11d48;
+}
+
 body.dock-menu-page .tray-menu {
-    padding: 6px 4px 10px;
+    padding: 4px;
 }
 
 .tray-menu-sep {

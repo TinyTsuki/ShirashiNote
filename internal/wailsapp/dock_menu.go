@@ -13,17 +13,6 @@ import (
 	"vanilla.xin/shirashi/internal/platform"
 )
 
-const (
-	dockMenuWidthPx     = 172
-	dockMenuShellPadPx  = 8
-	dockMenuItemPx      = 36
-	dockMenuGapPx       = 2
-	dockMenuPadTopPx    = 6
-	dockMenuPadBottomPx = 10
-)
-
-const dockMenuWindowWidthPx = dockMenuWidthPx + dockMenuShellPadPx*2
-
 // DockMenuState 浮窗右键菜单文案与项数（供独立 popup 窗渲染）。
 type DockMenuState struct {
 	Fold        string `json:"fold"`
@@ -80,13 +69,6 @@ func (a *App) DockMenuState() DockMenuState {
 	return a.dockMenuState()
 }
 
-func dockMenuHeight(items int) int {
-	if items < 3 {
-		items = 3
-	}
-	return dockMenuShellPadPx*2 + dockMenuPadTopPx + dockMenuPadBottomPx + items*dockMenuItemPx + (items-1)*dockMenuGapPx
-}
-
 // ShowDockContextMenu 在屏幕光标附近弹出独立菜单窗，避免浮窗过小时 WebView 裁切菜单。
 func (a *App) ShowDockContextMenu(clientX, clientY int) {
 	application.InvokeAsync(func() {
@@ -100,31 +82,13 @@ func (a *App) ShowDockContextMenu(clientX, clientY int) {
 			return
 		}
 		st := a.dockMenuState()
-		items := 3
-		if st.ShowThrough {
-			items = 4
-		}
-		menuH := dockMenuHeight(items)
 		b := menuWin.Bounds()
-		b.Width = dockMenuWindowWidthPx
-		b.Height = menuH
 		px, py := dockWin.Position()
 		b.X = px + clientX
 		b.Y = py + clientY
 		if scr := application.ScreenNearestDipPoint(application.Point{X: b.X, Y: b.Y}); scr != nil {
 			work := scr.WorkArea
-			if b.X+b.Width > work.X+work.Width {
-				b.X = work.X + work.Width - b.Width
-			}
-			if b.Y+b.Height > work.Y+work.Height {
-				b.Y = work.Y + work.Height - b.Height
-			}
-			if b.X < work.X {
-				b.X = work.X
-			}
-			if b.Y < work.Y {
-				b.Y = work.Y
-			}
+			b = clampMenuBounds(b, work)
 		}
 		menuWin.SetBounds(b)
 		if hwnd := platform.RootWindowHandle(uintptr(menuWin.NativeWindow())); hwnd != 0 {

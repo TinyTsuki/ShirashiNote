@@ -62,19 +62,8 @@ func (a *App) showTrayMenuPopup() {
 		if scr := application.ScreenNearestDipPoint(dip); scr != nil {
 			work := scr.WorkArea
 			x, y := dip.X, dip.Y
-			if x+b.Width > work.X+work.Width {
-				x = work.X + work.Width - b.Width
-			}
-			if y+b.Height > work.Y+work.Height {
-				y = work.Y + work.Height - b.Height
-			}
-			if x < work.X {
-				x = work.X
-			}
-			if y < work.Y {
-				y = work.Y
-			}
 			b.X, b.Y = x, y
+			b = clampMenuBounds(b, work)
 			win.SetBounds(b)
 			placed = true
 		}
