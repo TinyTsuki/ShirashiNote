@@ -459,3 +459,20 @@ var stringsZH = map[string]string{
 	"reminder.dismiss":              "知道了",
 	"reminder.auto_close":           "{n} 秒后自动关闭",
 }
+
+var stringsZHAccessibility = map[string]string{
+	"settings.tab.accessibility":          "辅助功能",
+	"settings.accessibility_display":      "显示与阅读",
+	"settings.accessibility_display_hint": "界面缩放会同步调整设置窗口大小，字体大小仅调整文字基准。",
+	"settings.accessibility_content":      "辅助内容",
+	"settings.accessibility_content_hint": "控制主窗口左下角的每日一言。",
+	"settings.ui_scale":                   "界面缩放",
+	"settings.font_size":                  "字体大小",
+	"settings.show_daily_quote":           "显示每日一言",
+	"settings.show_daily_quote_hint":      "关闭后可在这里重新开启",
+	"settings.accessibility_reset":        "恢复辅助功能默认值",
+	"settings.footer_local":               "所有设置自动保存，并仅保存在本机",
+	"settings.saving":                     "正在保存…",
+	"settings.saved":                      "已自动保存",
+	"holiday.subscription_settings":       "订阅设置",
+}

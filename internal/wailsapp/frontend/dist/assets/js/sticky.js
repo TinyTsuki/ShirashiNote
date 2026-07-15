@@ -100,9 +100,9 @@ async function handleAction(event) {
 async function boot() {
     applyStoredTheme();
     try {
-        const state = await call("State");
-        i18n = state?.I18N ?? state?.i18n ?? {};
-        recurringTasks = state?.RecurringTasks ?? state?.recurringTasks ?? state?.recurring_tasks ?? [];
+        const [locale, templates] = await Promise.all([call("LocaleBundle"), call("ListRecurringTasks")]);
+        i18n = locale || {};
+        recurringTasks = templates || [];
     } catch {
         i18n = {};
     }

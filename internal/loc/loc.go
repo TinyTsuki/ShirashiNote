@@ -21,8 +21,8 @@ var (
 
 func init() {
 	bundles = map[string]map[string]string{
-		"zh": cloneMap(stringsZH),
-		"en": cloneMap(stringsEN),
+		"zh": cloneMapWith(stringsZH, stringsZHAccessibility),
+		"en": cloneMapWith(stringsEN, stringsENAccessibility),
 	}
 	active = "zh"
 }
@@ -36,13 +36,21 @@ func cloneMap(m map[string]string) map[string]string {
 	return o
 }
 
+func cloneMapWith(base, extra map[string]string) map[string]string {
+	out := cloneMap(base)
+	for key, value := range extra {
+		out[key] = value
+	}
+	return out
+}
+
 // Init 合并 DataDir/locale/zh.json、en.json（若存在），并设置语言偏好 auto|zh|en
 func Init(dataDir string, pref string) {
 	mu.Lock()
 	defer mu.Unlock()
 	bundles = map[string]map[string]string{
-		"zh": cloneMap(stringsZH),
-		"en": cloneMap(stringsEN),
+		"zh": cloneMapWith(stringsZH, stringsZHAccessibility),
+		"en": cloneMapWith(stringsEN, stringsENAccessibility),
 	}
 	mergeLocaleDir(filepath.Join(dataDir, "locale"))
 	active = resolvePref(pref)

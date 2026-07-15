@@ -461,3 +461,20 @@ var stringsEN = map[string]string{
 	"reminder.dismiss":              "Dismiss",
 	"reminder.auto_close":           "Closes automatically in {n}s",
 }
+
+var stringsENAccessibility = map[string]string{
+	"settings.tab.accessibility":          "Accessibility",
+	"settings.accessibility_display":      "Display and reading",
+	"settings.accessibility_display_hint": "Interface scaling also resizes the settings window; font size only changes the text baseline.",
+	"settings.accessibility_content":      "Assistive content",
+	"settings.accessibility_content_hint": "Control the daily quote shown at the lower left of the main window.",
+	"settings.ui_scale":                   "Interface scale",
+	"settings.font_size":                  "Font size",
+	"settings.show_daily_quote":           "Show daily quote",
+	"settings.show_daily_quote_hint":      "Turn it back on here at any time",
+	"settings.accessibility_reset":        "Restore accessibility defaults",
+	"settings.footer_local":               "Settings are saved automatically and stay on this device",
+	"settings.saving":                     "Saving…",
+	"settings.saved":                      "Saved automatically",
+	"holiday.subscription_settings":       "Subscription settings",
+}

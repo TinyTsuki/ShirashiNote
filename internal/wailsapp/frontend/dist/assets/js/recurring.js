@@ -4,7 +4,6 @@ import {
     fromScheduleInput,
     installFirstClickBridge,
     toLocalInput,
-    windowAction,
     windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon} from "./icons.js";
@@ -112,7 +111,7 @@ function syncFields() {
 }
 
 function bindEvents() {
-    document.querySelectorAll("[data-window]").forEach((button) => button.addEventListener("click", () => windowAction(button.dataset.window)));
+    document.querySelectorAll("[data-window]").forEach((button) => button.addEventListener("click", () => call("HideAuxWindow", "recurring-editor")));
     document.querySelectorAll("[data-content-tab]").forEach((button) => button.addEventListener("click", () => { syncFields(); contentTab = button.dataset.contentTab; render({skipSync: true}); }));
     document.querySelector("#recurrencePreset")?.addEventListener("change", () => { syncFields(); render({skipSync: true}); });
     document.querySelector("#recurringAllDay")?.addEventListener("change", () => { syncFields(); render({skipSync: true}); });
@@ -137,7 +136,7 @@ async function save(event) {
     };
     try {
         await call("SaveRecurringTask", payload);
-        await windowAction("Close");
+        await call("HideAuxWindow", "recurring-editor");
     } catch (error) {
         errorText = error?.message || String(error);
         render({skipSync: true});
@@ -146,10 +145,16 @@ async function save(event) {
 
 async function boot() {
     applyStoredTheme();
+    item = blankRecurringTask();
+    contentTab = "edit";
+    errorText = "";
     try {
-        const state = await call("State");
-        i18n = state?.I18N ?? state?.i18n ?? {};
-        if (editorID) item = await call("GetRecurringTask", editorID);
+        const [locale, existing] = await Promise.all([
+            call("LocaleBundle"),
+            editorID ? call("GetRecurringTask", editorID) : Promise.resolve(null),
+        ]);
+        i18n = locale || {};
+        if (existing) item = existing;
     } catch (error) {
         errorText = error?.message || String(error);
     }
@@ -165,5 +170,6 @@ function escapeAttr(value) {
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("shirashi-reload-editor", boot);
 watchThemeChanges(() => render());
 boot();

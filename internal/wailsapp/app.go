@@ -42,6 +42,18 @@ const dockListVerticalPadPx = 8
 // dockRowMinPx 单行待办卡片高度（与 .dock-list .todo-card min-height 一致）。
 const dockRowMinPx = 48
 
+var singletonWindowURLs sync.Map
+
+func singletonWindowURL(name string) string {
+	value, _ := singletonWindowURLs.Load(name)
+	url, _ := value.(string)
+	return url
+}
+
+func rememberSingletonWindowURL(name, url string) {
+	singletonWindowURLs.Store(name, url)
+}
+
 // dockMinExpandedHeightPx 展开态最小窗口高度 = 标题 + 列表边距 + 一行卡片。
 const dockMinExpandedHeightPx = dockTitleStripPx + dockListVerticalPadPx + dockRowMinPx
 
@@ -138,6 +150,11 @@ type AppState struct {
 	DockPinned      bool
 	FloatingVisible bool
 	DockFolded      bool
+}
+
+type SettingsViewState struct {
+	Settings model.Settings
+	I18N     loc.Bundle
 }
 
 // NewApp 打开默认路径下的 SQLite，失败则返回错误；此时尚未启动 Wails Service（未跑提醒循环）。
@@ -357,6 +374,22 @@ func (a *App) State() (AppState, error) {
 	folded := a.dockFolded
 	a.mu.Unlock()
 	return AppState{Todos: todos, RecurringTasks: recurringTasks, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned, FloatingVisible: visible, DockFolded: folded}, nil
+}
+
+// LocaleBundle 返回内存中的当前语言包，避免轻量子窗口为文案读取全部待办。
+func (a *App) LocaleBundle() loc.Bundle {
+	return loc.BundleFor(loc.Active())
+}
+
+// SettingsViewState 仅加载设置页需要的数据，不扫描待办与循环任务表。
+func (a *App) SettingsViewState() (SettingsViewState, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	set, err := a.store.Settings(ctx)
+	if err != nil {
+		return SettingsViewState{}, err
+	}
+	return SettingsViewState{Settings: set, I18N: loc.BundleFor(string(set.UILanguage))}, nil
 }
 
 // SaveSettings 校验并归一化设置后写入数据库；同步更新自动启动、日志级别、提醒策略与任务浮窗 Win32 属性。
@@ -609,8 +642,7 @@ func (a *App) notifyTodosUI() {
 // OpenEditor 在独立子窗口打开编辑器页；id>0 编辑已有，parentID>0 且 id=0 时新建子待办。
 func (a *App) OpenEditor(id int64, parentID int64) {
 	a.traceWindowOp("OpenEditor", func() {
-		go func() {
-			defer logx.RecoverPanic("OpenEditor")
+		invokeWindowAsync("OpenEditor", func() {
 			a.traceWindowOp("OpenEditorDirect", func() {
 				a.traceLogf("OpenEditor", "stage=direct entered id=%d parent=%d", id, parentID)
 				url := "/editor.html"
@@ -622,22 +654,51 @@ func (a *App) OpenEditor(id int64, parentID int64) {
 				openSingletonWindow("editor", loc.T("editor.window_title"), url, 560, 620)
 				a.traceLogf("OpenEditor", "stage=direct done id=%d", id)
 			})
-		}()
+		})
 	})
 }
 
 // OpenSettings 打开设置子窗口（单例：同名窗口复用）。
 func (a *App) OpenSettings() {
 	a.traceWindowOp("OpenSettings", func() {
-		go func() {
-			defer logx.RecoverPanic("OpenSettings")
+		invokeWindowAsync("OpenSettings", func() {
 			a.traceWindowOp("OpenSettingsDirect", func() {
 				a.traceLogf("OpenSettings", "stage=direct entered")
-				openSingletonWindow("settings", "设置", "/settings.html", 520, 520)
+				scale := 100
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				if set, err := a.store.Settings(ctx); err == nil {
+					scale = set.UIScale
+				}
+				cancel()
+				width, height := scaledAuxWindowSize(520, 520, scale)
+				win := openSingletonWindow("settings", "设置", "/settings.html", width, height)
+				resizeOwnedWindow(application.Get(), win, width, height)
 				a.traceLogf("OpenSettings", "stage=direct done")
 			})
-		}()
+		})
 	})
+}
+
+// ResizeSettingsWindow 让设置窗口随界面缩放保持相同的逻辑可视面积。
+func (a *App) ResizeSettingsWindow(scale int) {
+	invokeWindowAsync("ResizeSettingsWindow", func() {
+		if win, ok := application.Get().Window.GetByName("settings"); ok {
+			width, height := scaledAuxWindowSize(520, 520, scale)
+			resizeOwnedWindow(application.Get(), win, width, height)
+		}
+	})
+}
+
+// HideAuxWindow 隐藏可复用子窗口，避免每次新建表单都重新创建 WebView。
+func (a *App) HideAuxWindow(name string) {
+	switch name {
+	case "editor", "recurring-editor", "settings":
+		invokeWindowAsync("HideAuxWindow", func() {
+			if win, ok := application.Get().Window.GetByName(name); ok {
+				win.Hide()
+			}
+		})
+	}
 }
 
 // OpenTaskDock 异步打开「任务浮窗」：避免从 WebView 线程直接调用会与消息泵互锁的 API。
@@ -1430,7 +1491,12 @@ func openSingletonWindow(name, title, url string, width, height int) application
 			return win
 		}
 		if name != "taskdock" {
-			win.SetURL(url)
+			if singletonWindowURL(name) != url {
+				win.SetURL(url)
+				rememberSingletonWindowURL(name, url)
+			} else if name == "editor" || name == "recurring-editor" {
+				win.ExecJS(`window.dispatchEvent(new Event('shirashi-reload-editor'))`)
+			}
 		}
 		if name == "taskdock" {
 			_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
@@ -1478,6 +1544,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 			BackdropType:                      application.None,
 		},
 	})
+	rememberSingletonWindowURL(name, url)
 	if name != "taskdock" {
 		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 			platform.SyncFramelessWindowDecorations(hwnd)

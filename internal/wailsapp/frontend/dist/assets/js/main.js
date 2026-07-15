@@ -30,7 +30,7 @@ import {
     themes,
     watchThemeChanges,
 } from "./themes.js";
-import {detailNeedsToggle, localDayKey, restoreInputFocus, shouldRebuildForDay} from "./view_state.mjs";
+import {detailNeedsToggle, localDayKey, restoreInputFocus, restoreScrollTop, scrollRestoreValue, shouldRebuildForDay} from "./view_state.mjs";
 import {buildHolidaySettings, defaultHolidayRule, toggleHolidaySelection} from "./holiday_rules.mjs";
 import {dedupeHolidayEvents, filterHolidayEvents, groupHolidayOverview, holidayRunLength} from "./holiday_view.mjs";
 import {installWebErrorReporting} from "./weblog.js";
@@ -64,6 +64,7 @@ const state = {
     holidayDetailKey: "",
     holidaySeries: [],
     holidaySeriesLoading: false,
+    holidaySourcesExpanded: false,
 };
 
 const navEmoji = {
@@ -87,9 +88,12 @@ const navBottom = [
     ["holidays", "Subscriptions", "gift"],
 ];
 
+let pendingScrollTop = null;
+
 function render(options = {}) {
     const scroll = document.querySelector(".scroll-area");
-    const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
+    const scrollTop = scrollRestoreValue(scroll?.scrollTop, pendingScrollTop, Boolean(options.preserveScroll));
+    pendingScrollTop = options.preserveScroll ? scrollTop : null;
     const masonrySnapshot = captureMasonrySnapshot(
         document.querySelector(".scroll-area .todo-list.masonry-list"),
         mainMasonryOptions,
@@ -104,7 +108,6 @@ function render(options = {}) {
       <div class="body-grid">
         <aside class="sidebar">
           <div class="sidebar-scroll">
-            <span class="sidebar-label">${t("main.filter_view", "分类视图")}</span>
             <nav class="nav">${navTop.map(navButton).join("")}</nav>
             <nav class="nav nav-bottom nav-tools">${navBottom.map(navButton).join("")}</nav>
           </div>
@@ -126,6 +129,12 @@ function render(options = {}) {
     bindWindowResizeHandles();
     syncTodoTooltips();
     layoutMainTodoMasonry(masonrySnapshot, options.preserveScroll ? scrollTop : null);
+    if (options.preserveScroll) {
+        requestAnimationFrame(() => {
+            restoreScrollTop(document.querySelector(".scroll-area"), scrollTop);
+            if (pendingScrollTop === scrollTop) pendingScrollTop = null;
+        });
+    }
     if (options.focusSearch) {
         requestAnimationFrame(() => restoreInputFocus(document, "#todoSearch"));
     }
@@ -200,8 +209,8 @@ function mainFooter() {
       <span>${t("main.productivity_summary", "今日完成 {done} · 未来七天 {upcoming}").replace("{done}", String(completedToday)).replace("{upcoming}", String(upcoming))}${nextTitle ? ` · ${t("main.next_task", "下一项")}: <strong>${escapeHtml(nextTitle)}</strong>` : ""}</span>
     </div>
     <div class="main-footer-actions">
-      <button class="footer-link" data-action="export" type="button">📤 ${t("nav.export", "导出 JSON")}</button>
-      <button class="footer-link" data-action="import" type="button">📥 ${t("nav.import", "导入 JSON")}</button>
+      <button class="footer-link" data-action="export" type="button">${icon("export", 14)} ${t("nav.export", "导出 JSON")}</button>
+      <button class="footer-link" data-action="import" type="button">${icon("import", 14)} ${t("nav.import", "导入 JSON")}</button>
     </div>
   </footer>`;
 }
@@ -745,10 +754,9 @@ function holidayView() {
       <button class="switch ${subscriptions[key] !== false ? "on" : ""}" data-holiday-subscription="${key}" type="button" aria-pressed="${subscriptions[key] !== false}"><span></span></button>
     </article>`).join("");
     return `<section class="panel holiday-panel">
-      <div class="holiday-toolbar"><div><h2>${t("holiday.title", "节日与历法订阅")}</h2><span>${t("holiday.subtitle", "法定安排在线更新，农历与节气在本地计算")}</span></div><div class="holiday-year-picker"><button data-calendar-year="-1" type="button">‹</button><strong>${state.calendarYear}</strong><button data-calendar-year="1" type="button">›</button></div></div>
-      <div class="subscription-grid holiday-subscriptions">${cards}</div>
-      <div class="holiday-source ${source}">${icon(source === "remote" ? "cloud" : "calendar", 14)}<span>${escapeHtml(sourceLabel)}</span></div>
-      ${warningText ? `<div class="holiday-warning">${escapeHtml(warningText)}</div>` : ""}
+      <div class="holiday-toolbar"><div><h2>${t("holiday.title", "节日与历法订阅")}</h2><span>${t("holiday.subtitle", "法定安排在线更新，农历与节气在本地计算")}</span></div><div class="holiday-toolbar-actions"><button class="holiday-source-toggle ${state.holidaySourcesExpanded ? "active" : ""}" data-action="holiday-toggle-sources" type="button">${icon("settings", 13)} ${t("holiday.subscription_settings", "订阅设置")}</button><div class="holiday-year-picker"><button data-calendar-year="-1" type="button">‹</button><strong>${state.calendarYear}</strong><button data-calendar-year="1" type="button">›</button></div></div></div>
+      ${state.holidaySourcesExpanded ? `<section class="holiday-subscription-panel"><div class="subscription-grid holiday-subscriptions">${cards}</div></section>` : ""}
+      <div class="holiday-source-line"><div class="holiday-source ${source}">${icon(source === "remote" ? "cloud" : "calendar", 14)}<span>${escapeHtml(sourceLabel)}</span></div>${warningText ? `<div class="holiday-warning">${escapeHtml(warningText)}</div>` : ""}</div>
       <section class="holiday-events">${holidayBrowserToolbar()}${holidayEventToolbar(events)}${holidayReminderEditor()}${holidayEventDetails()}${holidayEventList(events)}</section>
     </section>`;
 }
@@ -923,7 +931,7 @@ function holidayEventList(events) {
 
 function recurringView() {
     if (!state.recurringTasks.length) {
-        return `<section class="panel recurring-panel"><div class="empty-state recurring-empty">${icon("clock", 42)}<strong>${t("recurring.empty", "还没有循环任务")}</strong><span>${t("recurring.empty_hint", "设置循环点后，白芷笺会自动创建普通待办。")}</span><button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add", "新建循环任务")}</button></div></section>`;
+        return `<section class="panel recurring-panel"><div class="empty-state recurring-empty">${icon("clock", 42)}<strong>${t("recurring.empty", "还没有循环任务")}</strong><span>${t("recurring.empty_hint", "设置循环点后，白芷笺会自动创建普通待办。")}</span></div></section>`;
     }
     return `<section class="panel recurring-panel"><div class="recurring-grid">${state.recurringTasks.map(recurringCard).join("")}</div></section>`;
 }
@@ -1149,6 +1157,11 @@ async function handleAction(event) {
     if (action === "recurring-source") focusRecurringById(id);
     if (action === "holiday-source") {
         await focusHolidayByKey(event.currentTarget.dataset.key, event.currentTarget.dataset.date);
+        return;
+    }
+    if (action === "holiday-toggle-sources") {
+        state.holidaySourcesExpanded = !state.holidaySourcesExpanded;
+        render({preserveScroll: true});
         return;
     }
     if (action === "holiday-open") {

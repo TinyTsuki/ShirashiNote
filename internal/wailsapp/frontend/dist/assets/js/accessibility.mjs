@@ -13,6 +13,11 @@ export function normalizeAccessibility(value = {}) {
     };
 }
 
+export function accessibilityViewportPercent(uiScale) {
+    const normalized = normalizeAccessibility({uiScale}).uiScale;
+    return Number((10000 / normalized).toFixed(4));
+}
+
 export function readAccessibility(storage = globalThis.localStorage) {
     if (!storage) return normalizeAccessibility();
     try {
@@ -31,7 +36,12 @@ export function writeAccessibility(value, storage = globalThis.localStorage) {
 export function applyAccessibility(value = readAccessibility(), root = globalThis.document?.documentElement) {
     const normalized = normalizeAccessibility(value);
     if (!root) return normalized;
+    const viewportPercent = accessibilityViewportPercent(normalized.uiScale);
     root.style.zoom = String(normalized.uiScale / 100);
+    root.style.width = `${viewportPercent}%`;
+    root.style.height = `${viewportPercent}%`;
+    root.style.setProperty("--ui-viewport-height", `${viewportPercent}vh`);
+    root.style.setProperty("--ui-viewport-width", `${viewportPercent}vw`);
     root.style.setProperty("--base-font-size", `${normalized.fontSize}px`);
     root.style.setProperty("--content-font-scale", String(normalized.fontSize / 13));
     return normalized;

@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"vanilla.xin/shirashi/internal/loc"
+	"vanilla.xin/shirashi/internal/logx"
 	"vanilla.xin/shirashi/internal/model"
 	"vanilla.xin/shirashi/internal/platform"
 	"vanilla.xin/shirashi/internal/windowplace"
@@ -36,17 +37,13 @@ func stickyWindowTitle(title string) string {
 
 // OpenTodoSticky 打开当前待办的独立便签；已有窗口会恢复上次的位置与大小。
 func (a *App) OpenTodoSticky(todoID int64) {
-	invokeWindowAsync("OpenTodoSticky", func() {
-		a.openTodoStickySync(todoID, nil, true)
-	})
+	go a.prepareTodoSticky(todoID, nil, true)
 }
 
 // OpenTodoStickyAt 在拖拽释放所在的屏幕附近打开便签。
 func (a *App) OpenTodoStickyAt(todoID int64, screenX, screenY int) {
 	point := windowplace.Point{X: screenX, Y: screenY}
-	invokeWindowAsync("OpenTodoStickyAt", func() {
-		a.openTodoStickySync(todoID, &point, true)
-	})
+	go a.prepareTodoSticky(todoID, &point, true)
 }
 
 // RestoreTodoStickies 恢复上次退出时仍处于打开状态的独立便签。
@@ -58,10 +55,7 @@ func (a *App) RestoreTodoStickies() {
 		return
 	}
 	for _, state := range states {
-		state := state
-		invokeWindowAsync("RestoreTodoSticky", func() {
-			a.openTodoStickySync(state.TodoID, nil, false)
-		})
+		go a.prepareTodoSticky(state.TodoID, nil, false)
 	}
 }
 
@@ -76,7 +70,8 @@ func (a *App) CloseTodoSticky(todoID int64) {
 	})
 }
 
-func (a *App) openTodoStickySync(todoID int64, drop *windowplace.Point, focus bool) {
+func (a *App) prepareTodoSticky(todoID int64, drop *windowplace.Point, focus bool) {
+	defer logx.RecoverPanic("prepareTodoSticky")
 	if todoID <= 0 {
 		return
 	}
@@ -94,6 +89,13 @@ func (a *App) openTodoStickySync(todoID int64, drop *windowplace.Point, focus bo
 	if !found {
 		state = model.TodoSticky{TodoID: todoID, Width: stickyDefaultWidth, Height: stickyDefaultHeight}
 	}
+	invokeWindowAsync("OpenTodoSticky", func() {
+		a.showTodoSticky(todo, state, drop, focus)
+	})
+}
+
+func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *windowplace.Point, focus bool) {
+	todoID := todo.ID
 	bounds := todoStickyBounds(application.Get(), state, drop)
 	name := stickyWindowName(todoID)
 	win, exists := application.Get().Window.GetByName(name)
@@ -136,8 +138,8 @@ func (a *App) openTodoStickySync(todoID int64, drop *windowplace.Point, focus bo
 			a.markTodoStickyGeometryDirty(todoID)
 		})
 	} else {
-		win.SetURL("/sticky.html?id=" + strconv.FormatInt(todoID, 10))
 		win.SetTitle(stickyWindowTitle(todo.Title))
+		win.ExecJS(`window.dispatchEvent(new Event('shirashi-todos-change'))`)
 	}
 	win.SetBounds(bounds)
 	win.Show()

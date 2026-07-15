@@ -45,3 +45,17 @@ export function restoreInputFocus(root, selector) {
     input.setSelectionRange?.(String(input.value || "").length, String(input.value || "").length);
     return true;
 }
+
+export function restoreScrollTop(scroller, scrollTop) {
+    if (!scroller) return false;
+    scroller.scrollTop = Math.max(0, Number(scrollTop) || 0);
+    return true;
+}
+
+export function scrollRestoreValue(currentScrollTop, pendingScrollTop, preserve) {
+    if (!preserve) return 0;
+    if (pendingScrollTop !== null && pendingScrollTop !== undefined) {
+        return Math.max(0, Number(pendingScrollTop) || 0);
+    }
+    return Math.max(0, Number(currentScrollTop) || 0);
+}

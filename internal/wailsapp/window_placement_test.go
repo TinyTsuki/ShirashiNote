@@ -78,3 +78,23 @@ func TestPlaceOnScreenBottomRight(t *testing.T) {
 		t.Fatalf("position = (%d, %d), want (1316, 774)", win.x, win.y)
 	}
 }
+
+func TestScaledAuxWindowSize(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		scale        int
+		wantW, wantH int
+	}{
+		{name: "default", scale: 100, wantW: 520, wantH: 520},
+		{name: "larger", scale: 160, wantW: 832, wantH: 832},
+		{name: "smaller", scale: 75, wantW: 390, wantH: 390},
+		{name: "normalized", scale: 0, wantW: 520, wantH: 520},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			width, height := scaledAuxWindowSize(520, 520, tc.scale)
+			if width != tc.wantW || height != tc.wantH {
+				t.Fatalf("scaledAuxWindowSize = %dx%d, want %dx%d", width, height, tc.wantW, tc.wantH)
+			}
+		})
+	}
+}

@@ -87,6 +87,15 @@ func Run() error {
 		}
 		service.RefreshWindowHitArea("main")
 	})
+	mainWindow.OnWindowEvent(events.Common.WindowMaximise, func(_ *application.WindowEvent) {
+		mainWindow.ExecJS(`document.querySelector('.main-window')?.classList.add('maximized')`)
+	})
+	mainWindow.OnWindowEvent(events.Common.WindowUnMaximise, func(_ *application.WindowEvent) {
+		mainWindow.ExecJS(`document.querySelector('.main-window')?.classList.remove('maximized')`)
+		if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
+			platform.SyncFramelessWindowDecorations(hwnd)
+		}
+	})
 	setupTray(app, service)
 	setupDockMenu(app)
 	go func() {

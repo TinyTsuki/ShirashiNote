@@ -7,6 +7,8 @@ import {
     localDayKey,
     normalizeDetailEditorHeight,
     restoreInputFocus,
+    restoreScrollTop,
+    scrollRestoreValue,
     shouldRebuildForDay,
     stickyContentModel,
 } from "../dist/assets/js/view_state.mjs";
@@ -24,6 +26,19 @@ test("restores a rerendered search input focus and caret", () => {
     assert.equal(restoreInputFocus({querySelector: () => input}, "#holidaySearch"), true);
     assert.deepEqual(calls, ["focus", [2, 2]]);
     assert.equal(restoreInputFocus({querySelector: () => null}, "#missing"), false);
+});
+
+test("restores scroll for views that do not use masonry", () => {
+    const scroller = {scrollTop: 0};
+    assert.equal(restoreScrollTop(scroller, 238), true);
+    assert.equal(scroller.scrollTop, 238);
+    assert.equal(restoreScrollTop(null, 99), false);
+});
+
+test("keeps the first captured scroll position across chained rerenders", () => {
+    assert.equal(scrollRestoreValue(9, null, true), 9);
+    assert.equal(scrollRestoreValue(0, 9, true), 9);
+    assert.equal(scrollRestoreValue(20, 9, false), 0);
 });
 
 test("sticky content uses title as window caption and detail as body", () => {

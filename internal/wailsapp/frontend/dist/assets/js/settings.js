@@ -4,7 +4,6 @@ import {
     callWithTimeout,
     confirmDialog,
     installFirstClickBridge,
-    windowAction,
     windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon} from "./icons.js";
@@ -22,10 +21,10 @@ installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
 const tabs = [
-    ["general", "⚙️", "General"],
-    ["overlay", "🪟", "Overlay"],
-    ["accessibility", "♿", "Accessibility"],
-    ["system", "🔌", "Logs"],
+    ["general", "⚙️", "常规设置"],
+    ["overlay", "🪟", "浮窗设置"],
+    ["accessibility", "♿", "辅助功能"],
+    ["system", "🔌", "日志调试"],
 ];
 
 function render(options = {}) {
@@ -165,7 +164,7 @@ function systemTab() {
 }
 
 function bindEvents() {
-    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
+    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => call("HideAuxWindow", "settings")));
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => btn.addEventListener("click", () => {
         activeTab = btn.dataset.settingsTab;
         render({preserveScroll: false});
@@ -320,10 +319,9 @@ async function persistFromForm() {
             saveQueued = false;
             const next = collectFormSettings();
             settings = await call("SaveSettings", next);
-            const fresh = await call("State");
-            settings = fresh.Settings || settings;
-            syncAccessibilityFromSettings(settings);
-            i18n = fresh.I18N || fresh.i18n || i18n;
+            const accessibility = syncAccessibilityFromSettings(settings);
+            scheduleSettingsWindowResize(accessibility.uiScale);
+            i18n = await call("LocaleBundle");
             applyI18n(i18n);
         } while (saveQueued);
     } finally {
@@ -366,9 +364,17 @@ function escapeHtml(value) {
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 watchThemeChanges(() => render({preserveScroll: true}));
 render();
-callWithTimeout("State", 9000).then((state) => {
+callWithTimeout("SettingsViewState", 5000).then((state) => {
     settings = state.Settings || {};
-    syncAccessibilityFromSettings(settings);
+    const accessibility = syncAccessibilityFromSettings(settings);
+    scheduleSettingsWindowResize(accessibility.uiScale);
     i18n = state.I18N || state.i18n || {};
     render();
 }).catch(() => render());
+
+let settingsResizeTimer = 0;
+
+function scheduleSettingsWindowResize(scale) {
+    clearTimeout(settingsResizeTimer);
+    settingsResizeTimer = setTimeout(() => call("ResizeSettingsWindow", Number(scale) || 100).catch(() => {}), 90);
+}

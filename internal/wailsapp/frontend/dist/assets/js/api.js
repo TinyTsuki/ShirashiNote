@@ -784,6 +784,10 @@ function mockHolidayState(year) {
 async function mockCall(fullName, ...args) {
     const name = fullName.split(".").pop();
     if (name === "State" || name === "ImportBackup") return {Todos: mockTodos, RecurringTasks: mockRecurringTasks, Settings: mockSettings, I18N: {}};
+    if (name === "SettingsViewState") return {Settings: mockSettings, I18N: {}};
+    if (name === "LocaleBundle") return {};
+    if (name === "ListRecurringTasks") return mockRecurringTasks;
+    if (name === "HideAuxWindow" || name === "ResizeSettingsWindow") return null;
     if (name === "HolidayState") return mockHolidayState(Number(args[0]) || new Date().getFullYear());
     if (name === "HolidaySeries") {
         const key = String(args[0] || "");

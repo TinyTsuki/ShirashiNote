@@ -16,7 +16,6 @@ import {
     todoDueAt,
     todoEndAt,
     todoSavePayload,
-    windowAction,
     windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon} from "./icons.js";
@@ -62,7 +61,7 @@ function renderBootEditor() {
       <div class="editor-scroll"><div class="editor-body boot-state"><strong>${escapeHtml(t("app.loading", "Loading…"))}</strong></div></div>
     </section>
   `;
-    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
+    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => call("HideAuxWindow", "editor")));
 }
 
 function render(options = {}) {
@@ -286,7 +285,7 @@ function panelMarkup(panel) {
 }
 
 function bindEvents() {
-    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => windowAction(btn.dataset.window)));
+    document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => call("HideAuxWindow", "editor")));
     document.querySelectorAll("[data-panel]").forEach((btn) => btn.addEventListener("click", () => {
         syncFields();
         if (panels.has(btn.dataset.panel)) {
@@ -340,7 +339,7 @@ function bindEvents() {
         render({preserveScroll: true, skipSync: true});
     }));
     document.querySelector("#editorForm").addEventListener("submit", save);
-    document.querySelector("[data-action='close']").addEventListener("click", () => windowAction("Close"));
+    document.querySelector("[data-action='close']").addEventListener("click", () => call("HideAuxWindow", "editor"));
 }
 
 function bindReminderAction(element, fn) {
@@ -469,7 +468,7 @@ async function save(event) {
         return;
     }
     await call("SaveTodo", todoSavePayload(todo));
-    await windowAction("Close");
+    await call("HideAuxWindow", "editor");
 }
 
 function escapeHtml(value) {
@@ -487,8 +486,7 @@ function escapeAttr(value) {
 }
 
 async function bootstrapEditor() {
-    const state = await callWithTimeout("State", 12000);
-    i18n = state.I18N || state.i18n || {};
+    i18n = await callWithTimeout("LocaleBundle", 5000);
     applyI18n(i18n);
     const id = editorIdFromURL();
     const parent = editorParentFromURL();
@@ -518,6 +516,10 @@ async function bootstrapEditor() {
 }
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("shirashi-reload-editor", () => {
+    renderBootEditor();
+    bootstrapEditor().catch(() => renderBootEditor());
+});
 watchThemeChanges(() => {
     if (document.querySelector("#editorForm")) render({preserveScroll: true});
     else renderBootEditor();
