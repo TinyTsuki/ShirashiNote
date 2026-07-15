@@ -10,6 +10,7 @@ import {
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
+import {bindLunarButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -66,9 +67,9 @@ function render(options = {}) {
 
           <section class="recurring-cycle-card"><div class="recurring-cycle-head"><span>${icon("clock", 16)}</span><div><strong>${t("recurring.cycle_title", "循环规则")}</strong><small>${t("recurring.cycle_hint", "这一组设置决定何时生成下一条待办")}</small></div></div><div class="recurring-cycle-grid"><label>${t("recurring.frequency", "频率")}<select id="recurrencePreset"><option value="daily" ${recurrence.preset === "daily" ? "selected" : ""}>${t("recur.daily", "每日")}</option><option value="weekly" ${recurrence.preset === "weekly" ? "selected" : ""}>${t("recur.weekly", "每周")}</option><option value="monthly" ${recurrence.preset === "monthly" ? "selected" : ""}>${t("recur.monthly", "每月")}</option><option value="yearly" ${recurrence.preset === "yearly" ? "selected" : ""}>${t("recur.yearly", "每年")}</option><option value="custom" ${recurrence.preset === "custom" ? "selected" : ""}>${t("recur.custom", "自定义")}</option></select></label>${recurrence.preset === "custom" ? `<label>${t("recurring.interval", "间隔")}<span class="recurring-inline-fields"><input id="recurrenceCount" type="number" min="1" max="99" value="${recurrence.count}"/><select id="recurrenceUnit"><option value="day" ${recurrence.unit === "day" ? "selected" : ""}>${t("recur.unit.day", "天")}</option><option value="week" ${recurrence.unit === "week" ? "selected" : ""}>${t("recur.unit.week", "周")}</option><option value="month" ${recurrence.unit === "month" ? "selected" : ""}>${t("recur.unit.month", "月")}</option><option value="year" ${recurrence.unit === "year" ? "selected" : ""}>${t("recur.unit.year", "年")}</option></select></span></label>` : ""}</div></section>
 
-          <section class="editor-section"><div class="editor-section-head"><strong>${t("editor.schedule", "日期与时间")}</strong><label class="compact-check"><input id="recurringAllDay" type="checkbox" ${allDay ? "checked" : ""}/><span>${t("editor.all_day", "全天")}</span></label></div><div class="two-col"><label>${t("editor.start", "开始")}<input id="recurringStart" type="${allDay ? "date" : "datetime-local"}" value="${escapeAttr(toLocalInput(value("StartAt", "start_at"), allDay))}" required/></label><label>${t("editor.end", "结束")}<input id="recurringEnd" type="${allDay ? "date" : "datetime-local"}" value="${escapeAttr(toLocalInput(value("EndAt", "end_at"), allDay))}"/></label></div></section>
+          <section class="editor-section"><div class="editor-section-head"><strong>${t("editor.schedule", "日期与时间")}</strong><label class="compact-check"><input id="recurringAllDay" type="checkbox" ${allDay ? "checked" : ""}/><span>${t("editor.all_day", "全天")}</span></label></div><div class="two-col"><label>${t("editor.start", "开始")}${lunarInput("recurringStart", allDay ? "date" : "datetime-local", toLocalInput(value("StartAt", "start_at"), allDay), true)}</label><label>${t("editor.end", "结束")}${lunarInput("recurringEnd", allDay ? "date" : "datetime-local", toLocalInput(value("EndAt", "end_at"), allDay))}</label></div></section>
 
-          <section class="editor-section"><strong>${t("recurring.end_title", "循环何时结束")}</strong><div class="recurring-end-options">${endOption("never", endMode, t("recurring.end_never", "一直循环"))}${endOption("until", endMode, t("recurring.end_until", "到指定日期"))}${endOption("count", endMode, t("recurring.end_count", "生成指定次数"))}</div>${endMode === "until" ? `<input id="recurringUntil" type="date" value="${escapeAttr(toLocalInput(value("RecurUntil", "recur_until"), true))}"/>` : ""}${endMode === "count" ? `<label class="recurring-count-field"><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${Number(value("MaxOccurrences", "max_occurrences", 1)) || 1}"/><span>${t("recurring.times", "次")}</span></label>` : ""}</section>
+          <section class="editor-section"><strong>${t("recurring.end_title", "循环何时结束")}</strong><div class="recurring-end-options">${endOption("never", endMode, t("recurring.end_never", "一直循环"))}${endOption("until", endMode, t("recurring.end_until", "到指定日期"))}${endOption("count", endMode, t("recurring.end_count", "生成指定次数"))}</div>${endMode === "until" ? lunarInput("recurringUntil", "date", toLocalInput(value("RecurUntil", "recur_until"), true)) : ""}${endMode === "count" ? `<label class="recurring-count-field"><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${Number(value("MaxOccurrences", "max_occurrences", 1)) || 1}"/><span>${t("recurring.times", "次")}</span></label>` : ""}</section>
 
           <section class="editor-section two-col"><label>${t("todo.priority", "优先级")}<select id="recurringPriority"><option value="0" ${Number(value("Priority", "priority", 1)) === 0 ? "selected" : ""}>${t("priority.low", "低")}</option><option value="1" ${Number(value("Priority", "priority", 1)) === 1 ? "selected" : ""}>${t("priority.normal", "普通")}</option><option value="2" ${Number(value("Priority", "priority", 1)) === 2 ? "selected" : ""}>${t("priority.high", "高")}</option><option value="3" ${Number(value("Priority", "priority", 1)) === 3 ? "selected" : ""}>${t("priority.urgent", "紧急")}</option></select></label><label>${t("editor.item_color", "标记颜色")}<input id="recurringColor" type="color" value="${escapeAttr(value("ItemColor", "item_color", "#EC407A") || "#EC407A")}"/></label></section>
           ${errorText ? `<div class="form-error">${escapeHtml(errorText)}</div>` : ""}
@@ -80,6 +81,10 @@ function render(options = {}) {
 
 function endOption(value, selected, label) {
     return `<label class="recurring-end-option ${selected === value ? "active" : ""}"><input type="radio" name="recurringEndMode" value="${value}" ${selected === value ? "checked" : ""}/><span>${label}</span></label>`;
+}
+
+function lunarInput(id, type, inputValue, required = false) {
+    return `<span class="lunar-date-field"><input id="${id}" type="${type}" value="${escapeAttr(inputValue)}" ${required ? "required" : ""}/><button class="lunar-date-button" data-lunar-target="${id}" type="button">${t("lunar.button", "农历")}</button></span>`;
 }
 
 function recurringPreview() {
@@ -113,6 +118,7 @@ function bindEvents() {
     document.querySelector("#recurringAllDay")?.addEventListener("change", () => { syncFields(); render({skipSync: true}); });
     document.querySelectorAll('input[name="recurringEndMode"]').forEach((radio) => radio.addEventListener("change", () => { syncFields(); render({skipSync: true}); }));
     document.querySelector("#recurringForm")?.addEventListener("submit", save);
+    bindLunarButtons(document, {call, t});
     bindWindowResizeHandles(document);
 }
 

@@ -17,7 +17,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 8
+	currentSchema    = 9
 )
 
 type Store struct {
@@ -181,6 +181,16 @@ CREATE TABLE IF NOT EXISTS recurring_task_runs (
 	todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL,
 	created_at TEXT NOT NULL,
 	PRIMARY KEY(recurring_task_id, scheduled_for)
+);
+CREATE TABLE IF NOT EXISTS calendar_subscriptions (
+	subscription_key TEXT PRIMARY KEY,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS calendar_cache (
+	year INTEGER PRIMARY KEY,
+	payload BLOB NOT NULL,
+	fetched_at TEXT NOT NULL
 );
 `
 	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
@@ -1054,7 +1064,7 @@ func (s *Store) MarkReminderRuleFired(ctx context.Context, td model.Todo, rule m
 	return tx.Commit()
 }
 
-func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurring ...[]model.RecurringTask) error {
+func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurringTasks []model.RecurringTask, calendarSubscriptions map[string]bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1070,6 +1080,9 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM recurring_tasks`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM calendar_subscriptions`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM settings`); err != nil {
@@ -1252,9 +1265,14 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		return err
 	}
 	nowFn := time.Now().UTC().Format(time.RFC3339)
-	var recurringTasks []model.RecurringTask
-	if len(recurring) > 0 {
-		recurringTasks = recurring[0]
+	for _, key := range DefaultCalendarSubscriptions {
+		enabled := true
+		if value, ok := calendarSubscriptions[key]; ok {
+			enabled = value
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO calendar_subscriptions(subscription_key, enabled, updated_at) VALUES(?,?,?)`, key, boolToInt(enabled), nowFn); err != nil {
+			return err
+		}
 	}
 	for _, item := range recurringTasks {
 		created := item.CreatedAt.UTC().Format(time.RFC3339)

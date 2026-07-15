@@ -35,14 +35,9 @@ const state = {
     themeId: currentThemeId(),
     floatVisible: false,
     collapsedParents: new Set(),
-    holidays: [
-        ["spring_festival", "Spring Festival", "holiday", true],
-        ["qingming", "Qingming", "holiday", true],
-        ["mid_autumn", "Mid-Autumn Festival", "holiday", true],
-        ["lichun", "Start of Spring", "solar", true],
-        ["jingzhe", "Awakening of Insects", "solar", false],
-        ["dongzhi", "Winter Solstice", "solar", true],
-    ],
+    calendar: null,
+    calendarYear: new Date().getFullYear(),
+    calendarLoading: false,
 };
 
 const navEmoji = {
@@ -620,13 +615,57 @@ function themeView() {
 }
 
 function holidayView() {
-    const section = (type, title, iconName) => `<section class="sub-section">
-    <h2 class="section-title">${icon(iconName, 18)} ${title}</h2>
-    <div class="subscription-grid">
-      ${state.holidays.filter((h) => h[2] === type).map((h) => `<div class="sub-card"><strong>${t(`holiday.name.${h[0]}`, h[1])}</strong><button class="switch ${h[3] ? "on" : ""}" data-holiday="${h[0]}"><span></span></button></div>`).join("")}
-    </div>
-  </section>`;
-    return `<section class="panel">${section("holiday", t("holiday.traditional", "Traditional and public holidays"), "gift")}${section("solar", t("holiday.solar_terms", "Solar terms"), "sun")}</section>`;
+    const subscriptions = state.calendar?.Subscriptions || state.calendar?.subscriptions || {};
+    const options = [
+        ["public_holidays", "🏮", t("holiday.public", "法定节假日与调休"), t("holiday.public_hint", "联网更新，失败时自动使用本地缓存")],
+        ["traditional_festivals", "🌕", t("holiday.traditional", "农历传统节日"), t("holiday.traditional_hint", "在本地按农历计算，无需联网")],
+        ["solar_terms", "🌿", t("holiday.solar_terms", "二十四节气"), t("holiday.solar_terms_hint", "精确到每个节气所在日期")],
+        ["solar_festivals", "☀️", t("holiday.solar_festivals", "公历节日"), t("holiday.solar_festivals_hint", "元旦、劳动节等固定日期节日")],
+    ];
+    const source = state.calendar?.PublicSource || state.calendar?.public_source || "";
+    const sourceLabel = {
+        remote: t("holiday.source_remote", "法定节假日已联网更新"),
+        cache: t("holiday.source_cache", "法定节假日来自本地缓存"),
+        unavailable: t("holiday.source_unavailable", "法定节假日暂不可用"),
+        disabled: t("holiday.source_disabled", "法定节假日订阅已关闭"),
+    }[source] || t("holiday.source_loading", "正在准备日历数据");
+    const warning = state.calendar?.Warning || state.calendar?.warning || "";
+    const warningText = {
+        cache_fallback: t("holiday.warning_cache", "法定节假日接口暂不可用，正在使用本地缓存"),
+        cache_invalid: t("holiday.warning_invalid_cache", "法定节假日接口与本地缓存均不可用"),
+        no_cache: t("holiday.warning_no_cache", "法定节假日接口暂不可用，尚无本地缓存"),
+    }[warning] || warning;
+    const events = state.calendar?.Events || state.calendar?.events || [];
+    const cards = options.map(([key, emoji, title, hint]) => `<article class="sub-card holiday-sub-card">
+      <span class="holiday-sub-icon">${emoji}</span><span class="holiday-sub-copy"><strong>${title}</strong><small>${hint}</small></span>
+      <button class="switch ${subscriptions[key] !== false ? "on" : ""}" data-holiday-subscription="${key}" type="button" aria-pressed="${subscriptions[key] !== false}"><span></span></button>
+    </article>`).join("");
+    return `<section class="panel holiday-panel">
+      <div class="holiday-toolbar"><div><h2>${t("holiday.title", "节日与历法订阅")}</h2><span>${t("holiday.subtitle", "法定安排在线更新，农历与节气在本地计算")}</span></div><div class="holiday-year-picker"><button data-calendar-year="-1" type="button">‹</button><strong>${state.calendarYear}</strong><button data-calendar-year="1" type="button">›</button></div></div>
+      <div class="subscription-grid holiday-subscriptions">${cards}</div>
+      <div class="holiday-source ${source}">${icon(source === "remote" ? "cloud" : "calendar", 14)}<span>${escapeHtml(sourceLabel)}</span></div>
+      ${warningText ? `<div class="holiday-warning">${escapeHtml(warningText)}</div>` : ""}
+      <section class="holiday-events"><h3>${t("holiday.events", "年度日期")}</h3>${holidayEventList(events)}</section>
+    </section>`;
+}
+
+function holidayEventList(events) {
+    if (state.calendarLoading) return `<div class="holiday-loading">${t("holiday.loading", "正在计算农历与节气…")}</div>`;
+    if (!events.length) return `<div class="empty-state holiday-empty">${icon("calendar", 34)}<strong>${t("holiday.empty", "当前订阅没有日期")}</strong></div>`;
+    const kindLabels = {
+        public_holiday: t("holiday.kind_public", "法定休假"),
+        adjusted_workday: t("holiday.kind_workday", "调休上班"),
+        traditional_festival: t("holiday.kind_lunar", "农历节日"),
+        solar_term: t("holiday.kind_term", "节气"),
+        solar_festival: t("holiday.kind_solar", "公历节日"),
+    };
+    return `<div class="holiday-event-list">${events.map((event) => {
+        const date = event.Date || event.date || "";
+        const name = event.Name || event.name || "";
+        const kind = event.Kind || event.kind || "";
+        const lunar = event.Lunar || event.lunar || "";
+        return `<article class="holiday-event ${kind}"><time datetime="${escapeAttr(date)}"><strong>${escapeHtml(date.slice(5))}</strong><span>${escapeHtml(date.slice(0, 4))}</span></time><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(lunar)}</span></div><em>${escapeHtml(kindLabels[kind] || kind)}</em></article>`;
+    }).join("")}</div>`;
 }
 
 function recurringView() {
@@ -665,9 +704,10 @@ function bindEvents() {
         btn.addEventListener("click", handleMainWindowAction);
         btn.addEventListener("shirashi-direct-click", handleMainWindowAction);
     });
-    document.querySelectorAll("[data-nav]").forEach((btn) => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-nav]").forEach((btn) => btn.addEventListener("click", async () => {
         state.active = btn.dataset.nav;
         render();
+        if (state.active === "holidays") await loadHolidays();
     }));
     document.querySelector("#todoSearch")?.addEventListener("input", (event) => {
         state.search = event.currentTarget.value || "";
@@ -678,10 +718,14 @@ function bindEvents() {
         setThemeId(state.themeId);
         render({preserveScroll: true});
     }));
-    document.querySelectorAll("[data-holiday]").forEach((btn) => btn.addEventListener("click", () => {
-        const item = state.holidays.find((h) => h[0] === btn.dataset.holiday);
-        item[3] = !item[3];
-        render({preserveScroll: true});
+    document.querySelectorAll("[data-holiday-subscription]").forEach((btn) => btn.addEventListener("click", async () => {
+        const key = btn.dataset.holidaySubscription;
+        await call("SetHolidaySubscription", key, !btn.classList.contains("on"));
+        await loadHolidays({preserveScroll: true});
+    }));
+    document.querySelectorAll("[data-calendar-year]").forEach((btn) => btn.addEventListener("click", async () => {
+        state.calendarYear = Math.max(1900, Math.min(2100, state.calendarYear + Number(btn.dataset.calendarYear || 0)));
+        await loadHolidays();
     }));
     document.querySelectorAll("[data-recurring-toggle]").forEach((btn) => btn.addEventListener("click", async () => {
         const id = Number(btn.dataset.recurringToggle || 0);
@@ -1080,6 +1124,19 @@ async function load(options = {}) {
     applyState(await callWithTimeout("State", 9000), options);
     call("RefreshWindowHitArea", "main").catch(() => {
     });
+}
+
+async function loadHolidays(options = {}) {
+    state.calendarLoading = true;
+    render({preserveScroll: options.preserveScroll});
+    try {
+        state.calendar = await callWithTimeout("HolidayState", 12000, state.calendarYear);
+    } catch (error) {
+        state.calendar = {Year: state.calendarYear, Events: [], Subscriptions: {}, PublicSource: "unavailable", Warning: String(error?.message || error)};
+    } finally {
+        state.calendarLoading = false;
+        render({preserveScroll: options.preserveScroll});
+    }
 }
 
 function langCode() {

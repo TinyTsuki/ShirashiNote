@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"vanilla.xin/shirashi/internal/backup"
+	"vanilla.xin/shirashi/internal/calendarx"
 	"vanilla.xin/shirashi/internal/loc"
 	"vanilla.xin/shirashi/internal/logx"
 	"vanilla.xin/shirashi/internal/model"
@@ -46,16 +47,17 @@ const dockMinExpandedHeightPx = dockTitleStripPx + dockListVerticalPadPx + dockR
 
 // App 聚合 SQLite 存储、后台提醒循环，以及任务浮窗相关的窗口状态与 Win32 命中区域。
 type App struct {
-	store      *storage.Store
-	loop       *reminder.Loop
-	cancel     context.CancelFunc
-	mu         sync.Mutex
-	dockMu     sync.Mutex
-	traceMu    sync.Mutex
-	traceFile  *os.File
-	traceDate  string
-	traceSeq   atomic.Int64
-	confirmSeq atomic.Int64
+	store           *storage.Store
+	holidayProvider *calendarx.AilccProvider
+	loop            *reminder.Loop
+	cancel          context.CancelFunc
+	mu              sync.Mutex
+	dockMu          sync.Mutex
+	traceMu         sync.Mutex
+	traceFile       *os.File
+	traceDate       string
+	traceSeq        atomic.Int64
+	confirmSeq      atomic.Int64
 
 	floatingVisible      bool
 	floatingClickThrough bool
@@ -70,11 +72,13 @@ type App struct {
 	dockGeomDirty        atomic.Bool
 	dockGeomFlushCancel  context.CancelFunc
 
-	confirmMu   sync.Mutex
-	confirmSlot *confirmSlot
-	stickyMu    sync.Mutex
-	stickyOpen  map[int64]struct{}
-	stickySaves map[int64]*time.Timer
+	confirmMu          sync.Mutex
+	confirmSlot        *confirmSlot
+	stickyMu           sync.Mutex
+	stickyOpen         map[int64]struct{}
+	stickySaves        map[int64]*time.Timer
+	calendarMu         sync.Mutex
+	localCalendarCache map[int][]calendarx.Event
 }
 
 // ConfirmParams 供独立确认子窗口展示的文案与按钮语义。
@@ -145,9 +149,11 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 	return &App{
-		store:       st,
-		stickyOpen:  make(map[int64]struct{}),
-		stickySaves: make(map[int64]*time.Timer),
+		store:              st,
+		holidayProvider:    calendarx.NewAilccProvider(nil, calendarx.DefaultAilccBaseURL),
+		stickyOpen:         make(map[int64]struct{}),
+		stickySaves:        make(map[int64]*time.Timer),
+		localCalendarCache: make(map[int][]calendarx.Event),
 	}, nil
 }
 

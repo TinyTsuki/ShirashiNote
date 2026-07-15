@@ -49,7 +49,38 @@ func TestImportSchema6EnablesLegacyReminderRules(t *testing.T) {
 }
 
 func TestFileSchemaIncludesReminderState(t *testing.T) {
-	if FileSchema != 8 {
-		t.Fatalf("FileSchema = %d, want 8", FileSchema)
+	if FileSchema != 9 {
+		t.Fatalf("FileSchema = %d, want 9", FileSchema)
+	}
+}
+
+func TestCalendarSubscriptionsRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	source, err := storage.Open(filepath.Join(t.TempDir(), "source.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	if err := source.SetCalendarSubscription(ctx, "solar_terms", false); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := Marshal(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := storage.Open(filepath.Join(t.TempDir(), "target.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Close()
+	if _, err := ImportReader(ctx, target, bytes.NewReader(payload)); err != nil {
+		t.Fatal(err)
+	}
+	subscriptions, err := target.CalendarSubscriptions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subscriptions["solar_terms"] {
+		t.Fatal("solar_terms should remain disabled after backup round trip")
 	}
 }

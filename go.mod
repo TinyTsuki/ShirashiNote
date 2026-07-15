@@ -3,6 +3,7 @@ module vanilla.xin/shirashi
 go 1.25.0
 
 require (
+	github.com/6tail/lunar-go v1.4.6
 	github.com/jeandeaual/go-locale v0.0.0-20241217141322-fcc2cadd6f08
 	github.com/wailsapp/wails/v3 v3.0.0-alpha2.117
 	golang.org/x/sys v0.43.0

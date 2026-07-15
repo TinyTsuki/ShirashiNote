@@ -374,13 +374,13 @@ export function inferAllDayFromSchedule(target) {
 }
 
 /** 日期/时间文本输入（空值时框内显示 yyyy-MM-dd HH:mm 占位） */
-export function scheduleFieldMarkup(id, value, allDay) {
+export function scheduleFieldMarkup(id, value, allDay, lunarLabel = "农历") {
     const type = allDay ? "date" : "datetime-local";
     const hint = allDay ? SCHEDULE_DATE_HINT : SCHEDULE_DATETIME_HINT;
     const valueText = toLocalInput(value, allDay);
     const safe = valueText.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     const emptyClass = valueText ? "" : " empty";
-    return `<span class="schedule-control${emptyClass}" data-placeholder="${hint}"><input id="${id}" type="${type}" class="schedule-input" autocomplete="off" lang="en-CA" title="${hint}" value="${safe}"/></span>`;
+    return `<span class="lunar-date-field"><span class="schedule-control${emptyClass}" data-placeholder="${hint}"><input id="${id}" type="${type}" class="schedule-input" autocomplete="off" lang="en-CA" title="${hint}" value="${safe}"/></span><button class="lunar-date-button" data-lunar-target="${id}" type="button">${lunarLabel}</button></span>`;
 }
 
 /** @deprecated 使用 fromScheduleInput */
@@ -745,9 +745,45 @@ const mockSettings = {
     CloseRemember: false,
 };
 
+const mockHolidaySubscriptions = {
+    public_holidays: true,
+    traditional_festivals: true,
+    solar_terms: true,
+    solar_festivals: true,
+};
+
+function mockHolidayState(year) {
+    return {
+        Year: year,
+        Subscriptions: {...mockHolidaySubscriptions},
+        PublicSource: "remote",
+        Events: [
+            {Date: `${year}-02-04`, Name: "立春", Kind: "solar_term", Lunar: "腊月十七"},
+            {Date: `${year}-02-17`, Name: "春节", Kind: "traditional_festival", Lunar: "正月初一"},
+            {Date: `${year}-02-17`, Name: "春节", Kind: "public_holiday", Holiday: true, Lunar: "正月初一"},
+            {Date: `${year}-02-22`, Name: "春节", Kind: "adjusted_workday", Workday: true, Lunar: "正月初六"},
+        ].filter((event) => {
+            if (event.Kind === "public_holiday" || event.Kind === "adjusted_workday") return mockHolidaySubscriptions.public_holidays;
+            if (event.Kind === "traditional_festival") return mockHolidaySubscriptions.traditional_festivals;
+            if (event.Kind === "solar_term") return mockHolidaySubscriptions.solar_terms;
+            return mockHolidaySubscriptions.solar_festivals;
+        }),
+    };
+}
+
 async function mockCall(fullName, ...args) {
     const name = fullName.split(".").pop();
     if (name === "State" || name === "ImportBackup") return {Todos: mockTodos, RecurringTasks: mockRecurringTasks, Settings: mockSettings, I18N: {}};
+    if (name === "HolidayState") return mockHolidayState(Number(args[0]) || new Date().getFullYear());
+    if (name === "SetHolidaySubscription") {
+        mockHolidaySubscriptions[args[0]] = Boolean(args[1]);
+        return null;
+    }
+    if (name === "SolarToLunar") return {SolarDate: args[0], LunarYear: Number(String(args[0]).slice(0, 4)) || 2026, LunarMonth: 6, LunarDay: 2, LeapMonth: false, LunarText: "六月初二"};
+    if (name === "LunarToSolar") {
+        const pad = (value) => String(Math.max(1, Math.min(28, Number(value) || 1))).padStart(2, "0");
+        return {SolarDate: `${args[0]}-${pad(args[1])}-${pad(args[2])}`, LunarYear: args[0], LunarMonth: args[1], LunarDay: args[2], LeapMonth: Boolean(args[3])};
+    }
     if (name === "TrayMenuState") return {open: "Open main window", float: "Disable overlay", through: "Enable click-through", quit: "Exit", floatActive: true, throughActive: false};
     if (name === "DockMenuState") return {fold: "Collapse", pin: "Unpin", through: "Enable click-through", close: "Close overlay", showThrough: true, folded: false, pinned: true, throughOn: false};
     if (name === "GetTodo") return mockTodos.find((todo) => todo.ID === args[0]);
