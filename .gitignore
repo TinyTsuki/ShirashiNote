@@ -42,3 +42,10 @@ Thumbs.db
 # 打包脚本中间产物
 /build/appicon.png
 /build/windows/icon.ico
+
+# 本地协作与 Codex 工作文件
+/AGENTS.md
+/.codex/
+/docs/superpowers/
+/docs/codex-*.md
+/codex-*.md
