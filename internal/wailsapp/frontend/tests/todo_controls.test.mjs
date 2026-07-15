@@ -22,3 +22,10 @@ test("dock surface keeps an explicit rounded clip", async () => {
     const css = await readFile(cssURL, "utf8");
     assert.match(css, /\.dock-window\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--bg\)[^}]*border-radius:\s*8px[^}]*clip-path:\s*inset\(0 round 8px\)/s);
 });
+
+test("dock title fill follows the inset window corners", async () => {
+    const css = await readFile(cssURL, "utf8");
+    assert.match(css, /\.dock-window\s*\{[^}]*--dock-inner-radius:\s*calc\(8px - var\(--window-capture-inset, 0px\)\)/s);
+    assert.match(css, /\.dock-window:not\(\.folded\) > \.dock-title\s*\{[^}]*border-radius:\s*var\(--dock-inner-radius\) var\(--dock-inner-radius\) 0 0/s);
+    assert.match(css, /\.dock-root\.dock-folded \.dock-window\.folded \.dock-title\s*\{[^}]*border-radius:\s*var\(--dock-inner-radius, 6px\)/s);
+});

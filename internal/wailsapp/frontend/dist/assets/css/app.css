@@ -5404,6 +5404,7 @@ button.deadline {
 }
 
 .dock-window {
+    --dock-inner-radius: calc(8px - var(--window-capture-inset, 0px));
     background: color-mix(in srgb, var(--bg) var(--dock-alpha-pct, 94%), transparent);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -5840,6 +5841,10 @@ input::-webkit-calendar-picker-indicator {
     margin-left: 0;
     min-width: 0;
     width: 100%;
+}
+
+.dock-window:not(.folded) > .dock-title {
+    border-radius: var(--dock-inner-radius) var(--dock-inner-radius) 0 0;
 }
 
 :root[data-ui-layout="narrow"] .body-grid {
@@ -7061,7 +7066,7 @@ section.window-capture-target > .resize-corner-bottom-left {
 }
 
 .dock-root.dock-folded .dock-window.folded .dock-title {
-    border-radius: 6px;
+    border-radius: var(--dock-inner-radius, 6px);
     box-sizing: border-box;
     height: 100%;
     width: 100%;
