@@ -49,8 +49,8 @@ func TestImportSchema6EnablesLegacyReminderRules(t *testing.T) {
 }
 
 func TestFileSchemaIncludesReminderState(t *testing.T) {
-	if FileSchema != 9 {
-		t.Fatalf("FileSchema = %d, want 9", FileSchema)
+	if FileSchema != 10 {
+		t.Fatalf("FileSchema = %d, want 10", FileSchema)
 	}
 }
 
@@ -82,5 +82,46 @@ func TestCalendarSubscriptionsRoundTrip(t *testing.T) {
 	}
 	if subscriptions["solar_terms"] {
 		t.Fatal("solar_terms should remain disabled after backup round trip")
+	}
+}
+
+func TestHolidayReminderSettingsRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	source, err := storage.Open(filepath.Join(t.TempDir(), "source.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := source.SaveHolidayReminderSettings(ctx, []model.HolidayReminderSetting{{
+		EventKey: "solar_term:立秋",
+		Enabled:  true,
+		Rules: []model.HolidayReminderRule{{
+			OffsetDays: -1,
+			TimeOfDay:  "10:00",
+			Notify:     true,
+			CreateTodo: true,
+			Enabled:    true,
+		}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := Marshal(ctx, source)
+	source.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := storage.Open(filepath.Join(t.TempDir(), "target.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Close()
+	if _, err := ImportReader(ctx, target, bytes.NewReader(payload)); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := target.HolidayReminderSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(settings) != 1 || len(settings[0].Rules) != 1 || !settings[0].Rules[0].Notify || !settings[0].Rules[0].CreateTodo {
+		t.Fatalf("holiday settings after round trip = %#v", settings)
 	}
 }

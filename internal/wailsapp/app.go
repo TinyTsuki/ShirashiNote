@@ -79,6 +79,8 @@ type App struct {
 	stickySaves        map[int64]*time.Timer
 	calendarMu         sync.Mutex
 	localCalendarCache map[int][]calendarx.Event
+	calendarNow        func() time.Time
+	holidayNotify      func(title, body string) bool
 }
 
 // ConfirmParams 供独立确认子窗口展示的文案与按钮语义。
@@ -299,6 +301,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	a.startDockGeometryFlushLoop()
 	go a.loop.Run(runCtx)
 	go a.runRecurringTasks(runCtx)
+	go a.runHolidayTasks(runCtx)
 	return nil
 }
 
@@ -474,6 +477,9 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 		}
 		td.SourceRecurringID = existing.SourceRecurringID
 		td.SourceRecurringAt = existing.SourceRecurringAt
+		td.SourceHolidayKey = existing.SourceHolidayKey
+		td.SourceHolidayDate = existing.SourceHolidayDate
+		td.SourceHolidayName = existing.SourceHolidayName
 		if err := a.store.UpdateTodo(ctx, td); err != nil {
 			return model.Todo{}, err
 		}

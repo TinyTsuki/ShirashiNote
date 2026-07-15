@@ -281,6 +281,10 @@ function dockTodoCard(todo, subs, collapsed) {
     const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
     const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
     const sourceTag = sourceID > 0 ? `<button class="todo-badge repeat dock-source-tag" data-dock-action="recurring-source" data-id="${todo.ID ?? todo.id}" data-source-id="${sourceID}" type="button">🔁 ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : "";
+    const holidayKey = String(todo.SourceHolidayKey ?? todo.source_holiday_key ?? "");
+    const holidayDate = String(todo.SourceHolidayDate ?? todo.source_holiday_date ?? "");
+    const holidayName = todo.SourceHolidayName ?? todo.source_holiday_name ?? t("holiday.source", "节日订阅");
+    const holidayTag = holidayKey && holidayDate ? `<button class="todo-badge holiday dock-source-tag" data-dock-action="holiday-source" data-holiday-key="${escapeHtml(holidayKey)}" data-holiday-date="${escapeHtml(holidayDate)}" type="button">🎁 ${escapeHtml(holidayName)}</button>` : "";
     return `<article class="todo-card todo-parent ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
     <div class="dock-card-head">
       <div class="todo-main">
@@ -298,7 +302,7 @@ function dockTodoCard(todo, subs, collapsed) {
         ${status?.kind === "overdue" ? `<span class="deadline overdue" title="${escapeHtml(status.text)}">⚠️</span>` : ""}
       </div>
     </div>
-    ${sourceTag ? `<div class="dock-card-tags">${sourceTag}</div>` : ""}
+    ${sourceTag || holidayTag ? `<div class="dock-card-tags">${sourceTag}${holidayTag}</div>` : ""}
     ${subBlock}
   </article>`;
 }
@@ -395,6 +399,10 @@ async function handleDockAction(event) {
     }
     if (action === "recurring-source") {
         await call("OpenMainRecurring", Number(event.currentTarget.dataset.sourceId || 0));
+        return;
+    }
+    if (action === "holiday-source") {
+        await call("OpenMainHoliday", event.currentTarget.dataset.holidayKey || "", event.currentTarget.dataset.holidayDate || "");
         return;
     }
     if (action === "toggle") {

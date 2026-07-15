@@ -5,6 +5,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 9
+	currentSchema    = 10
 )
 
 type Store struct {
@@ -192,6 +193,52 @@ CREATE TABLE IF NOT EXISTS calendar_cache (
 	payload BLOB NOT NULL,
 	fetched_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS holiday_events (
+	occurrence_key TEXT PRIMARY KEY,
+	event_key TEXT NOT NULL,
+	year INTEGER NOT NULL,
+	date TEXT NOT NULL,
+	name TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	holiday INTEGER NOT NULL DEFAULT 0,
+	workday INTEGER NOT NULL DEFAULT 0,
+	lunar TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL,
+	UNIQUE(event_key, date)
+);
+CREATE INDEX IF NOT EXISTS idx_holiday_events_year_date ON holiday_events(year, date);
+CREATE TABLE IF NOT EXISTS holiday_event_settings (
+	event_key TEXT PRIMARY KEY,
+	enabled INTEGER NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS holiday_reminder_rules (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_key TEXT NOT NULL REFERENCES holiday_event_settings(event_key) ON DELETE CASCADE,
+	offset_days INTEGER NOT NULL DEFAULT 0,
+	time_of_day TEXT NOT NULL DEFAULT '10:00',
+	notify INTEGER NOT NULL DEFAULT 1,
+	create_todo INTEGER NOT NULL DEFAULT 0,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_holiday_rules_event ON holiday_reminder_rules(event_key);
+CREATE TABLE IF NOT EXISTS holiday_deliveries (
+	rule_id INTEGER NOT NULL REFERENCES holiday_reminder_rules(id) ON DELETE CASCADE,
+	occurrence_key TEXT NOT NULL REFERENCES holiday_events(occurrence_key) ON DELETE CASCADE,
+	action TEXT NOT NULL,
+	delivered_at TEXT NOT NULL,
+	todo_id INTEGER REFERENCES todos(id) ON DELETE SET NULL,
+	PRIMARY KEY(rule_id, occurrence_key, action)
+);
+CREATE TABLE IF NOT EXISTS calendar_sync_state (
+	year INTEGER PRIMARY KEY,
+	last_attempt_month TEXT NOT NULL DEFAULT '',
+	last_success_at TEXT,
+	public_source TEXT NOT NULL DEFAULT '',
+	warning TEXT NOT NULL DEFAULT ''
+);
 `
 	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
 		return err
@@ -224,6 +271,9 @@ CREATE TABLE IF NOT EXISTS calendar_cache (
 		{"next_reminder_at", `ALTER TABLE todos ADD COLUMN next_reminder_at TEXT`},
 		{"source_recurring_id", `ALTER TABLE todos ADD COLUMN source_recurring_id INTEGER`},
 		{"source_recurring_at", `ALTER TABLE todos ADD COLUMN source_recurring_at TEXT`},
+		{"source_holiday_key", `ALTER TABLE todos ADD COLUMN source_holiday_key TEXT NOT NULL DEFAULT ''`},
+		{"source_holiday_date", `ALTER TABLE todos ADD COLUMN source_holiday_date TEXT NOT NULL DEFAULT ''`},
+		{"source_holiday_name", `ALTER TABLE todos ADD COLUMN source_holiday_name TEXT NOT NULL DEFAULT ''`},
 	}
 	for _, c := range extraCols {
 		if err := s.ensureTodoColumn(ctx, c.name, c.alterSQL); err != nil {
@@ -237,6 +287,9 @@ CREATE TABLE IF NOT EXISTS calendar_cache (
 		return err
 	}
 	_, _ = s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_todos_parent ON todos(parent_id)`)
+	_, _ = s.db.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS idx_todos_holiday_source
+		ON todos(source_holiday_key, source_holiday_date)
+		WHERE source_holiday_key != '' AND source_holiday_date != ''`)
 	_, _ = s.db.ExecContext(ctx, `INSERT INTO todo_reminders(todo_id, kind, offset_mins, desktop, dialog, next_at, created_at, updated_at)
 		SELECT id, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, created_at, updated_at
 		FROM todos
@@ -600,7 +653,7 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	return tx.Commit()
 }
 
-const todoSelectCols = `id, parent_id, title, detail, priority, done, due_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, recur_times_left, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, source_recurring_id, source_recurring_at, created_at, updated_at`
+const todoSelectCols = `id, parent_id, title, detail, priority, done, due_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, recur_times_left, reminder_kind, reminder_offset_mins, reminder_desktop, reminder_dialog, next_reminder_at, source_recurring_id, source_recurring_at, source_holiday_key, source_holiday_date, source_holiday_name, created_at, updated_at`
 
 // todoSelectFrom 生成 SELECT 列清单，插入/扫描逻辑必须与之对齐。
 func todoSelectFrom() string {
@@ -696,7 +749,8 @@ func scanTodo(sc interface {
 	if err := sc.Scan(
 		&t.ID, &t.ParentID, &t.Title, &t.Detail, &t.Priority, &t.Done,
 		&due, &endAt, &allDay, &t.ItemColor, &t.ListBgColor, &recur, &recurEnd, &recurUntil, &recurLeft,
-		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &sourceRecurringID, &sourceRecurringAt, &cat, &uat,
+		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &sourceRecurringID, &sourceRecurringAt,
+		&t.SourceHolidayKey, &t.SourceHolidayDate, &t.SourceHolidayName, &cat, &uat,
 	); err != nil {
 		return t, err
 	}
@@ -816,14 +870,15 @@ func (s *Store) InsertTodo(ctx context.Context, t model.Todo) (int64, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,created_at,updated_at)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,source_holiday_key,source_holiday_date,source_holiday_name,created_at,updated_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.ParentID, t.Title, t.Detail, t.Priority, boolToInt(t.Done),
 		formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 		t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 		formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
 		string(t.ReminderKind), t.ReminderOffsetMins, boolToInt(t.ReminderDesktop), boolToInt(t.ReminderDialog),
-		formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt), now, now,
+		formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt),
+		t.SourceHolidayKey, t.SourceHolidayDate, t.SourceHolidayName, now, now,
 	)
 	if err != nil {
 		return 0, err
@@ -849,14 +904,15 @@ func (s *Store) UpdateTodo(ctx context.Context, t model.Todo) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx,
-		`UPDATE todos SET parent_id=?, title=?, detail=?, priority=?, done=?, due_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, recur_times_left=?, reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=?, next_reminder_at=?, source_recurring_id=?, source_recurring_at=?, updated_at=?
+		`UPDATE todos SET parent_id=?, title=?, detail=?, priority=?, done=?, due_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, recur_times_left=?, reminder_kind=?, reminder_offset_mins=?, reminder_desktop=?, reminder_dialog=?, next_reminder_at=?, source_recurring_id=?, source_recurring_at=?, source_holiday_key=?, source_holiday_date=?, source_holiday_name=?, updated_at=?
 		 WHERE id=?`,
 		t.ParentID, t.Title, t.Detail, t.Priority, boolToInt(t.Done),
 		formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 		t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 		formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
 		string(t.ReminderKind), t.ReminderOffsetMins, boolToInt(t.ReminderDesktop), boolToInt(t.ReminderDialog),
-		formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt), now, t.ID,
+		formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt),
+		t.SourceHolidayKey, t.SourceHolidayDate, t.SourceHolidayName, now, t.ID,
 	)
 	if err != nil {
 		return err
@@ -972,7 +1028,8 @@ func scanDueReminder(sc interface {
 	if err := sc.Scan(
 		&out.Todo.ID, &out.Todo.ParentID, &out.Todo.Title, &out.Todo.Detail, &out.Todo.Priority, &out.Todo.Done,
 		&due, &endAt, &allDay, &out.Todo.ItemColor, &out.Todo.ListBgColor, &recur, &recurEnd, &recurUntil, &recurLeft,
-		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &sourceRecurringID, &sourceRecurringAt, &cat, &uat,
+		&remKindNs, &remOff, &remDesk, &remDlg, &nextRem, &sourceRecurringID, &sourceRecurringAt,
+		&out.Todo.SourceHolidayKey, &out.Todo.SourceHolidayDate, &out.Todo.SourceHolidayName, &cat, &uat,
 		&out.Rule.ID, &out.Rule.TodoID, &ruleKind, &out.Rule.OffsetMins, &ruleDesk, &ruleDlg, &ruleEnabled, &ruleFiredAt, &ruleNext,
 	); err != nil {
 		return out, err
@@ -1064,7 +1121,7 @@ func (s *Store) MarkReminderRuleFired(ctx context.Context, td model.Todo, rule m
 	return tx.Commit()
 }
 
-func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurringTasks []model.RecurringTask, calendarSubscriptions map[string]bool) error {
+func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurringTasks []model.RecurringTask, calendarSubscriptions map[string]bool, holidayReminderSettings []model.HolidayReminderSetting) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1083,6 +1140,15 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM calendar_subscriptions`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM holiday_deliveries`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM holiday_reminder_rules`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM holiday_event_settings`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM settings`); err != nil {
@@ -1274,6 +1340,23 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 			return err
 		}
 	}
+	for _, setting := range holidayReminderSettings {
+		if strings.TrimSpace(setting.EventKey) == "" {
+			return errors.New("holiday event key is required")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO holiday_event_settings(event_key,enabled,updated_at) VALUES(?,?,?)`, setting.EventKey, boolToInt(setting.Enabled), nowFn); err != nil {
+			return err
+		}
+		for _, rule := range setting.Rules {
+			if !validHolidayRule(rule) {
+				return errors.New("invalid holiday reminder rule")
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO holiday_reminder_rules(event_key,offset_days,time_of_day,notify,create_todo,enabled,created_at,updated_at)
+				VALUES(?,?,?,?,?,?,?,?)`, setting.EventKey, rule.OffsetDays, rule.TimeOfDay, boolToInt(rule.Notify), boolToInt(rule.CreateTodo), boolToInt(rule.Enabled), nowFn, nowFn); err != nil {
+				return err
+			}
+		}
+	}
 	for _, item := range recurringTasks {
 		created := item.CreatedAt.UTC().Format(time.RFC3339)
 		if item.CreatedAt.IsZero() {
@@ -1304,14 +1387,15 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 			updated = nowFn
 		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,created_at,updated_at)
-			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			`INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,source_holiday_key,source_holiday_date,source_holiday_name,created_at,updated_at)
+			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			t.ParentID, t.Title, t.Detail, t.Priority, t.Done,
 			formatTimePtr(t.DueAt), formatTimePtr(t.EndAt), boolToInt(t.AllDay),
 			t.ItemColor, t.ListBgColor, string(t.Recur), string(t.RecurEnd),
 			formatTimePtr(t.RecurUntil), t.RecurTimesLeft,
 			string(t.ReminderKind), t.ReminderOffsetMins, boolToInt(t.ReminderDesktop), boolToInt(t.ReminderDialog),
-			formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt), created, updated,
+			formatTimePtr(t.NextReminderAt), nullablePositiveInt(t.SourceRecurringID), formatTimePtr(t.SourceRecurringAt),
+			t.SourceHolidayKey, t.SourceHolidayDate, t.SourceHolidayName, created, updated,
 		)
 		if err != nil {
 			return err

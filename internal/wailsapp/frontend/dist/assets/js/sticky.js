@@ -38,6 +38,9 @@ function render() {
     const due = value(todo, "EndAt", "end_at") || value(todo, "DueAt", "due_at");
     const sourceID = Number(value(todo, "SourceRecurringID", "source_recurring_id", 0));
     const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
+    const holidayKey = String(value(todo, "SourceHolidayKey", "source_holiday_key", ""));
+    const holidayDate = String(value(todo, "SourceHolidayDate", "source_holiday_date", ""));
+    const holidayName = value(todo, "SourceHolidayName", "source_holiday_name", t("holiday.source", "节日订阅"));
     document.querySelector("#stickyApp").innerHTML = `
       <section class="sticky-window ${isDone() ? "done" : ""}">
         <header class="sticky-titlebar" title="${t("sticky.drag_hint", "可拖动标题栏移动便签")}">
@@ -57,6 +60,7 @@ function render() {
             ${due ? `<span>${icon("calendar", 12)} ${fmtDate(due)}</span>` : ""}
             ${status ? `<span class="sticky-status ${status.kind}">${status.text}</span>` : ""}
             ${sourceID > 0 ? `<button class="todo-badge repeat sticky-source-tag" data-sticky-action="source" type="button">🔁 ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : ""}
+            ${holidayKey && holidayDate ? `<button class="todo-badge holiday sticky-source-tag" data-sticky-action="holiday-source" type="button">🎁 ${escapeHtml(holidayName)}</button>` : ""}
           </div>
           <button class="sticky-done-btn ${isDone() ? "done" : ""}" data-sticky-action="toggle" type="button">
             ${isDone() ? "✓ " + t("todo.restore", "恢复") : icon("circle", 12) + " " + t("todo.complete", "完成")}
@@ -85,6 +89,7 @@ async function handleAction(event) {
     if (action === "close") await call("CloseTodoSticky", todoID);
     if (action === "edit") await call("OpenEditor", todoID, 0);
     if (action === "source") await call("OpenMainRecurring", Number(value(todo, "SourceRecurringID", "source_recurring_id", 0)));
+    if (action === "holiday-source") await call("OpenMainHoliday", String(value(todo, "SourceHolidayKey", "source_holiday_key", "")), String(value(todo, "SourceHolidayDate", "source_holiday_date", "")));
     if (action === "toggle") {
         if (isDone()) await call("ToggleDone", todoID, false);
         else if (!await call("ConfirmCompleteTodo", todoID)) return;

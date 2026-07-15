@@ -29,6 +29,9 @@ type Todo struct {
 	NextReminderAt     *time.Time     `json:"next_reminder_at,omitempty"`
 	SourceRecurringID  int64          `json:"source_recurring_id,omitempty"`
 	SourceRecurringAt  *time.Time     `json:"source_recurring_at,omitempty"`
+	SourceHolidayKey   string         `json:"source_holiday_key,omitempty"`
+	SourceHolidayDate  string         `json:"source_holiday_date,omitempty"`
+	SourceHolidayName  string         `json:"source_holiday_name,omitempty"`
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }

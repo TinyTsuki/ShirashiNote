@@ -689,7 +689,10 @@ let mockTodos = [
         Priority: 2,
         Done: false,
         EndAt: new Date(Date.now() + 86400000).toISOString(),
-        ItemColor: "#6366f1"
+        ItemColor: "#6366f1",
+        SourceHolidayKey: "solar_term:立春",
+        SourceHolidayDate: `${new Date().getFullYear()}-02-04`,
+        SourceHolidayName: "立春"
     },
     {
         ID: 3,
@@ -751,6 +754,7 @@ const mockHolidaySubscriptions = {
     solar_terms: true,
     solar_festivals: true,
 };
+const mockHolidaySettings = new Map();
 
 function mockHolidayState(year) {
     return {
@@ -758,15 +762,18 @@ function mockHolidayState(year) {
         Subscriptions: {...mockHolidaySubscriptions},
         PublicSource: "remote",
         Events: [
-            {Date: `${year}-02-04`, Name: "立春", Kind: "solar_term", Lunar: "腊月十七"},
-            {Date: `${year}-02-17`, Name: "春节", Kind: "traditional_festival", Lunar: "正月初一"},
-            {Date: `${year}-02-17`, Name: "春节", Kind: "public_holiday", Holiday: true, Lunar: "正月初一"},
-            {Date: `${year}-02-22`, Name: "春节", Kind: "adjusted_workday", Workday: true, Lunar: "正月初六"},
+            {EventKey: "solar_term:立春", OccurrenceKey: `solar_term:立春@${year}-02-04`, Date: `${year}-02-04`, Name: "立春", Kind: "solar_term", Lunar: "腊月十七"},
+            {EventKey: "traditional_festival:春节", OccurrenceKey: `traditional_festival:春节@${year}-02-17`, Date: `${year}-02-17`, Name: "春节", Kind: "traditional_festival", Lunar: "正月初一"},
+            {EventKey: "public_holiday:春节", OccurrenceKey: `public_holiday:春节@${year}-02-17`, Date: `${year}-02-17`, Name: "春节", Kind: "public_holiday", Holiday: true, Lunar: "正月初一"},
+            {EventKey: "adjusted_workday:春节", OccurrenceKey: `adjusted_workday:春节@${year}-02-22`, Date: `${year}-02-22`, Name: "春节", Kind: "adjusted_workday", Workday: true, Lunar: "正月初六"},
         ].filter((event) => {
             if (event.Kind === "public_holiday" || event.Kind === "adjusted_workday") return mockHolidaySubscriptions.public_holidays;
             if (event.Kind === "traditional_festival") return mockHolidaySubscriptions.traditional_festivals;
             if (event.Kind === "solar_term") return mockHolidaySubscriptions.solar_terms;
             return mockHolidaySubscriptions.solar_festivals;
+        }).map((event) => {
+            const setting = mockHolidaySettings.get(event.EventKey);
+            return {...event, ReminderEnabled: Boolean(setting?.Enabled), ReminderRules: setting?.Rules || []};
         }),
     };
 }
@@ -777,6 +784,10 @@ async function mockCall(fullName, ...args) {
     if (name === "HolidayState") return mockHolidayState(Number(args[0]) || new Date().getFullYear());
     if (name === "SetHolidaySubscription") {
         mockHolidaySubscriptions[args[0]] = Boolean(args[1]);
+        return null;
+    }
+    if (name === "SaveHolidayReminderSettings") {
+        for (const setting of args[0] || []) mockHolidaySettings.set(setting.EventKey, structuredClone(setting));
         return null;
     }
     if (name === "SolarToLunar") return {SolarDate: args[0], LunarYear: Number(String(args[0]).slice(0, 4)) || 2026, LunarMonth: 6, LunarDay: 2, LeapMonth: false, LunarText: "六月初二"};

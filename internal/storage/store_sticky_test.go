@@ -80,7 +80,7 @@ func TestStickySchemaVersion(t *testing.T) {
 	if err := store.db.QueryRow(`SELECT v FROM settings WHERE k='schema_version'`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != "9" {
-		t.Fatalf("schema_version = %q, want 9", version)
+	if version != "10" {
+		t.Fatalf("schema_version = %q, want 10", version)
 	}
 }

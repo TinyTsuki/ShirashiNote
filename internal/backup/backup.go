@@ -15,16 +15,17 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 9
+const FileSchema = 10
 
 // File JSON 磁盘格式：schema、导出时刻、设置、普通待办与循环模板。
 type File struct {
-	Schema                int                   `json:"schema"`
-	ExportedAt            time.Time             `json:"exported_at"`
-	Settings              model.Settings        `json:"settings"`
-	Todos                 []model.Todo          `json:"todos"`
-	RecurringTasks        []model.RecurringTask `json:"recurring_tasks,omitempty"`
-	CalendarSubscriptions map[string]bool       `json:"calendar_subscriptions,omitempty"`
+	Schema                  int                            `json:"schema"`
+	ExportedAt              time.Time                      `json:"exported_at"`
+	Settings                model.Settings                 `json:"settings"`
+	Todos                   []model.Todo                   `json:"todos"`
+	RecurringTasks          []model.RecurringTask          `json:"recurring_tasks,omitempty"`
+	CalendarSubscriptions   map[string]bool                `json:"calendar_subscriptions,omitempty"`
+	HolidayReminderSettings []model.HolidayReminderSetting `json:"holiday_reminder_settings,omitempty"`
 }
 
 // ExportPath 序列化数据库到 path（覆盖写入；权限 0o600）。
@@ -54,7 +55,11 @@ func Marshal(ctx context.Context, st *storage.Store) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := File{Schema: FileSchema, ExportedAt: time.Now(), Settings: set, Todos: todos, RecurringTasks: recurringTasks, CalendarSubscriptions: calendarSubscriptions}
+	holidayReminderSettings, err := st.HolidayReminderSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f := File{Schema: FileSchema, ExportedAt: time.Now(), Settings: set, Todos: todos, RecurringTasks: recurringTasks, CalendarSubscriptions: calendarSubscriptions, HolidayReminderSettings: holidayReminderSettings}
 	return json.MarshalIndent(f, "", "  ")
 }
 
@@ -127,7 +132,10 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 	if f.Schema < 9 {
 		f.CalendarSubscriptions = nil
 	}
-	if err := st.ReplaceAllData(ctx, f.Settings, f.Todos, f.RecurringTasks, f.CalendarSubscriptions); err != nil {
+	if f.Schema < 10 {
+		f.HolidayReminderSettings = nil
+	}
+	if err := st.ReplaceAllData(ctx, f.Settings, f.Todos, f.RecurringTasks, f.CalendarSubscriptions, f.HolidayReminderSettings); err != nil {
 		return nil, err
 	}
 	return &f.Settings, nil

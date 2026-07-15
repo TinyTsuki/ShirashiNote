@@ -4,22 +4,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"vanilla.xin/shirashi/internal/calendarx"
+	"vanilla.xin/shirashi/internal/model"
 )
 
 // CalendarState 是节日订阅页所需的按年事件与数据源状态。
 type CalendarState struct {
-	Year          int               `json:"year"`
-	Events        []calendarx.Event `json:"events"`
-	Subscriptions map[string]bool   `json:"subscriptions"`
-	PublicSource  string            `json:"public_source"`
-	FetchedAt     string            `json:"fetched_at"`
-	Warning       string            `json:"warning"`
+	Year          int                  `json:"year"`
+	Events        []model.HolidayEvent `json:"events"`
+	Subscriptions map[string]bool      `json:"subscriptions"`
+	PublicSource  string               `json:"public_source"`
+	FetchedAt     string               `json:"fetched_at"`
+	Warning       string               `json:"warning"`
 }
 
-// HolidayState 合并法定节假日和离线计算事件；远端失败时自动读取最近缓存。
+// HolidayState 返回持久化后的节日事件；每年每月最多尝试一次联网更新。
 func (a *App) HolidayState(year int) (CalendarState, error) {
 	if year == 0 {
 		year = time.Now().Year()
@@ -33,59 +35,166 @@ func (a *App) HolidayState(year int) (CalendarState, error) {
 	if err != nil {
 		return CalendarState{}, err
 	}
-	state := CalendarState{Year: year, Subscriptions: subscriptions, PublicSource: "disabled"}
-	var groups [][]calendarx.Event
-	if subscriptions["traditional_festivals"] || subscriptions["solar_terms"] || subscriptions["solar_festivals"] {
-		local, err := a.localCalendarEvents(year)
-		if err != nil {
-			return CalendarState{}, err
-		}
-		filtered := make([]calendarx.Event, 0, len(local))
-		for _, event := range local {
-			if calendarEventEnabled(event.Kind, subscriptions) {
-				filtered = append(filtered, event)
-			}
-		}
-		groups = append(groups, filtered)
+	syncState, err := a.syncHolidayYear(ctx, year, subscriptions["public_holidays"])
+	if err != nil {
+		return CalendarState{}, err
 	}
-	if subscriptions["public_holidays"] {
-		publicEvents, payload, fetchErr := a.holidayProvider.Year(ctx, year)
+	state := CalendarState{Year: year, Subscriptions: subscriptions, PublicSource: syncState.PublicSource, Warning: syncState.Warning}
+	if !subscriptions["public_holidays"] {
+		state.PublicSource = "disabled"
+		state.Warning = ""
+	}
+	if syncState.LastSuccessAt != nil {
+		state.FetchedAt = syncState.LastSuccessAt.Format(time.RFC3339)
+	}
+	events, err := a.store.ListHolidayEvents(ctx, year)
+	if err != nil {
+		return CalendarState{}, err
+	}
+	for _, event := range events {
+		if calendarEventEnabled(event.Kind, subscriptions) {
+			state.Events = append(state.Events, event)
+		}
+	}
+	return state, nil
+}
+
+func (a *App) calendarNowTime() time.Time {
+	if a.calendarNow != nil {
+		return a.calendarNow()
+	}
+	return time.Now()
+}
+
+func (a *App) syncHolidayYear(ctx context.Context, year int, publicEnabled bool) (model.CalendarSyncState, error) {
+	now := a.calendarNowTime()
+	month := now.Format("2006-01")
+	previous, hasPrevious, err := a.store.CalendarSyncState(ctx, year)
+	if err != nil {
+		return model.CalendarSyncState{}, err
+	}
+	if hasPrevious && previous.LastAttemptMonth == month && !(publicEnabled && previous.PublicSource == "disabled") {
+		return previous, nil
+	}
+	existing, err := a.store.ListHolidayEvents(ctx, year)
+	if err != nil {
+		return model.CalendarSyncState{}, err
+	}
+	local, err := a.localCalendarEvents(year)
+	if err != nil {
+		return model.CalendarSyncState{}, err
+	}
+	publicEvents := persistedPublicEvents(existing)
+	state := previous
+	state.Year = year
+	state.LastAttemptMonth = month
+	if publicEnabled {
+		var payload []byte
+		var fetchErr error
+		if a.holidayProvider == nil {
+			fetchErr = errors.New("holiday provider unavailable")
+		} else {
+			publicEvents, payload, fetchErr = a.holidayProvider.Year(ctx, year)
+		}
 		if fetchErr == nil {
-			now := time.Now().UTC()
-			if err := a.store.SaveCalendarCache(ctx, year, payload, now); err != nil {
-				return CalendarState{}, err
+			success := now.UTC()
+			if err := a.store.SaveCalendarCache(ctx, year, payload, success); err != nil {
+				return model.CalendarSyncState{}, err
 			}
+			state.LastSuccessAt = &success
 			state.PublicSource = "remote"
-			state.FetchedAt = now.Format(time.RFC3339)
-			groups = append(groups, publicEvents)
+			state.Warning = ""
 		} else {
 			cache, ok, cacheErr := a.store.CalendarCache(ctx, year)
 			if cacheErr != nil {
-				return CalendarState{}, cacheErr
+				return model.CalendarSyncState{}, cacheErr
 			}
 			if ok {
 				cachedEvents, parseErr := calendarx.ParseAilccYear(cache.Payload)
 				if parseErr == nil {
+					publicEvents = cachedEvents
+					fetchedAt := cache.FetchedAt.UTC()
+					state.LastSuccessAt = &fetchedAt
 					state.PublicSource = "cache"
-					state.FetchedAt = cache.FetchedAt.Format(time.RFC3339)
 					state.Warning = "cache_fallback"
-					groups = append(groups, cachedEvents)
 				} else {
-					state.PublicSource = "unavailable"
+					state.PublicSource = sourceForExisting(publicEvents)
 					state.Warning = "cache_invalid"
 				}
 			} else {
-				state.PublicSource = "unavailable"
+				state.PublicSource = sourceForExisting(publicEvents)
 				state.Warning = "no_cache"
 			}
 		}
+	} else {
+		state.PublicSource = "disabled"
+		state.Warning = ""
 	}
-	state.Events = calendarx.MergeEvents(groups...)
+	merged := append(append([]calendarx.Event(nil), local...), publicEvents...)
+	if err := a.store.ReplaceHolidayEvents(ctx, year, normalizeHolidayEvents(year, merged)); err != nil {
+		return model.CalendarSyncState{}, err
+	}
+	if err := a.store.SaveCalendarSyncState(ctx, state); err != nil {
+		return model.CalendarSyncState{}, err
+	}
 	return state, nil
+}
+
+func sourceForExisting(events []calendarx.Event) string {
+	if len(events) > 0 {
+		return "database"
+	}
+	return "unavailable"
+}
+
+func persistedPublicEvents(events []model.HolidayEvent) []calendarx.Event {
+	var out []calendarx.Event
+	for _, event := range events {
+		if event.Kind != calendarx.KindPublicHoliday && event.Kind != calendarx.KindAdjustedWorkday {
+			continue
+		}
+		out = append(out, calendarx.Event{
+			Date: event.Date, Name: event.Name, Kind: event.Kind, Holiday: event.Holiday, Workday: event.Workday, Lunar: event.Lunar,
+		})
+	}
+	return out
+}
+
+func normalizeHolidayEvents(year int, events []calendarx.Event) []model.HolidayEvent {
+	merged := calendarx.MergeEvents(events)
+	counts := make(map[string]int)
+	for _, event := range merged {
+		counts[event.Kind+":"+strings.TrimSpace(event.Name)]++
+	}
+	ordinals := make(map[string]int)
+	out := make([]model.HolidayEvent, 0, len(merged))
+	for _, event := range merged {
+		base := event.Kind + ":" + strings.TrimSpace(event.Name)
+		ordinals[base]++
+		eventKey := base
+		if counts[base] > 1 {
+			eventKey = fmt.Sprintf("%s#%d", base, ordinals[base])
+		}
+		out = append(out, model.HolidayEvent{
+			OccurrenceKey: eventKey + "@" + event.Date,
+			EventKey:      eventKey,
+			Year:          year,
+			Date:          event.Date,
+			Name:          event.Name,
+			Kind:          event.Kind,
+			Holiday:       event.Holiday,
+			Workday:       event.Workday,
+			Lunar:         event.Lunar,
+		})
+	}
+	return out
 }
 
 func (a *App) localCalendarEvents(year int) ([]calendarx.Event, error) {
 	a.calendarMu.Lock()
+	if a.localCalendarCache == nil {
+		a.localCalendarCache = make(map[int][]calendarx.Event)
+	}
 	if cached, ok := a.localCalendarCache[year]; ok {
 		out := append([]calendarx.Event(nil), cached...)
 		a.calendarMu.Unlock()
@@ -104,6 +213,8 @@ func (a *App) localCalendarEvents(year int) ([]calendarx.Event, error) {
 
 func calendarEventEnabled(kind string, subscriptions map[string]bool) bool {
 	switch kind {
+	case calendarx.KindPublicHoliday, calendarx.KindAdjustedWorkday:
+		return subscriptions["public_holidays"]
 	case calendarx.KindTraditionalFestival:
 		return subscriptions["traditional_festivals"]
 	case calendarx.KindSolarTerm:
@@ -121,6 +232,16 @@ func (a *App) SetHolidaySubscription(key string, enabled bool) error {
 	defer cancel()
 	if err := a.store.SetCalendarSubscription(ctx, key, enabled); err != nil {
 		return fmt.Errorf("set calendar subscription: %w", err)
+	}
+	return nil
+}
+
+// SaveHolidayReminderSettings 支持单条与批量节日配置；每个事件身份独立保存。
+func (a *App) SaveHolidayReminderSettings(settings []model.HolidayReminderSetting) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := a.store.SaveHolidayReminderSettings(ctx, settings); err != nil {
+		return fmt.Errorf("save holiday reminder settings: %w", err)
 	}
 	return nil
 }
