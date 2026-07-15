@@ -68,6 +68,11 @@ button:disabled {
     display: contents !important;
 }
 
+section.window-capture-target {
+    --window-capture-inset: 2px;
+    padding: var(--window-capture-inset);
+}
+
 .window {
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
@@ -4516,8 +4521,10 @@ select {
 }
 
 .main-window.maximized {
+    --window-capture-inset: 0px;
     border-radius: 0;
     box-shadow: none;
+    padding: 0;
 }
 
 .titlebar {
@@ -7037,6 +7044,30 @@ html.dock-root.dock-folded .dock-page #dockApp {
 
 html.dock-root.dock-folded .dock-page #dockApp {
     border-radius: 0;
+}
+
+section.window-capture-target > .resize-edge-top,
+section.window-capture-target > .resize-corner-top-left,
+section.window-capture-target > .resize-corner-top-right {
+    top: var(--window-capture-inset);
+}
+
+section.window-capture-target > .resize-edge-right,
+section.window-capture-target > .resize-corner-top-right,
+section.window-capture-target > .resize-corner-bottom-right {
+    right: var(--window-capture-inset);
+}
+
+section.window-capture-target > .resize-edge-bottom,
+section.window-capture-target > .resize-corner-bottom-left,
+section.window-capture-target > .resize-corner-bottom-right {
+    bottom: var(--window-capture-inset);
+}
+
+section.window-capture-target > .resize-edge-left,
+section.window-capture-target > .resize-corner-top-left,
+section.window-capture-target > .resize-corner-bottom-left {
+    left: var(--window-capture-inset);
 }
 
 .dock-root.dock-folded .dock-window.folded {

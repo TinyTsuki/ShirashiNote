@@ -39,3 +39,13 @@ test("every simulated window exposes one explicit capture target", async () => {
         assert.match(source, /class="[^"]*window-capture-target[^"]*"[^>]*data-window-capture-target/, file);
     }
 });
+
+test("section capture targets keep a layout-neutral inner hit area", async () => {
+    const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
+    assert.match(css, /section\.window-capture-target\s*\{[^}]*--window-capture-inset:\s*2px/s);
+    assert.match(css, /section\.window-capture-target\s*\{[^}]*padding:\s*var\(--window-capture-inset\)/s);
+    assert.match(css, /\.main-window\.maximized\s*\{[^}]*--window-capture-inset:\s*0px[^}]*padding:\s*0/s);
+    for (const edge of ["top", "right", "bottom", "left"]) {
+        assert.match(css, new RegExp(`section\\.window-capture-target > \\.resize-edge-${edge}[^{]*\\{[^}]*${edge}:\\s*var\\(--window-capture-inset\\)`, "s"));
+    }
+});
