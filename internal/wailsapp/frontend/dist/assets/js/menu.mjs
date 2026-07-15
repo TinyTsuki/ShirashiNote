@@ -50,6 +50,18 @@ export function measuredMenuSize(rect, padding) {
     };
 }
 
+export function todoContextExpansionActions({
+    detailToggleVisible = false,
+    detailExpanded = false,
+    hasChildren = false,
+    childrenCollapsed = false,
+} = {}) {
+    return {
+        detail: detailToggleVisible ? (detailExpanded ? "collapse" : "expand") : "",
+        children: hasChildren ? (childrenCollapsed ? "expand" : "collapse") : "",
+    };
+}
+
 export function scheduleMenuMeasurement(root, invoke, resizeAction) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
         const style = getComputedStyle(document.body);

@@ -18,6 +18,7 @@ import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {shouldOpenStickyFromDrag} from "./dragout.mjs";
+import {todoContextExpansionActions} from "./menu.mjs";
 import {
     applyStoredTheme,
     currentTheme,
@@ -1550,9 +1551,31 @@ function openTodoContextMenuFromEvent(event) {
     openTodoContextMenu(id, event.clientX, event.clientY, childrenOf(todo).length > 0);
 }
 
+function ownTodoDetailDisclosure(id) {
+    const root = document.querySelector(`.todo-card[data-todo-id="${id}"], .todo-sub-row[data-todo-id="${id}"]`);
+    if (!root) return null;
+    if (root.classList.contains("todo-card")) {
+        return root.querySelector(":scope > .todo-card-top .todo-detail-disclosure");
+    }
+    return root.querySelector(":scope > .todo-sub-copy > .todo-detail-disclosure");
+}
+
 function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
     const todo = findTodoById(id);
     if (!todo) return;
+    const detailToggle = ownTodoDetailDisclosure(id)?.querySelector(".todo-detail-toggle");
+    const expansionActions = todoContextExpansionActions({
+        detailToggleVisible: Boolean(detailToggle && !detailToggle.hidden),
+        detailExpanded: state.expandedDetails.has(id),
+        hasChildren,
+        childrenCollapsed: isSubsCollapsed(id),
+    });
+    const detailAction = expansionActions.detail
+        ? `<button data-context-action="toggle-detail" type="button" aria-expanded="${expansionActions.detail === "collapse"}"><span class="todo-context-icon">${icon("note", 15)}</span>${expansionActions.detail === "collapse" ? t("todo.detail_collapse_menu", "收起备注") : t("todo.detail_expand_menu", "展开备注")}</button>`
+        : "";
+    const childrenAction = expansionActions.children
+        ? `<button data-context-action="toggle-subs" type="button" aria-expanded="${expansionActions.children === "collapse"}"><span class="todo-context-icon">${icon("list", 15)}</span>${expansionActions.children === "collapse" ? t("todo.subs_collapse_menu", "收起子项") : t("todo.subs_expand_menu", "展开子项")}</button>`
+        : "";
     document.querySelector(".todo-context-menu")?.remove();
     const menu = document.createElement("div");
     menu.className = "todo-context-menu";
@@ -1560,6 +1583,8 @@ function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
     menu.innerHTML = `
       <div class="todo-context-title">${escapeHtml(todo.Title ?? todo.title ?? "")}</div>
       <button data-context-action="toggle" type="button"><span class="todo-context-icon">${icon(todo.Done ? "restore" : "checkCircle", 15)}</span>${todo.Done ? t("todo.restore", "恢复待办") : t("todo.complete", "标记完成")}</button>
+      ${detailAction}
+      ${childrenAction}
       ${parentId(todo) > 0 ? "" : `<button data-context-action="add-sub" type="button"><span class="todo-context-icon">${icon("plus", 15)}</span>${t("todo.add_sub", "新增子项")}</button>`}
       <button data-context-action="edit" type="button"><span class="todo-context-icon">${icon("edit", 15)}</span>${t("todo.edit", "编辑")}</button>
       <button data-context-action="sticky" type="button"><span class="todo-context-icon">${icon("pin", 15)}</span>${t("todo.sticky", "贴为便签")}</button>
