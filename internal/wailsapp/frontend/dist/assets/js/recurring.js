@@ -52,7 +52,7 @@ function render(options = {}) {
     const allDay = Boolean(value("AllDay", "all_day", false));
     const endMode = value("RecurEnd", "recur_end", "never") || "never";
     document.querySelector("#recurringEditorApp").innerHTML = `
-      <section class="window editor-window recurring-editor-window">
+      <section class="window editor-window recurring-editor-window window-capture-target" data-window-capture-target>
         <header class="titlebar">
           <div class="titlebar-left">${icon("repeat", 16)}<div class="titlebar-title">${editorID ? t("recurring.edit", "编辑循环任务") : t("recurring.add", "新建循环任务")}</div></div>
           <div class="window-controls"><button class="control-btn close" data-window="Close" type="button">${icon("close", 12)}</button></div>

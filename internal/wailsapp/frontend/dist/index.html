@@ -6,15 +6,15 @@
     <title>Shirashi</title>
     <link rel="stylesheet" href="./assets/css/app.css"/>
 </head>
-<body>
-<main id="app" class="app-shell"></main>
+<body class="main-window-page">
+<div id="app" class="window-mount"></div>
 <script>
     window.__shirashiBootStarted = false;
     window.setTimeout(function () {
         if (window.__shirashiBootStarted) return;
         var app = document.getElementById("app");
         if (!app) return;
-        app.innerHTML = '<section class="window main-window boot-window"><header class="titlebar"><div class="brand"><span class="brand-text">SHIRASHI</span></div><div class="titlebar-title">ShirashiNote</div></header><div class="boot-state error"><strong>Frontend script did not start</strong><span>Please rebuild with the production tag and restart the app.</span></div></section>';
+        app.innerHTML = '<section class="window main-window boot-window window-capture-target" data-window-capture-target role="main"><header class="titlebar"><div class="brand"><span class="brand-text">SHIRASHI</span></div><div class="titlebar-title">ShirashiNote</div></header><div class="boot-state error"><strong>Frontend script did not start</strong><span>Please rebuild with the production tag and restart the app.</span></div></section>';
     }, 2500);
 </script>
 <script src="./assets/vendor/markdown-it.min.js"></script>

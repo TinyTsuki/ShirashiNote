@@ -57,11 +57,15 @@ button:disabled {
     opacity: 0.45;
 }
 
-.app-shell {
+.main-window-page {
     align-items: center;
     display: flex;
     height: var(--ui-viewport-height, 100vh);
     padding: 32px 54px;
+}
+
+.window-mount {
+    display: contents !important;
 }
 
 .window {
@@ -4147,17 +4151,11 @@ html.sticky-root body,
 
 .standalone-page {
     background: transparent;
-    height: var(--ui-viewport-height, 100vh);
-    padding: 12px;
-}
-
-.standalone-page #settingsApp,
-.standalone-page #editorApp,
-.standalone-page #recurringEditorApp {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    height: var(--ui-viewport-height, 100vh);
     min-height: 0;
+    padding: 12px;
     width: 100%;
 }
 
@@ -4186,7 +4184,7 @@ html.sticky-root body,
 }
 
 @media (max-width: 860px) {
-    .app-shell {
+    .main-window-page {
         padding: 0;
     }
 
@@ -4263,13 +4261,13 @@ select {
     -webkit-user-select: text;
 }
 
-.app-shell {
+.main-window-page {
     align-items: stretch;
     background: transparent;
     padding: 12px;
 }
 
-.app-shell:has(.main-window.maximized) {
+.main-window-page:has(.main-window.maximized) {
     padding: 0;
 }
 
@@ -4795,37 +4793,6 @@ html.reminder-root body.reminder-window-page {
     padding: 10px;
 }
 
-.confirm-window-shell {
-    box-sizing: border-box;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    height: 100%;
-    margin: 0;
-    max-height: none;
-    max-width: none;
-    min-height: 0;
-    min-width: 0;
-    width: 100%;
-}
-
-.confirm-window-page .window.confirm-window {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    height: 100%;
-    margin: 0;
-    min-height: 0;
-    min-width: 0;
-    width: 100%;
-}
-
 .confirm-window-page .confirm-dialog.confirm-window-card {
     border: 0;
     border-radius: 12px;
@@ -4851,23 +4818,6 @@ html.reminder-root body.reminder-window-page {
     display: flex;
     min-height: 0;
     padding: 8px;
-}
-
-.reminder-window-shell,
-.reminder-window {
-    height: 100%;
-    width: 100%;
-}
-
-.reminder-window {
-    align-items: stretch;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    box-sizing: border-box;
-    display: flex;
-    padding: 0;
 }
 
 .reminder-card {

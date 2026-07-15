@@ -35,7 +35,7 @@ function render(options = {}) {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#settingsApp").innerHTML = `
-    <section class="window editor-window settings-window">
+    <section class="window editor-window settings-window window-capture-target" data-window-capture-target>
       <header class="titlebar">
         <div class="titlebar-left">
           ${icon("settings", 16)}

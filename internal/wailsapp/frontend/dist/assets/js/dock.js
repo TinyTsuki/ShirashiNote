@@ -25,7 +25,7 @@ function renderBoot(message = t("app.loading", "Loading…")) {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window backdrop-normal" style="--dock-alpha:.86;--dock-alpha-pct:86%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;--dock-button-bg-alpha-pct:72%;--dock-blur-px:14px;">
+    <section class="dock-window window-capture-target backdrop-normal" data-window-capture-target style="--dock-alpha:.86;--dock-alpha-pct:86%;--dock-text-alpha:1;--dock-text-alpha-pct:100%;--dock-button-bg-alpha-pct:72%;--dock-blur-px:14px;">
       <header class="dock-title">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(0)}</div>
@@ -86,7 +86,7 @@ function render() {
     const readableMuted = lightTranslucent ? "rgba(248,250,252,.78)" : "var(--muted)";
     const readableShadow = lightTranslucent && textAlpha > 0.08 ? "0 1px 2px rgba(0,0,0,.55)" : "none";
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window backdrop-${backdropMode} ${folded ? "folded" : ""}" style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-button-icon-alpha-pct:${buttonIconAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
+    <section class="dock-window window-capture-target backdrop-${backdropMode} ${folded ? "folded" : ""}" data-window-capture-target style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-button-icon-alpha-pct:${buttonIconAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>

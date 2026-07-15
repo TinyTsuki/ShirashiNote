@@ -35,8 +35,7 @@ function render(payload) {
     const okLabel = payload.OkLabel ?? payload.ok_label ?? "OK";
     const cancelLabel = payload.CancelLabel ?? payload.cancel_label ?? "Cancel";
     document.querySelector("#confirmApp").innerHTML = `
-    <section class="window confirm-window">
-      <article class="confirm-dialog confirm-window-card">
+      <article class="confirm-dialog confirm-window-card window-capture-target" data-window-capture-target>
         <strong>${escapeHtml(title)}</strong>
         <p>${escapeHtml(message)}</p>
         <div class="close-dialog-actions">
@@ -44,7 +43,6 @@ function render(payload) {
           <button class="${okClass}" data-choice="ok" type="button">${escapeHtml(okLabel)}</button>
         </div>
       </article>
-    </section>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
     document.querySelector("[data-choice='ok']")?.addEventListener("click", () => finish(true));
@@ -57,15 +55,13 @@ function render(payload) {
 
 function renderError(message) {
     document.querySelector("#confirmApp").innerHTML = `
-    <section class="window confirm-window">
-      <article class="confirm-dialog confirm-window-card">
+      <article class="confirm-dialog confirm-window-card window-capture-target" data-window-capture-target>
         <strong>Error</strong>
         <p>${escapeHtml(message)}</p>
         <div class="close-dialog-actions">
           <button class="cancel-btn" data-choice="cancel" type="button">OK</button>
         </div>
       </article>
-    </section>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
 }

@@ -114,7 +114,7 @@ function render(options = {}) {
     state.themeId = currentThemeId();
     const listViewActive = ["all", "today", "upcoming", "done"].includes(state.active);
     document.querySelector("#app").innerHTML = `
-    <section class="window main-window${state.mainMaximized ? " maximized" : ""}">
+    <section class="window main-window window-capture-target${state.mainMaximized ? " maximized" : ""}" data-window-capture-target role="main">
       ${titlebar()}
       <div class="body-grid">
         <aside class="sidebar">
@@ -1164,7 +1164,7 @@ async function handleMainWindowAction(event) {
 function renderBoot(message = t("app.loading", "Loading…")) {
     applyStoredTheme();
     document.querySelector("#app").innerHTML = `
-    <section class="window main-window boot-window">
+    <section class="window main-window boot-window window-capture-target" data-window-capture-target role="main">
       ${titlebar()}
       <div class="boot-state">
         <div class="boot-mark">${mascotIcon(34)}</div>
@@ -1181,7 +1181,7 @@ function renderBootError(err) {
     call("LogWebError", "main", `boot load failed: ${message}`, err?.stack || "").catch(() => {
     });
     document.querySelector("#app").innerHTML = `
-    <section class="window main-window boot-window">
+    <section class="window main-window boot-window window-capture-target" data-window-capture-target role="main">
       ${titlebar()}
       <div class="boot-state error">
         <div class="boot-mark">${icon("warn", 34)}</div>

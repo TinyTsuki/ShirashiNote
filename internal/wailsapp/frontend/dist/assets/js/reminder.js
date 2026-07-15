@@ -28,8 +28,7 @@ function render() {
     applyI18n(i18n);
     const timeText = new Intl.DateTimeFormat(undefined, {hour: "2-digit", minute: "2-digit"}).format(new Date());
     document.querySelector("#reminderApp").innerHTML = `
-      <section class="reminder-window">
-        <article class="reminder-card">
+        <article class="reminder-card window-capture-target" data-window-capture-target>
           <div class="reminder-progress" aria-hidden="true"><span></span></div>
           <header class="reminder-head">
             <div class="reminder-app-label"><span class="reminder-mark">${icon("bell", 15)}</span><span>${t("reminder.label", "白芷笺提醒")}</span><time>${timeText}</time></div>
@@ -46,8 +45,7 @@ function render() {
               <button class="reminder-open" type="button" data-action="open-main" data-todo-id="${payload.todoID}">${t("reminder.view", "查看待办")}</button>
             </div>
           </footer>
-        </article>
-      </section>`;
+        </article>`;
     document.querySelectorAll("[data-action='dismiss']").forEach((button) => button.addEventListener("click", dismiss));
     document.querySelector("[data-action='open-main']")?.addEventListener("click", openMain);
     const card = document.querySelector(".reminder-card");

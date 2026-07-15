@@ -48,7 +48,7 @@ function renderBootEditor() {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#editorApp").innerHTML = `
-    <section class="window editor-window ${todo.ID ? "" : "editor-new"}">
+    <section class="window editor-window window-capture-target ${todo.ID ? "" : "editor-new"}" data-window-capture-target>
       <header class="titlebar">
         <div class="titlebar-left">
           ${icon("note", 16)}
@@ -73,7 +73,7 @@ function render(options = {}) {
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#editorApp").innerHTML = `
-    <section class="window editor-window ${todo.ID ? "" : "editor-new"}">
+    <section class="window editor-window window-capture-target ${todo.ID ? "" : "editor-new"}" data-window-capture-target>
       ${titlebar()}
       <form class="editor-modal editor-standalone" id="editorForm">
         <div class="editor-scroll"><div class="editor-body">
