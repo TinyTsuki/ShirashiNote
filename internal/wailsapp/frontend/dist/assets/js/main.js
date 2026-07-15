@@ -453,7 +453,7 @@ function todoSubRow(todo) {
         ${todo.Detail && !todo.Done ? todoDetailDisclosure(todo, "todo-sub-detail") : ""}
       </div>
       <div class="todo-sub-tools">
-        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("more", 18)}</button>
+        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="0" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("moreVertical", 17)}</button>
       </div>
     </div>`;
 }
@@ -475,7 +475,7 @@ function parentTodoCard(todo, subs, collapsed) {
         </div>
       </div>
       <div class="todo-tools">
-        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("more", 18)}</button>
+        <button class="todo-menu-button" data-action="todo-menu" data-id="${todo.ID}" data-has-children="${subCount ? "1" : "0"}" draggable="false" type="button" title="${t("todo.more_actions", "更多操作")}">${icon("moreVertical", 17)}</button>
       </div>
     </div>
     <div class="todo-card-footer">
@@ -986,11 +986,10 @@ function holidayOverviewList(events) {
         const event = item.event;
         const enabled = Boolean(event.ReminderEnabled ?? event.reminder_enabled);
         const selected = state.holidaySelected.has(item.key);
-        const date = item.dateLabel
-            ? `<time datetime="${escapeAttr(item.date)}">${escapeHtml(item.dateLabel)}</time>`
-            : `<span class="holiday-overview-date-placeholder">${t("holiday.variable_date", "日期随年份变化")}</span>`;
+        const hasFixedDate = Boolean(item.dateLabel);
+        const date = hasFixedDate ? `<time datetime="${escapeAttr(item.date)}">${escapeHtml(item.dateLabel)}</time>` : "";
         const subtitle = item.kind === "traditional_festival" ? holidayKindLabel(item.kind) : (item.lunar || holidayKindLabel(item.kind));
-        return `<article class="holiday-overview-card ${item.kind} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(item.key)}"><label class="holiday-select"><input data-holiday-select="${escapeAttr(item.key)}" type="checkbox" ${selected ? "checked" : ""}/></label>${date}<div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(subtitle)}</span></div>${item.daysOff ? `<em>${t("holiday.days_count", "{n} 天").replace("{n}", String(item.daysOff))}</em>` : `<em>${escapeHtml(holidayKindLabel(item.kind))}</em>`}<button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(item.key)}" type="button">${t("holiday.details", "详情")}</button></article>`;
+        return `<article class="holiday-overview-card ${item.kind} ${hasFixedDate ? "" : "no-fixed-date"} ${enabled ? "reminder-enabled" : ""}" data-holiday-key="${escapeAttr(item.key)}"><label class="holiday-select"><input data-holiday-select="${escapeAttr(item.key)}" type="checkbox" ${selected ? "checked" : ""}/></label>${date}<div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(subtitle)}</span></div>${item.daysOff ? `<em>${t("holiday.days_count", "{n} 天").replace("{n}", String(item.daysOff))}</em>` : `<em>${escapeHtml(holidayKindLabel(item.kind))}</em>`}<button class="holiday-open-btn" data-action="holiday-open" data-key="${escapeAttr(item.key)}" type="button">${t("holiday.details", "详情")}</button></article>`;
     }).join("")}</div>`;
 }
 
