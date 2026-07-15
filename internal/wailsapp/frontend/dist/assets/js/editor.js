@@ -21,6 +21,7 @@ import {
 } from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
+import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -31,6 +32,7 @@ const panels = new Set();
 let todo = blankTodo();
 let i18n = {};
 let parentTitle = "";
+let contentTab = "edit";
 
 function editorIdFromURL() {
     return Number(new URLSearchParams(location.search).get("id") || 0);
@@ -74,8 +76,11 @@ function render(options = {}) {
       <form class="editor-modal editor-standalone" id="editorForm">
         <div class="editor-body editor-scroll">
           ${parentTitle ? `<div class="editor-parent-hint">${escapeHtml(t("editor.parent_hint", "隶属于：{title}").replace("{title}", parentTitle))}</div>` : ""}
-          <input class="title-input" id="title" maxlength="120" required placeholder="${t("editor.title_ph", "What to do")}" value="${escapeAttr(todo.Title)}" />
-          <textarea class="detail-input" id="detail" placeholder="${t("editor.detail_ph", "Notes (optional)")}">${escapeHtml(todo.Detail || "")}</textarea>
+          <div class="editor-content-tabs" role="tablist" aria-label="${t("editor.markdown_mode", "Markdown mode")}">
+            <button type="button" role="tab" class="editor-content-tab ${contentTab === "edit" ? "active" : ""}" data-content-tab="edit" aria-selected="${contentTab === "edit"}">${t("editor.markdown_edit", "编辑")}</button>
+            <button type="button" role="tab" class="editor-content-tab ${contentTab === "preview" ? "active" : ""}" data-content-tab="preview" aria-selected="${contentTab === "preview"}">${t("editor.markdown_preview", "预览")}</button>
+          </div>
+          ${contentTab === "edit" ? editorMarkdownInputs() : editorMarkdownPreview()}
           <div class="quick-tools">
             ${toolButton("date", "calendar", t("editor.date_range", "Date range"))}
             ${toolButton("notice", "bell", t("editor.remind", "Reminder"))}
@@ -104,6 +109,23 @@ function render(options = {}) {
             });
         }
     }
+}
+
+function editorMarkdownInputs() {
+    return `<div class="editor-markdown-source" role="tabpanel">
+      <input class="title-input" id="title" maxlength="120" required placeholder="${t("editor.title_ph", "What to do")}" value="${escapeAttr(todo.Title)}" />
+      <textarea class="detail-input" id="detail" placeholder="${t("editor.detail_ph", "Notes (optional)")}">${escapeHtml(todo.Detail || "")}</textarea>
+      <div class="editor-markdown-hint">${t("editor.markdown_hint", "支持 Markdown：标题、列表、引用、代码与链接")}</div>
+    </div>`;
+}
+
+function editorMarkdownPreview() {
+    const title = String(todo.Title || "").trim();
+    const detail = String(todo.Detail || "").trim();
+    return `<div class="editor-markdown-preview" role="tabpanel">
+      <h2 class="markdown-inline">${title ? renderMarkdownInline(title) : escapeHtml(t("editor.markdown_empty_title", "未填写标题"))}</h2>
+      <div class="markdown-block">${detail ? renderMarkdownBlock(detail) : `<p class="editor-preview-empty">${escapeHtml(t("editor.markdown_empty_detail", "暂无内容预览"))}</p>`}</div>
+    </div>`;
 }
 
 function editorWindowTitle() {
@@ -307,6 +329,12 @@ function bindEvents() {
         todo.ReminderRules = readReminderRulesFromDOM();
         render({preserveScroll: true, skipSync: true});
     }));
+    document.querySelectorAll("[data-content-tab]").forEach((btn) => btn.addEventListener("click", () => {
+        if (btn.dataset.contentTab === contentTab) return;
+        if (contentTab === "edit") syncFields();
+        contentTab = btn.dataset.contentTab;
+        render({preserveScroll: true, skipSync: true});
+    }));
     document.querySelector("#editorForm").addEventListener("submit", save);
     document.querySelector("[data-action='close']").addEventListener("click", () => windowAction("Close"));
 }
@@ -379,8 +407,10 @@ function syncFields() {
 
 function syncBaseFields() {
     todo.ParentID = Number(todo.ParentID ?? todo.parent_id ?? 0);
-    todo.Title = document.querySelector("#title")?.value || "";
-    todo.Detail = document.querySelector("#detail")?.value || "";
+    const titleInput = document.querySelector("#title");
+    const detailInput = document.querySelector("#detail");
+    if (titleInput) todo.Title = titleInput.value || "";
+    if (detailInput) todo.Detail = detailInput.value || "";
     const allDay = todoAllDay(todo);
     const due = document.querySelector("#dueAt")?.value;
     const end = document.querySelector("#endAt")?.value;
@@ -422,6 +452,15 @@ function readReminderRulesFromDOM(skipIndex = -1) {
 async function save(event) {
     event.preventDefault();
     syncFields();
+    if (!String(todo.Title || "").trim()) {
+        contentTab = "edit";
+        render({preserveScroll: true, skipSync: true});
+        const input = document.querySelector("#title");
+        input?.setCustomValidity(t("editor.title_required", "标题不能为空"));
+        input?.reportValidity();
+        input?.addEventListener("input", () => input.setCustomValidity(""), {once: true});
+        return;
+    }
     await call("SaveTodo", todoSavePayload(todo));
     await windowAction("Close");
 }

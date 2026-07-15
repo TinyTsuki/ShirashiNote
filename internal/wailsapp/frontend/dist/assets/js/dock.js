@@ -2,6 +2,7 @@ import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge}
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
+import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -249,7 +250,7 @@ function dockSubRow(todo) {
     const itemColor = todo.ItemColor || todo.item_color || "";
     return `<div class="dock-sub-row" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
       <button class="check-btn" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("circle", 12)}</button>
-      <span class="dock-sub-title">${escapeHtml(title)}</span>
+      <span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>
     </div>`;
 }
 
@@ -268,7 +269,7 @@ function dockTodoCard(todo, subs, collapsed) {
     const itemColor = todo.ItemColor || todo.item_color || "";
     const subOpen = subs.length;
     const detailText = dockDetailText(todo);
-    const detailBlock = detailText ? `<div class="todo-detail">${escapeHtml(detailText)}</div>` : "";
+    const detailBlock = detailText ? `<div class="todo-detail markdown-block markdown-compact">${renderMarkdownBlock(detailText)}</div>` : "";
     const subBlock = subs.length && !collapsed
         ? `<div class="dock-sublist"><div class="dock-sublist-scroll">${subs.map((item) => dockSubRow(item)).join("")}</div></div>`
         : "";
@@ -279,7 +280,7 @@ function dockTodoCard(todo, subs, collapsed) {
         <div class="todo-copy">
           <div class="todo-title-row">
             ${dockSubFoldControl(todo)}
-            <div class="todo-title"><strong>${escapeHtml(title)}</strong></div>
+            <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(title)}</strong></div>
           </div>
           ${detailBlock}
         </div>

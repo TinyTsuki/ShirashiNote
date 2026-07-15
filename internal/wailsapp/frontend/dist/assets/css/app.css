@@ -1861,6 +1861,158 @@ button:disabled {
     width: 100%;
 }
 
+.editor-content-tabs {
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    gap: 3px;
+    padding: 3px;
+    width: max-content;
+}
+
+.editor-content-tab {
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    padding: 6px 12px;
+}
+
+.editor-content-tab.active {
+    background: var(--card, var(--bg));
+    box-shadow: 0 1px 4px rgba(24, 24, 27, 0.12);
+    color: var(--accent);
+}
+
+.editor-markdown-source {
+    display: grid;
+    gap: 10px;
+}
+
+.editor-markdown-hint,
+.editor-preview-empty {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.editor-markdown-preview {
+    background: var(--card, var(--bg));
+    border: 1px solid var(--card-border, var(--line));
+    border-radius: var(--radius-md);
+    display: grid;
+    gap: 12px;
+    min-height: 146px;
+    padding: 16px;
+}
+
+.editor-markdown-preview > h2 {
+    font-size: 18px;
+    line-height: 1.4;
+    margin: 0;
+}
+
+.markdown-inline,
+.markdown-block {
+    overflow-wrap: anywhere;
+}
+
+.markdown-inline code,
+.markdown-block code {
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+    border-radius: 4px;
+    font-family: Consolas, "Cascadia Code", monospace;
+    padding: 1px 4px;
+}
+
+.markdown-inline a,
+.markdown-block a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    text-underline-offset: 2px;
+}
+
+.markdown-block > :first-child {
+    margin-top: 0;
+}
+
+.markdown-block > :last-child {
+    margin-bottom: 0;
+}
+
+.markdown-block p,
+.markdown-block h1,
+.markdown-block h2,
+.markdown-block h3,
+.markdown-block ul,
+.markdown-block ol,
+.markdown-block blockquote,
+.markdown-block pre {
+    margin: 0 0 9px;
+}
+
+.markdown-block h1,
+.markdown-block h2,
+.markdown-block h3 {
+    color: var(--text);
+    line-height: 1.35;
+}
+
+.markdown-block h1 { font-size: 1.35em; }
+.markdown-block h2 { font-size: 1.2em; }
+.markdown-block h3 { font-size: 1.08em; }
+
+.markdown-block ul,
+.markdown-block ol {
+    padding-left: 1.45em;
+}
+
+.markdown-block blockquote {
+    border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--muted);
+    padding-left: 10px;
+}
+
+.markdown-block pre {
+    background: color-mix(in srgb, var(--text) 7%, var(--panel));
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    overflow-x: auto;
+    padding: 10px;
+    white-space: pre;
+}
+
+.markdown-block pre code {
+    background: transparent;
+    padding: 0;
+}
+
+.markdown-compact p,
+.markdown-compact h1,
+.markdown-compact h2,
+.markdown-compact h3,
+.markdown-compact ul,
+.markdown-compact ol,
+.markdown-compact blockquote,
+.markdown-compact pre {
+    margin-bottom: 3px;
+}
+
+.markdown-compact pre {
+    max-height: 72px;
+    padding: 5px 7px;
+}
+
+.todo-detail-preview {
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
 .quick-tools {
     display: flex;
     gap: 10px;

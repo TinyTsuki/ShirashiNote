@@ -16,6 +16,7 @@ import {
 import {icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
+import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -385,8 +386,8 @@ function todoSubRow(todo) {
     return `<div class="todo-sub-row ${todo.Done ? "done" : ""}" data-todo-id="${todo.ID}" style="${itemColor}">
       <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="0" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
       <div class="todo-sub-copy">
-        <div class="todo-sub-title">${escapeHtml(todo.Title)}</div>
-        ${todo.Detail && !todo.Done ? `<div class="todo-sub-detail">${escapeHtml(todo.Detail)}</div>` : ""}
+        <div class="todo-sub-title markdown-inline">${renderMarkdownInline(todo.Title)}</div>
+        ${todo.Detail && !todo.Done ? `<div class="todo-sub-detail markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail)}</div>` : ""}
       </div>
       <div class="todo-sub-tools">
         <button class="todo-tool-link" data-action="edit" data-id="${todo.ID}" type="button">${t("todo.edit", "编辑")}</button>
@@ -407,8 +408,8 @@ function parentTodoCard(todo, subs, collapsed) {
       <div class="todo-main">
         <button class="check-btn ${todo.Done ? "done" : ""}" data-action="toggle" data-id="${todo.ID}" data-sub-open="${openSubs}" title="${todo.Done ? t("todo.restore", "Restore") : t("todo.complete", "Complete")}" type="button">${todo.Done ? "✓" : ""}</button>
         <div class="todo-copy">
-          <div class="todo-title"><strong>${escapeHtml(todo.Title)}</strong></div>
-          ${todo.Detail && !todo.Done ? `<div class="todo-detail">${escapeHtml(todo.Detail)}</div>` : ""}
+          <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(todo.Title)}</strong></div>
+          ${todo.Detail && !todo.Done ? `<div class="todo-detail markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail)}</div>` : ""}
         </div>
       </div>
       <div class="todo-tools">
@@ -900,13 +901,13 @@ function showTodoDetail(id) {
         <span class="priority-tag ${priority.cls}">${priority.emoji} ${priority.label}</span>
         <button class="icon-only" data-detail-close type="button">${icon("close", 14)}</button>
       </header>
-      <h2>${escapeHtml(todo.Title ?? todo.title ?? "")}</h2>
+      <h2 class="markdown-inline">${renderMarkdownInline(todo.Title ?? todo.title ?? "")}</h2>
       <div class="todo-detail-dialog-meta">
         <span>${escapeHtml(scheduleText(todo))}</span>
         ${todo.Done ? `<span>${escapeHtml(doneTooltip(todo))}</span>` : ""}
         ${reminderLabel(todo) ? `<span>${escapeHtml(reminderLabel(todo))}</span>` : ""}
       </div>
-      <p>${detail ? escapeHtml(detail) : escapeHtml(t("editor.detail_ph", "Notes (optional)"))}</p>
+      <div class="markdown-block todo-detail-preview">${detail ? renderMarkdownBlock(detail) : `<p>${escapeHtml(t("editor.detail_ph", "Notes (optional)"))}</p>`}</div>
       <footer>
         <button class="cancel-btn" data-detail-close type="button">${t("settings.cancel", "Cancel")}</button>
         <button class="outline-btn" data-detail-edit type="button">${t("todo.edit", "编辑")}</button>

@@ -1,6 +1,7 @@
 import {call, installFirstClickBridge, windowAction} from "./api.js";
 import {icon} from "./icons.js";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
+import {renderMarkdownInline} from "./markdown.mjs";
 
 installFirstClickBridge("reminder");
 
@@ -31,8 +32,8 @@ function render() {
       <article class="reminder-card">
         <div class="reminder-mark">${icon("bell", 18)}</div>
         <div class="reminder-copy">
-          <strong>${escapeHtml(title)}</strong>
-          <span>${escapeHtml(body)}</span>
+          <strong class="markdown-inline">${renderMarkdownInline(title)}</strong>
+          <span class="markdown-inline">${renderMarkdownInline(body)}</span>
         </div>
         <div class="reminder-actions">
           <button class="reminder-open" type="button" data-action="open-main" data-todo-id="${todoID}">查看待办</button>
