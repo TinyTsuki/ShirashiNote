@@ -1,107 +1,192 @@
+import {computeMasonryLayout, createFrameBatcher} from "./masonry_layout.mjs";
+
 const resizeObservers = new WeakMap();
+const layoutControllers = new WeakMap();
 
 function collectItems(host, itemSelector) {
-    const items = [];
-    host.querySelectorAll(".masonry-column").forEach((column) => {
-        [...column.children].forEach((node) => items.push(node));
-    });
-    if (!items.length) {
-        host.querySelectorAll(itemSelector).forEach((node) => items.push(node));
-    }
-    return items;
+    const columns = [...host.querySelectorAll(":scope > .masonry-column")];
+    if (columns.length) return columns.flatMap((column) => [...column.children]);
+    return [...host.querySelectorAll(itemSelector)];
 }
 
-function itemTodoKey(item) {
+function itemTodoKey(item, index) {
     const id = item.dataset?.todoId
         || item.getAttribute?.("data-todo-id")
         || item.querySelector?.("[data-todo-id]")?.dataset?.todoId
         || item.querySelector?.("[data-todo-id]")?.getAttribute?.("data-todo-id");
-    const folded = item.classList.contains("subs-collapsed")
-        || item.querySelector?.(".todo-parent.subs-collapsed, .todo-card.subs-collapsed");
-    return `${id}:${folded ? "c" : "e"}`;
+    return String(id || `index:${index}`);
 }
 
-function masonrySignature(host, items, colCount) {
-    const ids = items.map((item) => itemTodoKey(item)).join("|");
-    return `${colCount}:${Math.round(host.clientWidth)}:${ids}`;
-}
-
-/** 按列高最短分配卡片，实现砌体瀑布流 */
-export function applyMasonry(host, options = {}) {
-    if (!host) return;
-    const itemSelector = options.itemSelector || ":scope > .todo-group";
-    const gap = Number(options.gap ?? 10);
-    const minColWidth = Number(options.minColWidth ?? 300);
-
-    if (host.querySelector(":scope > .empty-state")) {
-        host.classList.remove("masonry-active");
-        host.dataset.masonrySig = "";
-        return;
-    }
-
-    const items = collectItems(host, itemSelector);
-    if (!items.length) {
-        host.classList.remove("masonry-active");
-        host.dataset.masonrySig = "";
-        return;
-    }
-
-    const width = host.clientWidth;
-    if (width <= 0) return;
-
-    const colCount = Math.max(1, Math.floor((width + gap) / (minColWidth + gap)));
-    const signature = masonrySignature(host, items, colCount);
-    if (host.dataset.masonrySig === signature && host.classList.contains("masonry-active")) {
-        return;
-    }
-    const colWidth = (width - gap * (colCount - 1)) / colCount;
-    const buckets = Array.from({length: colCount}, () => []);
-    const heights = Array(colCount).fill(0);
-
-    host.replaceChildren(...items);
-    items.forEach((item) => {
-        item.style.width = `${colWidth}px`;
+function itemPositions(host, itemSelector) {
+    const positions = new Map();
+    collectItems(host, itemSelector).forEach((item, index) => {
+        const rect = item.getBoundingClientRect();
+        positions.set(itemTodoKey(item, index), {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+        });
     });
+    return positions;
+}
+
+function prefersReducedMotion() {
+    return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+}
+
+function animatePosition(item, from, to, options, isNew) {
+    if (prefersReducedMotion() || typeof item.animate !== "function") return;
+    const duration = Math.max(0, Number(options.duration ?? 200));
+    if (duration <= 0) return;
+
+    item.getAnimations?.().forEach((animation) => animation.cancel());
+    let keyframes;
+    if (from) {
+        const deltaX = from.left - to.left;
+        const deltaY = from.top - to.top;
+        if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) return;
+        keyframes = [
+            {transform: `translate(${deltaX}px, ${deltaY}px)`},
+            {transform: "translate(0, 0)"},
+        ];
+    } else if (isNew) {
+        keyframes = [
+            {opacity: 0, transform: "translateY(6px) scale(.99)"},
+            {opacity: 1, transform: "translateY(0) scale(1)"},
+        ];
+    } else {
+        return;
+    }
+
+    const animation = item.animate(keyframes, {
+        duration,
+        easing: "cubic-bezier(.2,.8,.2,1)",
+        fill: "both",
+    });
+    animation.finished.catch(() => {}).finally(() => animation.cancel());
+}
+
+function clearLayout(host, items) {
+    host.classList.remove("masonry-active");
+    host.style.height = "";
+    delete host.dataset.masonryColumns;
     items.forEach((item) => {
-        const h = item.offsetHeight;
-        let idx = 0;
-        for (let i = 1; i < colCount; i++) {
-            if (heights[i] < heights[idx]) idx = i;
-        }
-        buckets[idx].push(item);
-        heights[idx] += h + gap;
+        item.style.position = "";
+        item.style.left = "";
+        item.style.top = "";
         item.style.width = "";
     });
-
-    host.replaceChildren();
-    host.classList.add("masonry-active");
-    buckets.forEach((bucket) => {
-        const column = document.createElement("div");
-        column.className = "masonry-column";
-        bucket.forEach((item) => column.appendChild(item));
-        host.appendChild(column);
-    });
-    host.dataset.masonrySig = signature;
 }
 
-export function scheduleMasonry(host, options = {}) {
+function controllerFor(host) {
+    let controller = layoutControllers.get(host);
+    if (controller) return controller;
+    controller = {
+        options: {},
+        snapshot: undefined,
+        batcher: createFrameBatcher(
+            (callback) => requestAnimationFrame(callback),
+            (handle) => cancelAnimationFrame(handle),
+        ),
+    };
+    layoutControllers.set(host, controller);
+    return controller;
+}
+
+/** 在完整重绘前保存卡片当前可见位置，供新 DOM 执行 FLIP。 */
+export function captureMasonrySnapshot(host, options = {}) {
+    if (!host) return null;
+    const itemSelector = options.itemSelector || ":scope > .todo-group";
+    const positions = itemPositions(host, itemSelector);
+    return positions.size ? positions : null;
+}
+
+/** 对一个已经合并完成的界面状态执行一次批量测量和布局。 */
+export function applyMasonry(host, options = {}, snapshot) {
     if (!host) return;
-    requestAnimationFrame(() => {
-        applyMasonry(host, options);
+    const itemSelector = options.itemSelector || ":scope > .todo-group";
+    const gap = Math.max(0, Number(options.gap ?? 10));
+    const minColumnWidth = Math.max(1, Number(options.minColWidth ?? 300));
+    const items = collectItems(host, itemSelector);
+
+    if (host.querySelector(":scope > .empty-state") || !items.length) {
+        clearLayout(host, items);
+        return;
+    }
+    const containerWidth = host.clientWidth;
+    if (containerWidth <= 0) return;
+
+    const previousPositions = snapshot instanceof Map
+        ? snapshot
+        : host.classList.contains("masonry-active")
+            ? itemPositions(host, itemSelector)
+            : null;
+
+    if (host.querySelector(":scope > .masonry-column")) host.replaceChildren(...items);
+    const sizing = computeMasonryLayout({
+        containerWidth,
+        minColumnWidth,
+        gap,
+        items: items.map((item, index) => ({key: itemTodoKey(item, index), height: 0})),
+    });
+
+    items.forEach((item) => {
+        item.getAnimations?.().forEach((animation) => animation.cancel());
+        item.style.position = "absolute";
+        item.style.width = `${sizing.columnWidth}px`;
+    });
+    options.prepareMeasure?.(host);
+
+    const measured = items.map((item, index) => ({
+        key: itemTodoKey(item, index),
+        height: item.offsetHeight,
+    }));
+    const layout = computeMasonryLayout({containerWidth, minColumnWidth, gap, items: measured});
+
+    host.classList.add("masonry-active");
+    host.style.height = `${Math.ceil(layout.containerHeight)}px`;
+    host.dataset.masonryColumns = String(layout.columnCount);
+    layout.items.forEach((position, index) => {
+        const item = items[index];
+        item.style.left = `${position.x}px`;
+        item.style.top = `${position.y}px`;
+        item.style.width = `${position.width}px`;
+    });
+
+    options.beforeAnimate?.({host, layout});
+    const hostRect = host.getBoundingClientRect();
+    const hasSnapshot = snapshot instanceof Map;
+    layout.items.forEach((position, index) => {
+        const item = items[index];
+        const target = {left: hostRect.left + position.x, top: hostRect.top + position.y};
+        const previous = previousPositions?.get(position.key);
+        animatePosition(item, previous, target, options, hasSnapshot && !previous);
+    });
+    options.afterLayout?.({host, layout});
+}
+
+export function scheduleMasonry(host, options = {}, snapshot) {
+    if (!host) return;
+    const controller = controllerFor(host);
+    controller.options = options;
+    if (snapshot instanceof Map) controller.snapshot = snapshot;
+    controller.batcher.schedule(() => {
+        const nextSnapshot = controller.snapshot;
+        controller.snapshot = undefined;
+        applyMasonry(host, controller.options, nextSnapshot);
     });
 }
 
 export function bindMasonryResize(host, options = {}) {
     if (!host || resizeObservers.has(host)) return;
-    let timer = 0;
-    let lastWidth = 0;
-    const ro = new ResizeObserver(() => {
-        const width = host.clientWidth;
+    let lastWidth = Math.round(host.clientWidth);
+    const observer = new ResizeObserver((entries) => {
+        const width = Math.round(entries[0]?.contentRect?.width ?? host.clientWidth);
         if (Math.abs(width - lastWidth) < 2) return;
         lastWidth = width;
-        clearTimeout(timer);
-        timer = setTimeout(() => scheduleMasonry(host, options), 80);
+        scheduleMasonry(host, options);
     });
-    ro.observe(host);
-    resizeObservers.set(host, ro);
+    observer.observe(host);
+    resizeObservers.set(host, observer);
 }

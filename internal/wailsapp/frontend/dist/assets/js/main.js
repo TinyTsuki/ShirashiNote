@@ -15,7 +15,7 @@ import {
 } from "./api.js";
 import {icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
-import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
+import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {shouldOpenStickyFromDrag} from "./dragout.mjs";
 import {applyStoredTheme, currentThemeId, setThemeId, themeGroups, themes, watchThemeChanges} from "./themes.js";
@@ -69,6 +69,10 @@ const navBottom = [
 function render(options = {}) {
     const scroll = document.querySelector(".scroll-area");
     const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
+    const masonrySnapshot = captureMasonrySnapshot(
+        document.querySelector(".scroll-area .todo-list.masonry-list"),
+        mainMasonryOptions,
+    );
     applyStoredTheme();
     applyI18n(state.i18n);
     state.themeId = currentThemeId();
@@ -100,16 +104,7 @@ function render(options = {}) {
     bindEvents();
     bindWindowResizeHandles();
     syncTodoTooltips();
-    layoutMainTodoMasonry();
-    requestAnimationFrame(() => requestAnimationFrame(() => syncDetailDisclosures()));
-    if (options.preserveScroll) {
-        const nextScroll = document.querySelector(".scroll-area");
-        if (nextScroll) {
-            requestAnimationFrame(() => {
-                nextScroll.scrollTop = scrollTop;
-            });
-        }
-    }
+    layoutMainTodoMasonry(masonrySnapshot, options.preserveScroll ? scrollTop : null);
     if (options.focusSearch) {
         requestAnimationFrame(() => {
             const input = document.querySelector("#todoSearch");
@@ -124,12 +119,20 @@ const mainMasonryOptions = {
     minColWidth: 300,
     gap: 10,
     itemSelector: ":scope > .todo-group",
+    prepareMeasure: syncDetailDisclosures,
 };
 
-function layoutMainTodoMasonry() {
+function layoutMainTodoMasonry(snapshot, scrollTop = null) {
     const list = document.querySelector(".scroll-area .todo-list.masonry-list");
     if (!list) return;
-    scheduleMasonry(list, mainMasonryOptions);
+    const options = scrollTop === null ? mainMasonryOptions : {
+        ...mainMasonryOptions,
+        beforeAnimate: () => {
+            const scroll = document.querySelector(".scroll-area");
+            if (scroll) scroll.scrollTop = scrollTop;
+        },
+    };
+    scheduleMasonry(list, options, snapshot);
     bindMasonryResize(list, mainMasonryOptions);
 }
 
@@ -452,11 +455,17 @@ function todoDetailDisclosure(todo, className) {
 }
 
 function syncDetailDisclosures(root = document) {
-    root.querySelectorAll("[data-detail-disclosure]").forEach((shell) => {
+    const states = [...root.querySelectorAll("[data-detail-disclosure]")].map((shell) => {
         const body = shell.querySelector(".todo-detail-body");
         const button = shell.querySelector(".todo-detail-toggle");
-        if (!body || !button) return;
-        button.hidden = !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight);
+        if (!body || !button) return null;
+        return {
+            button,
+            hidden: !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight),
+        };
+    });
+    states.forEach((state) => {
+        if (state) state.button.hidden = state.hidden;
     });
 }
 

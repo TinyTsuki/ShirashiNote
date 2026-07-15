@@ -1,7 +1,7 @@
 import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
-import {bindMasonryResize, scheduleMasonry} from "./masonry.js";
+import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {detailNeedsToggle} from "./view_state.mjs";
@@ -54,6 +54,10 @@ function dockCountCaptionHtml(count) {
 }
 
 function render() {
+    const masonrySnapshot = captureMasonrySnapshot(
+        document.querySelector(".dock-list.masonry-list"),
+        dockMasonryOptions,
+    );
     document.documentElement.classList.toggle("dock-folded", folded);
     applyStoredTheme();
     applyI18n(i18n);
@@ -101,8 +105,7 @@ function render() {
     document.querySelector("#throughBtn")?.addEventListener("click", () => toggleThrough());
     document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
     document.querySelectorAll("[data-dock-fold]").forEach((btn) => btn.addEventListener("click", handleDockFold));
-    layoutDockTodoMasonry();
-    requestAnimationFrame(() => requestAnimationFrame(() => syncDockDetailDisclosures()));
+    layoutDockTodoMasonry(masonrySnapshot);
     bindDockShellResize();
 }
 
@@ -110,13 +113,18 @@ const dockMasonryOptions = {
     minColWidth: 200,
     gap: 8,
     itemSelector: ":scope > .dock-todo-group",
+    prepareMeasure: syncDockDetailDisclosures,
+    afterLayout: refreshDockHitArea,
 };
 
-function layoutDockTodoMasonry() {
+function layoutDockTodoMasonry(snapshot) {
     const list = document.querySelector(".dock-list.masonry-list");
     if (!list) return;
-    scheduleMasonry(list, dockMasonryOptions);
+    scheduleMasonry(list, dockMasonryOptions, snapshot);
     bindMasonryResize(list, dockMasonryOptions);
+}
+
+function refreshDockHitArea() {
     call("RefreshWindowHitArea", "taskdock").catch(() => {
     });
 }
@@ -125,12 +133,12 @@ function bindDockShellResize() {
     const shell = document.querySelector(".dock-window");
     if (!shell || shell.dataset.resizeBound === "1") return;
     shell.dataset.resizeBound = "1";
-    let timer = 0;
-    const ro = new ResizeObserver(() => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-            layoutDockTodoMasonry();
-        }, 80);
+    let lastWidth = Math.round(shell.clientWidth);
+    const ro = new ResizeObserver((entries) => {
+        const width = Math.round(entries[0]?.contentRect?.width ?? shell.clientWidth);
+        if (Math.abs(width - lastWidth) < 2) return;
+        lastWidth = width;
+        layoutDockTodoMasonry();
     });
     ro.observe(shell);
 }
@@ -317,12 +325,18 @@ function dockDetailDisclosure(todo, detail, className) {
     </div>`;
 }
 
-function syncDockDetailDisclosures() {
-    document.querySelectorAll("[data-detail-disclosure]").forEach((shell) => {
+function syncDockDetailDisclosures(root = document) {
+    const states = [...root.querySelectorAll("[data-detail-disclosure]")].map((shell) => {
         const body = shell.querySelector(".todo-detail-body");
         const button = shell.querySelector(".todo-detail-toggle");
-        if (!body || !button) return;
-        button.hidden = !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight);
+        if (!body || !button) return null;
+        return {
+            button,
+            hidden: !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight),
+        };
+    });
+    states.forEach((state) => {
+        if (state) state.button.hidden = state.hidden;
     });
 }
 
@@ -480,7 +494,6 @@ window.addEventListener("shirashi-settings-change", () => reloadState().catch(()
 }));
 window.addEventListener("shirashi-todos-change", () => reloadState().catch(() => {
 }));
-window.addEventListener("resize", () => requestAnimationFrame(() => syncDockDetailDisclosures()));
 watchThemeChanges(() => render());
 renderBoot();
 reloadState().catch((err) => {

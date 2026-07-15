@@ -670,35 +670,22 @@ button:disabled {
 .todo-list.masonry-list,
 .dock-list.masonry-list {
     display: block;
+    position: relative;
     width: 100%;
 }
 
-.todo-list.masonry-list.masonry-active {
-    align-items: flex-start;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 10px;
-}
-
+.todo-list.masonry-list.masonry-active,
 .dock-list.masonry-list.masonry-active {
-    align-items: flex-start;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 8px;
+    display: block;
+    position: relative;
 }
 
-.masonry-column {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
-}
-
-.dock-list.masonry-active .masonry-column {
-    gap: 8px;
+.todo-list.masonry-list.masonry-active > .todo-group,
+.dock-list.masonry-list.masonry-active > .dock-todo-group {
+    box-sizing: border-box;
+    margin: 0;
+    position: absolute;
+    will-change: left, top, transform;
 }
 
 .todo-list > .empty-state,
@@ -2195,6 +2182,13 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
     padding: 26px 24px 22px;
     width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .todo-list.masonry-list.masonry-active > .todo-group,
+    .dock-list.masonry-list.masonry-active > .dock-todo-group {
+        will-change: auto;
+    }
 }
 
 .editor-scroll {
