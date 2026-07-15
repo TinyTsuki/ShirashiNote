@@ -1485,6 +1485,38 @@ button:disabled {
     padding: 8px 14px;
 }
 
+.notification-test-line {
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+}
+
+.notification-test-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.settings-secondary-btn {
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--card-border));
+    border-radius: var(--radius-sm);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 12px;
+}
+
+.settings-secondary-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.notification-test-status {
+    color: var(--muted) !important;
+    min-height: 1em;
+}
+
 .editor-window .titlebar,
 .settings-window .titlebar {
     background: var(--panel);

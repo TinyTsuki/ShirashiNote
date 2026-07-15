@@ -80,6 +80,13 @@ function generalTab() {
       <div class="setting-line"><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
       <div class="setting-line"><input class="check-input" type="checkbox" id="autostart" ${autostart ? "checked" : ""}/><label for="autostart">${t("settings.autostart", "Launch at login")}</label></div>
       <div class="setting-line"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><label for="notify">${t("settings.notify_desktop", "System notifications")}</label></div>
+      <div class="setting-line notification-test-line">
+        <span>${t("settings.notification_test_hint", "Send a test notification to check the Windows notification path.")}</span>
+        <div class="notification-test-actions">
+          <button class="settings-secondary-btn" data-settings-action="test-notification" type="button">${t("settings.notification_test", "Test system notification")}</button>
+          <span class="notification-test-status" aria-live="polite"></span>
+        </div>
+      </div>
       <div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
         <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
         <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
@@ -160,11 +167,28 @@ function bindEvents() {
     document.querySelector("#overlayBackdropMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
     document.querySelector("[data-settings-action='reset']")?.addEventListener("click", resetGeneralSettings);
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
         updateRangeLabel(event);
         persistFromForm();
     }));
+}
+
+async function testSystemNotification(event) {
+    const button = event.currentTarget;
+    const status = document.querySelector(".notification-test-status");
+    button.disabled = true;
+    if (status) status.textContent = t("settings.notification_testing", "Sending…");
+    try {
+        await callWithTimeout("TestNotification", 5000);
+        if (status) status.textContent = t("settings.notification_test_sent", "Test notification submitted");
+    } catch (error) {
+        if (status) status.textContent = t("settings.notification_test_failed", "Failed; check the logs");
+        console.error("test system notification failed", error);
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function settingValue(source, pascalKey, snakeKey, fallback) {
