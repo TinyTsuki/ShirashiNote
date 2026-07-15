@@ -417,6 +417,10 @@ export function normalizeReminderRules(todo) {
         desktop: rule.Desktop ?? rule.desktop ?? true,
         Dialog: rule.Dialog ?? rule.dialog ?? false,
         dialog: rule.Dialog ?? rule.dialog ?? false,
+        Enabled: rule.Enabled ?? rule.enabled ?? true,
+        enabled: rule.Enabled ?? rule.enabled ?? true,
+        FiredAt: firstScheduleValue(rule.FiredAt, rule.fired_at),
+        fired_at: firstScheduleValue(rule.FiredAt, rule.fired_at),
         NextAt: firstScheduleValue(rule.NextAt, rule.next_at),
         next_at: firstScheduleValue(rule.NextAt, rule.next_at),
     })).filter((rule) => rule.Kind && rule.Kind !== "none") : [];
@@ -439,6 +443,10 @@ export function normalizeReminderRules(todo) {
                 desktop,
                 Dialog: dialog,
                 dialog,
+                Enabled: true,
+                enabled: true,
+                FiredAt: "",
+                fired_at: "",
                 NextAt: firstScheduleValue(todo?.NextReminderAt, todo?.next_reminder_at),
                 next_at: firstScheduleValue(todo?.NextReminderAt, todo?.next_reminder_at),
             });
@@ -629,6 +637,8 @@ export function todoSavePayload(todo) {
             offset_mins: Number(rule.OffsetMins ?? 0),
             desktop: rule.Desktop ?? true,
             dialog: rule.Dialog ?? false,
+            enabled: rule.Enabled ?? true,
+            fired_at: firstScheduleValue(rule.FiredAt, rule.fired_at),
         })),
     };
 }

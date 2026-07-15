@@ -1987,14 +1987,17 @@ button:disabled {
 
 .notice-rules {
     display: grid;
-    gap: 8px;
+    gap: 10px;
 }
 
 .notice-rule {
-    align-items: center;
+    background: color-mix(in srgb, var(--card, var(--bg)) 88%, var(--panel));
+    border: 1px solid var(--card-border, var(--line));
+    border-radius: var(--radius-md);
     display: grid;
-    gap: 8px;
-    grid-template-columns: minmax(118px, 1.2fr) 64px minmax(72px, 0.8fr) auto minmax(112px, 1fr) 28px;
+    gap: 10px;
+    padding: 11px 12px;
+    transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
 }
 
 .notice-line input {
@@ -2002,8 +2005,110 @@ button:disabled {
     text-align: center;
 }
 
-.notice-rule input {
+.notice-rule input:not(.reminder-enabled) {
     text-align: center;
+}
+
+.notice-rule.disabled {
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    opacity: 0.78;
+}
+
+.reminder-rule-head,
+.reminder-rule-foot {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+}
+
+.reminder-enable-control {
+    align-items: center;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 8px;
+    min-width: 0;
+}
+
+.reminder-enabled {
+    border: 0;
+    height: 1px;
+    margin: 0;
+    min-height: 0 !important;
+    opacity: 0;
+    padding: 0;
+    pointer-events: none;
+    position: absolute;
+    width: 1px;
+}
+
+.reminder-switch-track {
+    background: color-mix(in srgb, var(--muted) 32%, transparent);
+    border: 1px solid color-mix(in srgb, var(--muted) 42%, transparent);
+    border-radius: 999px;
+    display: inline-flex;
+    flex: 0 0 auto;
+    height: 20px;
+    padding: 2px;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+    width: 36px;
+}
+
+.reminder-switch-track > span {
+    background: var(--card, #fff);
+    border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+    height: 14px;
+    transform: translateX(0);
+    transition: transform 0.16s ease;
+    width: 14px;
+}
+
+.reminder-enabled:checked + .reminder-switch-track {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.reminder-enabled:checked + .reminder-switch-track > span {
+    transform: translateX(16px);
+}
+
+.reminder-state-badge {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reminder-state-badge.fired {
+    color: color-mix(in srgb, var(--accent) 72%, var(--text));
+}
+
+.reminder-rule-time {
+    align-items: center;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(118px, 1.2fr) 64px minmax(72px, 0.8fr) auto;
+}
+
+.reminder-rule-time :disabled,
+.reminder-rule-foot :disabled {
+    cursor: not-allowed;
+}
+
+.reminder-rule-phrase,
+.reminder-rule-foot > span {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.reminder-panel-hint {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.55;
+    margin: -2px 0 2px;
 }
 
 .reminder-channels {
@@ -2398,11 +2503,11 @@ button:disabled {
         flex-shrink: 0;
     }
 
-    .notice-rule {
-        grid-template-columns: 1fr 56px 74px minmax(96px, 1fr) 28px;
+    .reminder-rule-time {
+        grid-template-columns: minmax(108px, 1fr) 56px 74px;
     }
 
-    .notice-rule > span {
+    .reminder-rule-phrase {
         display: none;
     }
 

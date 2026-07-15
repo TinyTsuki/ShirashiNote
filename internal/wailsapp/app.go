@@ -1743,7 +1743,7 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 	normalizeAllDayBounds(&td)
 	model.SyncReminderRules(&td)
 	for _, rule := range td.ReminderRules {
-		if rule.Kind == model.ReminderNone {
+		if !rule.Enabled || rule.Kind == model.ReminderNone {
 			continue
 		}
 		if (rule.Kind == model.ReminderBeforeStart || rule.Kind == model.ReminderAfterStart) && td.DueAt == nil {

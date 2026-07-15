@@ -160,6 +160,8 @@ function defaultReminderRule() {
         OffsetMins: 15,
         Desktop: true,
         Dialog: true,
+        Enabled: true,
+        FiredAt: "",
     };
 }
 
@@ -173,25 +175,45 @@ function reminderRuleMarkup(rule, index) {
     const offset = reminderOffsetParts(rule.OffsetMins);
     const desktop = rule.Desktop !== false;
     const dialog = Boolean(rule.Dialog);
-    return `<div class="notice-rule" data-reminder-index="${index}">
-      <select class="reminder-kind" aria-label="${t("editor.remind", "Reminder")}">
+    const enabled = rule.Enabled !== false;
+    const fired = Boolean(rule.FiredAt || rule.fired_at);
+    const status = fired && !enabled
+        ? t("editor.remind_auto_closed", "已提醒并自动关闭")
+        : enabled
+            ? t("editor.remind_enabled", "已启用")
+            : t("editor.remind_disabled", "已关闭");
+    const disabled = enabled ? "" : "disabled";
+    return `<div class="notice-rule ${enabled ? "enabled" : "disabled"}" data-reminder-index="${index}">
+      <div class="reminder-rule-head">
+        <label class="reminder-enable-control">
+          <input class="reminder-enabled" data-reminder-enable="${index}" type="checkbox" ${enabled ? "checked" : ""}/>
+          <span class="reminder-switch-track"><span></span></span>
+          <span class="reminder-state-badge ${fired && !enabled ? "fired" : ""}">${status}</span>
+        </label>
+        <button type="button" class="notice-remove-btn" data-reminder-remove="${index}" title="${t("editor.remind_remove", "Remove")}">${icon("close", 12)}</button>
+      </div>
+      <div class="reminder-rule-time">
+      <select class="reminder-kind" aria-label="${t("editor.remind", "Reminder")}" ${disabled}>
         <option value="before_start" ${rule.Kind === "before_start" ? "selected" : ""}>${t("editor.remind.before_start", "Before start")}</option>
         <option value="after_start" ${rule.Kind === "after_start" ? "selected" : ""}>${t("editor.remind.after_start", "After start")}</option>
         <option value="before_end" ${rule.Kind === "before_end" ? "selected" : ""}>${t("editor.remind.before_end", "Before end")}</option>
         <option value="after_end" ${rule.Kind === "after_end" ? "selected" : ""}>${t("editor.remind.after_end", "After end")}</option>
       </select>
-      <input class="reminder-offset" type="number" min="0" max="10080" value="${offset.value || 0}" aria-label="${t("editor.remind_offset", "Offset")}"/>
-      <select class="reminder-unit" aria-label="${t("editor.remind_unit", "Unit")}">
+      <input class="reminder-offset" type="number" min="0" max="10080" value="${offset.value || 0}" aria-label="${t("editor.remind_offset", "Offset")}" ${disabled}/>
+      <select class="reminder-unit" aria-label="${t("editor.remind_unit", "Unit")}" ${disabled}>
         <option value="mins" ${offset.unit === "mins" ? "selected" : ""}>${t("time.minutes", "minutes")}</option>
         <option value="hours" ${offset.unit === "hours" ? "selected" : ""}>${t("time.hours", "hours")}</option>
         <option value="days" ${offset.unit === "days" ? "selected" : ""}>${t("time.days", "days")}</option>
       </select>
-      <span>${t("editor.remind_send", "send reminder")}</span>
-      <div class="reminder-channels" aria-label="${t("editor.remind_via", "Reminder method")}">
-        <label><input class="reminder-desktop" type="checkbox" ${desktop ? "checked" : ""}/><span>${t("editor.remind_system", "系统")}</span></label>
-        <label><input class="reminder-dialog" type="checkbox" ${dialog ? "checked" : ""}/><span>${t("editor.remind_popup", "弹窗")}</span></label>
+      <span class="reminder-rule-phrase">${t("editor.remind_send", "send reminder")}</span>
       </div>
-      <button type="button" class="notice-remove-btn" data-reminder-remove="${index}" title="${t("editor.remind_remove", "Remove")}">${icon("close", 12)}</button>
+      <div class="reminder-rule-foot">
+      <span>${t("editor.remind_via", "Reminder method")}</span>
+      <div class="reminder-channels" aria-label="${t("editor.remind_via", "Reminder method")}">
+        <label><input class="reminder-desktop" type="checkbox" ${desktop ? "checked" : ""} ${disabled}/><span>${t("editor.remind_system", "系统")}</span></label>
+        <label><input class="reminder-dialog" type="checkbox" ${dialog ? "checked" : ""} ${disabled}/><span>${t("editor.remind_popup", "弹窗")}</span></label>
+      </div>
+      </div>
     </div>`;
 }
 
@@ -223,6 +245,7 @@ function panelMarkup(panel) {
       <span class="panel-caption-label">${icon("bell", 12)} ${t("editor.remind", "Reminder")}</span>
       <button type="button" class="notice-add-btn" data-reminder-add>${icon("plus", 12)} ${t("editor.remind_add", "Add")}</button>
     </div>
+    <div class="reminder-panel-hint">${t("editor.remind_auto_close_hint", "提醒送达后会保留记录，并自动关闭开关。")}</div>
     <div class="notice-rules">${rules.map(reminderRuleMarkup).join("")}</div>
   </div>`;
     }
@@ -279,6 +302,11 @@ function bindEvents() {
     document.querySelector("#endAt")?.addEventListener("input", onScheduleFieldInput);
     bindReminderAction(document.querySelector("[data-reminder-add]"), addReminderRule);
     document.querySelectorAll("[data-reminder-remove]").forEach((btn) => bindReminderAction(btn, () => removeReminderRule(Number(btn.dataset.reminderRemove))));
+    document.querySelectorAll("[data-reminder-enable]").forEach((input) => input.addEventListener("change", () => {
+        syncBaseFields();
+        todo.ReminderRules = readReminderRulesFromDOM();
+        render({preserveScroll: true, skipSync: true});
+    }));
     document.querySelector("#editorForm").addEventListener("submit", save);
     document.querySelector("[data-action='close']").addEventListener("click", () => windowAction("Close"));
 }
@@ -375,6 +403,7 @@ function readReminderRulesFromDOM(skipIndex = -1) {
             const unit = el.querySelector(".reminder-unit")?.value || "mins";
             const desktop = Boolean(el.querySelector(".reminder-desktop")?.checked);
             const dialog = Boolean(el.querySelector(".reminder-dialog")?.checked);
+            const enabled = Boolean(el.querySelector(".reminder-enabled")?.checked);
             const existing = existingRules[Number(el.dataset.reminderIndex) || 0] || {};
             return {
                 ID: Number(existing.ID ?? existing.id ?? 0),
@@ -383,6 +412,8 @@ function readReminderRulesFromDOM(skipIndex = -1) {
                 OffsetMins: reminderOffsetMins(offset, unit),
                 Desktop: desktop || !dialog,
                 Dialog: dialog,
+                Enabled: enabled,
+                FiredAt: enabled ? "" : (existing.FiredAt ?? existing.fired_at ?? ""),
             };
         })
         .filter((rule) => rule && rule.Kind && rule.Kind !== "none");
