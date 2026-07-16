@@ -55,8 +55,13 @@ test("note disclosure controls share the subtask fold treatment", async () => {
     assert.match(main, /todoDetailDisclosure\(todo, "todo-detail", true\)/);
     assert.match(dock, /class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending/);
     const dockDisclosure = dock.slice(dock.indexOf("function dockDetailDisclosure"), dock.indexOf("function syncDockDetailDisclosures"));
-    assert.ok(dockDisclosure.indexOf("todo-detail-toggle") < dockDisclosure.indexOf("todo-detail-body"));
-    assert.match(css, /\.dock-list \.dock-detail-disclosure\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/s);
+    assert.doesNotMatch(dockDisclosure.slice(0, dockDisclosure.indexOf("function dockDetailToggle")), /todo-detail-toggle/);
+    assert.match(dockDisclosure, /class="sub-fold-btn todo-detail-toggle dock-detail-toggle"/);
+    assert.match(dockDisclosure, /title="\$\{escapeHtml\(actionText\)\}"/);
+    assert.doesNotMatch(dockDisclosure, /<span>\$\{escapeHtml\(actionText\)\}<\/span>/);
+    assert.match(dock, /class="todo-boundary-control dock-boundary-controls">[\s\S]*?todo-complete-button[\s\S]*?dockDetailToggle\(todo\)/);
+    assert.match(css, /\.dock-list \.dock-detail-disclosure\s*\{[^}]*display:\s*block/s);
+    assert.match(css, /\.dock-list \.dock-boundary-controls > \.dock-detail-toggle\s*\{[^}]*position:\s*absolute[^}]*top:\s*calc\(50% \+ 11px\)/s);
     assert.match(css, /\.dock-list \.dock-detail-disclosure\.detail-toggle-hidden\s*\{[^}]*display:\s*block/s);
 });
 

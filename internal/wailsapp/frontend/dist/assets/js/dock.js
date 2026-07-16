@@ -265,11 +265,13 @@ function dockSubRow(todo) {
     const title = todo.Title ?? todo.title ?? "";
     const detail = String(todo.Detail ?? todo.detail ?? "").trim();
     const itemColor = todo.ItemColor || todo.item_color || "";
+    const detailBlock = detail ? dockDetailDisclosure(todo, detail, "dock-sub-detail") : "";
     return `<div class="dock-sub-row todo-boundary-layout ${detail ? "has-note" : "no-note"}" data-todo-id="${todo.ID ?? todo.id}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
-      <div class="todo-boundary-control">
+      <div class="todo-boundary-control dock-boundary-controls">
         <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="0" type="button">${icon("check", 12)}</button>
+        ${detail ? dockDetailToggle(todo) : ""}
       </div>
-      <div class="dock-sub-copy"><span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>${detail ? dockDetailDisclosure(todo, detail, "dock-sub-detail") : ""}</div>
+      <div class="dock-sub-copy"><span class="dock-sub-title markdown-inline">${renderMarkdownInline(title)}</span>${detailBlock}</div>
     </div>`;
 }
 
@@ -302,8 +304,9 @@ function dockTodoCard(todo, subs, collapsed) {
     const holidayTag = holidayKey && holidayDate ? `<button class="todo-badge holiday dock-source-tag" data-dock-action="holiday-source" data-holiday-key="${escapeHtml(holidayKey)}" data-holiday-date="${escapeHtml(holidayDate)}" type="button">${icon("gift", 12)} ${escapeHtml(holidayName)}</button>` : "";
     return `<article class="todo-card todo-parent ${subs.length ? "has-subs" : ""} ${collapsed ? "subs-collapsed" : ""}" style="${itemColor ? `--item-color:${itemColor};` : ""}">
     <div class="dock-card-head todo-boundary-layout ${hasNote ? "has-note" : "no-note"}">
-      <div class="todo-boundary-control">
+      <div class="todo-boundary-control dock-boundary-controls">
         <button class="todo-complete-button" data-dock-action="toggle" data-id="${todo.ID ?? todo.id}" data-sub-open="${subOpen}" title="${t("todo.complete", "Complete")}" type="button">${icon("check", 14)}</button>
+        ${detailText ? dockDetailToggle(todo) : ""}
       </div>
       <div class="todo-copy">
         <div class="todo-title-row">
@@ -327,20 +330,24 @@ function dockTodoCard(todo, subs, collapsed) {
 function dockDetailDisclosure(todo, detail, className) {
     const id = Number(todo.ID ?? todo.id ?? 0);
     const expanded = expandedDetails.has(id);
-    const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
-    return `<div class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending ${expanded ? "expanded" : ""}" data-detail-disclosure>
-      <button class="sub-fold-btn todo-detail-toggle" data-dock-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>
-        <span class="sub-fold-icon ${expanded ? "expanded" : ""}" aria-hidden="true">${icon("chevronRight", 12)}</span>
-        <span>${escapeHtml(actionText)}</span>
-      </button>
+    return `<div class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending ${expanded ? "expanded" : ""}" data-detail-disclosure data-detail-id="${id}">
       <div class="${className} todo-detail-body markdown-block markdown-compact">${renderMarkdownBlock(detail)}</div>
     </div>`;
+}
+
+function dockDetailToggle(todo) {
+    const id = Number(todo.ID ?? todo.id ?? 0);
+    const expanded = expandedDetails.has(id);
+    const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
+    return `<button class="sub-fold-btn todo-detail-toggle dock-detail-toggle" data-dock-action="toggle-detail" data-detail-toggle-id="${id}" data-id="${id}" type="button" aria-label="${escapeHtml(actionText)}" aria-expanded="${expanded}" title="${escapeHtml(actionText)}" hidden>
+      <span class="sub-fold-icon ${expanded ? "expanded" : ""}" aria-hidden="true">${icon("chevronRight", 12)}</span>
+    </button>`;
 }
 
 function syncDockDetailDisclosures(root = document) {
     const states = [...root.querySelectorAll("[data-detail-disclosure]")].map((shell) => {
         const body = shell.querySelector(".todo-detail-body");
-        const button = shell.querySelector(".todo-detail-toggle");
+        const button = root.querySelector(`[data-detail-toggle-id="${Number(shell.dataset.detailId || 0)}"]`);
         if (!body || !button) return null;
         return {
             shell,

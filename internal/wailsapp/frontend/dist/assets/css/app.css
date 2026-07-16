@@ -5899,10 +5899,7 @@ button.deadline {
 }
 
 .dock-list .dock-detail-disclosure {
-    align-items: start;
-    column-gap: 6px;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    display: block;
 }
 
 .dock-list .dock-detail-disclosure.detail-toggle-pending,
@@ -5910,12 +5907,27 @@ button.deadline {
     display: block;
 }
 
-.dock-list .dock-detail-disclosure > .todo-detail-toggle {
-    margin-top: 1px;
-}
-
 .dock-list .dock-detail-disclosure > .todo-detail-body {
     min-width: 0;
+}
+
+.dock-list .dock-boundary-controls {
+    position: relative;
+}
+
+.dock-list .dock-boundary-controls > .dock-detail-toggle {
+    height: 18px;
+    justify-content: center;
+    left: 50%;
+    padding: 0;
+    position: absolute;
+    top: calc(50% + 11px);
+    transform: translateX(-50%);
+    width: 18px;
+}
+
+.dock-list .dock-boundary-controls > .dock-detail-toggle .sub-fold-icon {
+    display: inline-flex;
 }
 
 .dock-list .todo-copy {
