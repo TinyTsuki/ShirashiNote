@@ -16,6 +16,8 @@ type SnapResult struct {
 	ScreenEdge SnapEdge
 	SnappedX   bool
 	SnappedY   bool
+	TargetX    int
+	TargetY    int
 }
 
 type Insets struct {
@@ -54,48 +56,50 @@ func ClampTopWithInset(current, work Rect, topInset int) Rect {
 }
 
 func snapMove(current, work Rect, targets []Rect, threshold, topInset int, clampTop bool) SnapResult {
-	result := SnapResult{Rect: current}
+	result := SnapResult{Rect: current, TargetX: -1, TargetY: -1}
 	if threshold <= 0 || current.Width <= 0 || current.Height <= 0 || work.Width <= 0 || work.Height <= 0 {
 		return result
 	}
 
 	bestX := threshold + 1
 	bestY := threshold + 1
-	considerX := func(position, distance int, edge SnapEdge) {
+	considerX := func(position, distance int, edge SnapEdge, target int) {
 		if distance > threshold || distance >= bestX || !fitsAxis(position, current.Width, work.X, work.Width) {
 			return
 		}
 		bestX = distance
 		result.Rect.X = position
 		result.SnappedX = true
+		result.TargetX = target
 		result.ScreenEdge &^= SnapEdgeLeft | SnapEdgeRight
 		result.ScreenEdge |= edge
 	}
 	topBoundary := work.Y - topInset
 	verticalAvailable := work.Height + topInset
-	considerY := func(position, distance int, edge SnapEdge) {
+	considerY := func(position, distance int, edge SnapEdge, target int) {
 		if distance > threshold || distance >= bestY || !fitsAxis(position, current.Height, topBoundary, verticalAvailable) {
 			return
 		}
 		bestY = distance
 		result.Rect.Y = position
 		result.SnappedY = true
+		result.TargetY = target
 		result.ScreenEdge &^= SnapEdgeTop | SnapEdgeBottom
 		result.ScreenEdge |= edge
 	}
 
 	workRight := work.X + work.Width
 	workBottom := work.Y + work.Height
-	considerX(work.X, abs(current.X-work.X), SnapEdgeLeft)
-	considerX(workRight-current.Width, abs(current.X+current.Width-workRight), SnapEdgeRight)
+	considerX(work.X, abs(current.X-work.X), SnapEdgeLeft, -1)
+	considerX(workRight-current.Width, abs(current.X+current.Width-workRight), SnapEdgeRight, -1)
 	centerX := work.X + (work.Width-current.Width)/2
-	considerX(centerX, abs(current.X-centerX), SnapEdgeNone)
-	considerY(topBoundary, abs(current.Y-topBoundary), SnapEdgeTop)
-	considerY(workBottom-current.Height, abs(current.Y+current.Height-workBottom), SnapEdgeBottom)
+	considerX(centerX, abs(current.X-centerX), SnapEdgeNone, -1)
+	considerY(topBoundary, abs(current.Y-topBoundary), SnapEdgeTop, -1)
+	considerY(workBottom-current.Height, abs(current.Y+current.Height-workBottom), SnapEdgeBottom, -1)
 	centerY := work.Y + (work.Height-current.Height)/2
-	considerY(centerY, abs(current.Y-centerY), SnapEdgeNone)
+	considerY(centerY, abs(current.Y-centerY), SnapEdgeNone, -1)
 
-	for _, target := range targets {
+	for targetIndex, target := range targets {
 		if target.Width <= 0 || target.Height <= 0 {
 			continue
 		}
@@ -103,18 +107,19 @@ func snapMove(current, work Rect, targets []Rect, threshold, topInset int, clamp
 		targetBottom := target.Y + target.Height
 		if rangesNear(current.Y, current.Height, target.Y, target.Height, threshold) {
 			for _, position := range []int{target.X, targetRight - current.Width, target.X - current.Width, targetRight} {
-				considerX(position, abs(current.X-position), SnapEdgeNone)
+				considerX(position, abs(current.X-position), SnapEdgeNone, targetIndex)
 			}
 		}
 		if rangesNear(current.X, current.Width, target.X, target.Width, threshold) {
 			for _, position := range []int{target.Y, targetBottom - current.Height, target.Y - current.Height, targetBottom} {
-				considerY(position, abs(current.Y-position), SnapEdgeNone)
+				considerY(position, abs(current.Y-position), SnapEdgeNone, targetIndex)
 			}
 		}
 	}
 	if clampTop && result.Rect.Y < topBoundary {
 		result.Rect.Y = topBoundary
 		result.SnappedY = true
+		result.TargetY = -1
 		result.ScreenEdge &^= SnapEdgeBottom
 		result.ScreenEdge |= SnapEdgeTop
 	}

@@ -27,6 +27,18 @@ func TestSnapMoveJoinsVisibleWindowEdges(t *testing.T) {
 	if got.Rect.X != 1120 || got.Rect.Y != 180 || got.ScreenEdge != SnapEdgeNone {
 		t.Fatalf("window snap = %+v", got)
 	}
+	if got.TargetX != 0 || got.TargetY != 0 {
+		t.Fatalf("window snap target = (%d, %d), want (0, 0)", got.TargetX, got.TargetY)
+	}
+}
+
+func TestSnapMoveDistinguishesScreenAndWindowTargets(t *testing.T) {
+	work := Rect{X: 0, Y: 0, Width: 1920, Height: 1040}
+	target := Rect{X: 700, Y: 180, Width: 420, Height: 360}
+	got := SnapMove(Rect{X: 1128, Y: 2, Width: 320, Height: 260}, work, []Rect{target}, 12)
+	if got.TargetX != 0 || got.TargetY != -1 {
+		t.Fatalf("snap targets = (%d, %d), want (0, -1): %+v", got.TargetX, got.TargetY, got)
+	}
 }
 
 func TestSnapMoveIgnoresDistantOrNonOverlappingWindows(t *testing.T) {

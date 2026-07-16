@@ -135,3 +135,83 @@ func TestWindowMoveSnapFinishedCallbackRunsAfterMovingClears(t *testing.T) {
 		t.Fatalf("callback calls = %d, want 1", got)
 	}
 }
+
+func TestWindowAttachmentRegistryKeepsDirectionAndRejectsCycles(t *testing.T) {
+	registry := newWindowAttachmentRegistry()
+	if !registry.attach(2, 1) || !registry.attach(3, 2) || !registry.attach(4, 1) {
+		t.Fatal("expected directed attachment chain")
+	}
+	if registry.attach(1, 3) {
+		t.Fatal("cycle attachment should be rejected")
+	}
+	got := registry.descendants(1)
+	want := []uintptr{2, 4, 3}
+	if len(got) != len(want) {
+		t.Fatalf("descendants = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("descendants = %v, want %v", got, want)
+		}
+	}
+	registry.detach(2)
+	if got := registry.descendants(1); len(got) != 1 || got[0] != 4 {
+		t.Fatalf("anchor descendants after follower detach = %v, want [4]", got)
+	}
+	if got := registry.descendants(2); len(got) != 1 || got[0] != 3 {
+		t.Fatalf("follower subtree after detach = %v, want [3]", got)
+	}
+}
+
+func TestWindowAttachmentRegistryCleansDestroyedLinkOnly(t *testing.T) {
+	registry := newWindowAttachmentRegistry()
+	registry.attach(2, 1)
+	registry.attach(3, 2)
+	registry.attach(4, 3)
+	registry.remove(2)
+	if got := registry.descendants(1); len(got) != 0 {
+		t.Fatalf("destroyed follower remained under anchor: %v", got)
+	}
+	if got := registry.descendants(3); len(got) != 1 || got[0] != 4 {
+		t.Fatalf("surviving subtree = %v, want [4]", got)
+	}
+}
+
+func TestAttachmentTargetRequiresSelectedAdjacentAppSurface(t *testing.T) {
+	targets := []nativeSnapTarget{
+		{hwnd: 11, rect: windowplace.Rect{X: 400, Y: 100, Width: 300, Height: 260}, appWindow: true},
+		{hwnd: 12, rect: windowplace.Rect{X: 800, Y: 100, Width: 300, Height: 260}, appWindow: false},
+	}
+	follower := windowplace.Rect{X: 700, Y: 140, Width: 180, Height: 160}
+	result := windowplace.SnapResult{Rect: follower, TargetX: 0, TargetY: -1}
+	if got := attachmentTargetForSnap(follower, result, targets); got != 11 {
+		t.Fatalf("attachment target = %d, want 11", got)
+	}
+	result.TargetX = 1
+	externalFollower := windowplace.Rect{X: 1100, Y: 140, Width: 180, Height: 160}
+	if got := attachmentTargetForSnap(externalFollower, result, targets); got != 0 {
+		t.Fatalf("external target created attachment: %d", got)
+	}
+	result.TargetX = 0
+	aligned := windowplace.Rect{X: 400, Y: 140, Width: 180, Height: 160}
+	if got := attachmentTargetForSnap(aligned, result, targets); got != 0 {
+		t.Fatalf("aligned non-adjacent surface created attachment: %d", got)
+	}
+}
+
+func TestTranslatedAttachedWindowsPreservesGroupGeometry(t *testing.T) {
+	windows := []attachedWindowMove{
+		{hwnd: 2, start: NativeWindowRect{Left: 420, Top: 80, Right: 620, Bottom: 280}},
+		{hwnd: 3, start: NativeWindowRect{Left: 620, Top: 120, Right: 800, Bottom: 300}},
+	}
+	got := translatedAttachedWindows(windows, -35, 27)
+	if got[0].start != (NativeWindowRect{Left: 385, Top: 107, Right: 585, Bottom: 307}) {
+		t.Fatalf("first translated rect = %+v", got[0].start)
+	}
+	if got[1].start != (NativeWindowRect{Left: 585, Top: 147, Right: 765, Bottom: 327}) {
+		t.Fatalf("second translated rect = %+v", got[1].start)
+	}
+	if windows[0].start.Left != 420 || windows[1].start.Left != 620 {
+		t.Fatal("translation mutated drag-start snapshot")
+	}
+}

@@ -28,6 +28,9 @@ var (
 	procIsIconicAssist        = user32Assist.NewProc("IsIconic")
 	procGetClassNameAssist    = user32Assist.NewProc("GetClassNameW")
 	procGetWindowRectAssist   = user32Assist.NewProc("GetWindowRect")
+	procBeginDeferWindowPos   = user32Assist.NewProc("BeginDeferWindowPos")
+	procDeferWindowPos        = user32Assist.NewProc("DeferWindowPos")
+	procEndDeferWindowPos     = user32Assist.NewProc("EndDeferWindowPos")
 	dwmapiAssist              = windows.NewLazySystemDLL("dwmapi.dll")
 	procDwmGetWindowAttribute = dwmapiAssist.NewProc("DwmGetWindowAttribute")
 	comctl32Assist            = windows.NewLazySystemDLL("comctl32.dll")
@@ -61,20 +64,32 @@ type monitorInfoAssist struct {
 	Flags   uint32
 }
 
+type nativeSnapTarget struct {
+	hwnd      uintptr
+	rect      windowplace.Rect
+	appWindow bool
+}
+
+type attachedWindowMove struct {
+	hwnd  uintptr
+	start NativeWindowRect
+}
+
 type WindowMoveSnapState struct {
-	enabled      atomic.Bool
-	constrainTop atomic.Bool
-	moving       atomic.Bool
-	positionMove atomic.Bool
-	callbackMu   sync.RWMutex
-	moveFinished func()
-	dragMu       sync.RWMutex
-	dragActive   bool
-	dragStart    NativeWindowRect
-	dragCursorX  int32
-	dragCursorY  int32
-	dragInsets   windowplace.Insets
-	dragTargets  []windowplace.Rect
+	enabled       atomic.Bool
+	constrainTop  atomic.Bool
+	moving        atomic.Bool
+	positionMove  atomic.Bool
+	callbackMu    sync.RWMutex
+	moveFinished  func()
+	dragMu        sync.RWMutex
+	dragActive    bool
+	dragStart     NativeWindowRect
+	dragCursorX   int32
+	dragCursorY   int32
+	dragInsets    windowplace.Insets
+	dragTargets   []windowplace.Rect
+	dragFollowers []attachedWindowMove
 }
 
 var (
@@ -137,12 +152,23 @@ func (s *WindowMoveSnapState) beginMove(hwnd uintptr) {
 		return
 	}
 	insets := physicalWindowSurfaceInsets(hwnd)
+	followerHandles := attachedWindows.descendants(hwnd)
+	followers := make([]attachedWindowMove, 0, len(followerHandles))
+	excluded := make(map[uintptr]struct{}, len(followerHandles)+1)
+	excluded[hwnd] = struct{}{}
+	for _, follower := range followerHandles {
+		excluded[follower] = struct{}{}
+		var rect NativeWindowRect
+		if ok, _, _ := procGetWindowRectAssist.Call(follower, uintptr(unsafe.Pointer(&rect))); ok != 0 && rect.Right > rect.Left && rect.Bottom > rect.Top {
+			followers = append(followers, attachedWindowMove{hwnd: follower, start: rect})
+		}
+	}
 	var targets []windowplace.Rect
 	if s.enabled.Load() {
-		targetRects := VisibleTopLevelWindowRects(hwnd)
-		targets = make([]windowplace.Rect, 0, len(targetRects))
-		for _, target := range targetRects {
-			targets = append(targets, nativeRectToPlacement(target))
+		targetWindows := visibleTopLevelWindowTargets(excluded)
+		targets = make([]windowplace.Rect, 0, len(targetWindows))
+		for _, target := range targetWindows {
+			targets = append(targets, target.rect)
 		}
 	}
 	s.dragMu.Lock()
@@ -152,6 +178,7 @@ func (s *WindowMoveSnapState) beginMove(hwnd uintptr) {
 	s.dragCursorY = cursorY
 	s.dragInsets = insets
 	s.dragTargets = targets
+	s.dragFollowers = followers
 	s.dragMu.Unlock()
 }
 
@@ -160,7 +187,15 @@ func (s *WindowMoveSnapState) endMove() {
 	s.dragMu.Lock()
 	s.dragActive = false
 	s.dragTargets = nil
+	s.dragFollowers = nil
 	s.dragMu.Unlock()
+}
+
+func (s *WindowMoveSnapState) hasDragFollowers() bool {
+	s.dragMu.RLock()
+	hasFollowers := len(s.dragFollowers) > 0
+	s.dragMu.RUnlock()
+	return hasFollowers
 }
 
 func cursorAnchoredMovingRect(start NativeWindowRect, startX, startY, cursorX, cursorY int32, width, height int) NativeWindowRect {
@@ -286,6 +321,7 @@ func windowSurfaceCleanupProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) u
 		}
 	}
 	if msg == wmNCDestroyAssist {
+		attachedWindows.remove(hwnd)
 		windowSurfaceMu.Lock()
 		delete(windowSurfaces, hwnd)
 		delete(windowNativeFrames, hwnd)
@@ -319,9 +355,26 @@ var windowSurfaceCleanupCallback = sync.OnceValue(func() uintptr {
 // VisibleTopLevelWindowRects 返回可作为吸附参照的真实顶层窗口物理坐标。
 func VisibleTopLevelWindowRects(exclude uintptr) []NativeWindowRect {
 	exclude = RootWindowHandle(exclude)
-	rects := make([]NativeWindowRect, 0, 24)
+	targets := visibleTopLevelWindowTargets(map[uintptr]struct{}{exclude: {}})
+	rects := make([]NativeWindowRect, 0, len(targets))
+	for _, target := range targets {
+		rect := target.rect
+		rects = append(rects, NativeWindowRect{
+			Left: int32(rect.X), Top: int32(rect.Y),
+			Right: int32(rect.X + rect.Width), Bottom: int32(rect.Y + rect.Height),
+		})
+	}
+	return rects
+}
+
+func visibleTopLevelWindowTargets(excluded map[uintptr]struct{}) []nativeSnapTarget {
+	targets := make([]nativeSnapTarget, 0, 24)
 	callback := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
-		if hwnd == 0 || hwnd == exclude {
+		hwnd = RootWindowHandle(hwnd)
+		if hwnd == 0 {
+			return 1
+		}
+		if _, skip := excluded[hwnd]; skip {
 			return 1
 		}
 		if visible, _, _ := procIsWindowVisibleAssist.Call(hwnd); visible == 0 {
@@ -344,11 +397,12 @@ func VisibleTopLevelWindowRects(exclude uintptr) []NativeWindowRect {
 		if rect.Right-rect.Left < 80 || rect.Bottom-rect.Top < 60 {
 			return 1
 		}
-		rects = append(rects, rect)
+		_, appWindow := reportedWindowSurfaceInsets(hwnd)
+		targets = append(targets, nativeSnapTarget{hwnd: hwnd, rect: nativeRectToPlacement(rect), appWindow: appWindow})
 		return 1
 	})
 	procEnumWindowsAssist.Call(callback, 0)
-	return rects
+	return targets
 }
 
 func visibleSnapWindowRect(hwnd uintptr) (NativeWindowRect, bool) {
@@ -496,6 +550,7 @@ func InstallWindowMoveSnap(hwnd uintptr, state *WindowMoveSnapState) (uninstall 
 		delete(windowSurfaces, hwnd)
 		delete(windowNativeFrames, hwnd)
 		windowSurfaceMu.Unlock()
+		attachedWindows.remove(hwnd)
 	}, true
 }
 
@@ -532,10 +587,13 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 		return result
 	}
 	if msg == wmMovingAssist && lparam != 0 && state != nil {
-		state.positionMove.Store(true)
+		if state.positionMove.CompareAndSwap(false, true) {
+			// 主动拖动跟随者即解除它的上游关系；它自己的跟随组仍作为整体移动。
+			attachedWindows.detach(hwnd)
+		}
 		// 先保留 Wails 的移动通知，再写入最终坐标并接管消息，避免原生边界覆盖模拟窗口边界。
 		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
-		if state.enabled.Load() || state.constrainTop.Load() {
+		if state.enabled.Load() || state.constrainTop.Load() || state.hasDragFollowers() {
 			if state.snapMovingRect(hwnd, lparam) {
 				return movingMessageResult(result, true)
 			}
@@ -565,6 +623,7 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 		delete(windowSurfaces, hwnd)
 		delete(windowNativeFrames, hwnd)
 		windowSurfaceMu.Unlock()
+		attachedWindows.remove(hwnd)
 	}
 	result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
 	return result
@@ -612,17 +671,26 @@ func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) bool {
 	}
 	threshold := max(1, int(8*dpi/96))
 	work := nativeRectToPlacement(info.Work)
-	resultRect := windowplace.ClampTopWithInset(surface, work, 0)
+	resultRect := surface
+	if s.constrainTop.Load() {
+		resultRect = windowplace.ClampTopWithInset(surface, work, 0)
+	}
 	if s.enabled.Load() {
 		resultRect = windowplace.SnapMoveWithTopInset(surface, work, s.dragTargets, threshold, 0).Rect
 	}
-	resultRect = clampSurfaceToCursorTop(resultRect, work, cursorY)
+	if s.enabled.Load() || s.constrainTop.Load() {
+		resultRect = clampSurfaceToCursorTop(resultRect, work, cursorY)
+	}
 	next := windowplace.PositionOuterRect(nativeRectToPlacement(raw), insets, resultRect)
 	proposed.Left = int32(next.X)
 	proposed.Top = int32(next.Y)
 	proposed.Right = int32(next.X + next.Width)
 	proposed.Bottom = int32(next.Y + next.Height)
 	procRtlMoveMemoryAssist.Call(lparam, uintptr(unsafe.Pointer(&proposed)), unsafe.Sizeof(proposed))
+	s.moveDragFollowersLocked(NativeWindowRect{
+		Left: int32(next.X), Top: int32(next.Y),
+		Right: int32(next.X + next.Width), Bottom: int32(next.Y + next.Height),
+	})
 	return true
 }
 
@@ -631,6 +699,60 @@ func clampSurfaceToCursorTop(surface, work windowplace.Rect, cursorY int32) wind
 		surface.Y = work.Y
 	}
 	return surface
+}
+
+func (s *WindowMoveSnapState) moveDragFollowersLocked(root NativeWindowRect) {
+	deltaX := root.Left - s.dragStart.Left
+	deltaY := root.Top - s.dragStart.Top
+	if (deltaX == 0 && deltaY == 0) || len(s.dragFollowers) == 0 {
+		return
+	}
+	moveAttachedWindowBatch(translatedAttachedWindows(s.dragFollowers, deltaX, deltaY))
+}
+
+func translatedAttachedWindows(windows []attachedWindowMove, deltaX, deltaY int32) []attachedWindowMove {
+	positions := make([]attachedWindowMove, 0, len(windows))
+	for _, window := range windows {
+		moved := window
+		moved.start.Left += deltaX
+		moved.start.Right += deltaX
+		moved.start.Top += deltaY
+		moved.start.Bottom += deltaY
+		positions = append(positions, moved)
+	}
+	return positions
+}
+
+func moveAttachedWindowBatch(windows []attachedWindowMove) {
+	if len(windows) == 0 {
+		return
+	}
+	deferred, _, _ := procBeginDeferWindowPos.Call(uintptr(len(windows)))
+	if deferred != 0 {
+		valid := true
+		for _, window := range windows {
+			deferred, _, _ = procDeferWindowPos.Call(
+				deferred, window.hwnd, 0,
+				uintptr(window.start.Left), uintptr(window.start.Top), 0, 0,
+				uintptr(swpNoSize|swpNoZOrder|swpNoActivate),
+			)
+			if deferred == 0 {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			if ok, _, _ := procEndDeferWindowPos.Call(deferred); ok != 0 {
+				return
+			}
+		}
+	}
+	for _, window := range windows {
+		procSetWindowPos.Call(
+			window.hwnd, 0, uintptr(window.start.Left), uintptr(window.start.Top), 0, 0,
+			uintptr(swpNoSize|swpNoZOrder|swpNoActivate),
+		)
+	}
 }
 
 func (s *WindowMoveSnapState) snapReleasedWindow(hwnd uintptr) {
@@ -642,6 +764,8 @@ func (s *WindowMoveSnapState) snapReleasedWindow(hwnd uintptr) {
 	s.dragMu.RLock()
 	dragActive := s.dragActive
 	dragInsets := s.dragInsets
+	dragStart := s.dragStart
+	dragFollowers := append([]attachedWindowMove(nil), s.dragFollowers...)
 	s.dragMu.RUnlock()
 	insets := physicalWindowSurfaceInsets(hwnd)
 	if dragActive {
@@ -659,17 +783,33 @@ func (s *WindowMoveSnapState) snapReleasedWindow(hwnd uintptr) {
 	}
 	work := nativeRectToPlacement(info.Work)
 	threshold := max(1, int(10*dpi/96))
-	targetRects := VisibleTopLevelWindowRects(hwnd)
-	targets := make([]windowplace.Rect, 0, len(targetRects))
-	for _, target := range targetRects {
-		targets = append(targets, nativeRectToPlacement(target))
+	excluded := make(map[uintptr]struct{}, len(dragFollowers)+1)
+	excluded[hwnd] = struct{}{}
+	for _, follower := range dragFollowers {
+		excluded[follower.hwnd] = struct{}{}
+	}
+	targetWindows := visibleTopLevelWindowTargets(excluded)
+	targets := make([]windowplace.Rect, 0, len(targetWindows))
+	for _, target := range targetWindows {
+		targets = append(targets, target.rect)
 	}
 	result := windowplace.SnapMoveWithTopInset(surface, work, targets, threshold, 0)
 	next := windowplace.PositionOuterRect(outer, insets, result.Rect)
-	if next.X == outer.X && next.Y == outer.Y {
-		return
+	finalRoot := NativeWindowRect{
+		Left: int32(next.X), Top: int32(next.Y),
+		Right: int32(next.X + next.Width), Bottom: int32(next.Y + next.Height),
 	}
-	procSetWindowPos.Call(hwnd, 0, uintptr(next.X), uintptr(next.Y), 0, 0, uintptr(swpNoSize|swpNoZOrder|swpNoActivate))
+	positions := make([]attachedWindowMove, 0, len(dragFollowers)+1)
+	if next.X != outer.X || next.Y != outer.Y {
+		positions = append(positions, attachedWindowMove{hwnd: hwnd, start: finalRoot})
+	}
+	deltaX := finalRoot.Left - dragStart.Left
+	deltaY := finalRoot.Top - dragStart.Top
+	positions = append(positions, translatedAttachedWindows(dragFollowers, deltaX, deltaY)...)
+	moveAttachedWindowBatch(positions)
+	if anchor := attachmentTargetForSnap(result.Rect, result, targetWindows); anchor != 0 {
+		attachedWindows.attach(hwnd, anchor)
+	}
 }
 
 func nativeRectToPlacement(rect NativeWindowRect) windowplace.Rect {
