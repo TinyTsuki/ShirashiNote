@@ -86,6 +86,7 @@ type App struct {
 
 	confirmMu          sync.Mutex
 	confirmSlot        *confirmSlot
+	confirmQueue       []*confirmSlot
 	stickyMu           sync.Mutex
 	stickyOpen         map[int64]struct{}
 	stickySaves        map[int64]*time.Timer
@@ -107,6 +108,7 @@ type ConfirmParams struct {
 type confirmSlot struct {
 	id      int64
 	payload ConfirmParams
+	active  chan struct{}
 	ch      chan bool
 }
 
@@ -398,7 +400,7 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	defer cancel()
 	prev, prevErr := a.store.Settings(ctx)
 	if in.LogLevel == "" {
-		in.LogLevel = model.LogLevelAuto
+		in.LogLevel = model.LogLevelInfo
 	}
 	in.ThemeSeason = model.NormalizeThemeSeason(string(in.ThemeSeason))
 	in.ThemeVariant = model.NormalizeThemeVariant(string(in.ThemeVariant))
@@ -465,6 +467,19 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	}
 	a.notifyTrayMenuUI()
 	return out, nil
+}
+
+// OpenLogDirectory 确保日志目录存在，并交给系统文件管理器打开。
+func (a *App) OpenLogDirectory() error {
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return err
+	}
+	logDir := filepath.Join(dataDir, "logs")
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		return err
+	}
+	return platform.OpenExplorer(logDir)
 }
 
 // ListTodos 返回全部待办，按未完成优先、优先级与到期时间排序（与存储层一致）。
@@ -1565,7 +1580,7 @@ func windowNativeRootHandle(win application.Window) uintptr {
 	return platform.RootWindowHandle(uintptr(win.NativeWindow()))
 }
 
-// ShowConfirm 打开独立确认子窗口并阻塞直到用户确认、取消或超时。
+// ShowConfirm 将请求加入确认队列；同一时刻只展示一个窗口，后续请求按 FIFO 顺序等待。
 func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
 	p.Title = strings.TrimSpace(p.Title)
 	p.Message = strings.TrimSpace(p.Message)
@@ -1575,34 +1590,73 @@ func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
 	if p.CancelLabel == "" {
 		p.CancelLabel = loc.T("settings.cancel")
 	}
-	a.confirmMu.Lock()
-	if a.confirmSlot != nil {
-		a.confirmMu.Unlock()
-		return false, errors.New("confirm dialog already open")
-	}
 	id := a.confirmSeq.Add(1)
-	ch := make(chan bool, 1)
-	a.confirmSlot = &confirmSlot{id: id, payload: p, ch: ch}
-	a.confirmMu.Unlock()
-
-	url := "/confirm.html?id=" + strconv.FormatInt(id, 10)
-	openConfirmWindow(url)
+	slot := &confirmSlot{id: id, payload: p, active: make(chan struct{}), ch: make(chan bool, 1)}
+	if a.enqueueConfirm(slot) {
+		a.openConfirmSlot(slot)
+	}
+	<-slot.active
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	select {
-	case ok := <-ch:
-		a.hideConfirmWindow()
+	case ok := <-slot.ch:
 		return ok, nil
 	case <-ctx.Done():
-		a.confirmMu.Lock()
-		if a.confirmSlot != nil && a.confirmSlot.id == id {
-			a.confirmSlot = nil
+		next, expired := a.expireActiveConfirm(id)
+		if !expired {
+			return <-slot.ch, nil
 		}
-		a.confirmMu.Unlock()
-		a.hideConfirmWindow()
+		a.advanceConfirmWindow(next)
 		return false, nil
 	}
+}
+
+func (a *App) enqueueConfirm(slot *confirmSlot) bool {
+	a.confirmMu.Lock()
+	defer a.confirmMu.Unlock()
+	if a.confirmSlot != nil {
+		a.confirmQueue = append(a.confirmQueue, slot)
+		return false
+	}
+	a.confirmSlot = slot
+	close(slot.active)
+	return true
+}
+
+func (a *App) promoteConfirmLocked() *confirmSlot {
+	if len(a.confirmQueue) == 0 {
+		return nil
+	}
+	next := a.confirmQueue[0]
+	a.confirmQueue = a.confirmQueue[1:]
+	a.confirmSlot = next
+	close(next.active)
+	return next
+}
+
+func (a *App) resolveActiveConfirm(id int64, ok bool) (*confirmSlot, error) {
+	a.confirmMu.Lock()
+	slot := a.confirmSlot
+	if slot == nil || slot.id != id {
+		a.confirmMu.Unlock()
+		return nil, errors.New("confirm not found")
+	}
+	a.confirmSlot = nil
+	next := a.promoteConfirmLocked()
+	a.confirmMu.Unlock()
+	slot.ch <- ok
+	return next, nil
+}
+
+func (a *App) expireActiveConfirm(id int64) (*confirmSlot, bool) {
+	a.confirmMu.Lock()
+	defer a.confirmMu.Unlock()
+	if a.confirmSlot == nil || a.confirmSlot.id != id {
+		return nil, false
+	}
+	a.confirmSlot = nil
+	return a.promoteConfirmLocked(), true
 }
 
 // GetConfirmPayload 供确认子窗口按 id 拉取待展示内容。
@@ -1617,24 +1671,64 @@ func (a *App) GetConfirmPayload(id int64) (ConfirmParams, error) {
 
 // FinishConfirm 由确认子窗口回传用户选择并关闭子窗口。
 func (a *App) FinishConfirm(id int64, ok bool) error {
-	a.confirmMu.Lock()
-	slot := a.confirmSlot
-	if slot == nil || slot.id != id {
-		a.confirmMu.Unlock()
+	next, err := a.resolveActiveConfirm(id, ok)
+	if err != nil {
+		return err
+	}
+	a.advanceConfirmWindow(next)
+	return nil
+}
+
+// ConfirmReady 只在当前请求的新内容已完成渲染后显示窗口，避免复用窗口闪出旧内容。
+func (a *App) ConfirmReady(id int64) error {
+	if !a.confirmIsActive(id) {
 		return errors.New("confirm not found")
 	}
-	a.confirmSlot = nil
-	a.confirmMu.Unlock()
-	select {
-	case slot.ch <- ok:
-	default:
-	}
-	a.hideConfirmWindow()
+	invokeWindowAsync("ConfirmReady", func() {
+		if !a.confirmIsActive(id) {
+			return
+		}
+		app := application.Get()
+		if win, ok := app.Window.GetByName("confirm"); ok {
+			placeOwnedWindow(app, win, placementCenter)
+			win.Show()
+			win.Focus()
+			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
+				platform.ClearWindowRegion(hwnd)
+				platform.SyncFramelessWindowDecorations(hwnd)
+				platform.InstallClickActivateSubclass(hwnd)
+			}
+		}
+	})
 	return nil
+}
+
+func (a *App) confirmIsActive(id int64) bool {
+	a.confirmMu.Lock()
+	defer a.confirmMu.Unlock()
+	return a.confirmSlot != nil && a.confirmSlot.id == id
+}
+
+func (a *App) openConfirmSlot(slot *confirmSlot) {
+	openConfirmWindow("/confirm.html?id=" + strconv.FormatInt(slot.id, 10))
+}
+
+func (a *App) advanceConfirmWindow(next *confirmSlot) {
+	if next == nil {
+		a.hideConfirmWindow()
+		return
+	}
+	a.openConfirmSlot(next)
 }
 
 func (a *App) hideConfirmWindow() {
 	invokeWindowAsync("hideConfirmWindow", func() {
+		a.confirmMu.Lock()
+		idle := a.confirmSlot == nil
+		a.confirmMu.Unlock()
+		if !idle {
+			return
+		}
 		if win, ok := application.Get().Window.GetByName("confirm"); ok {
 			win.Hide()
 		}
@@ -1649,11 +1743,11 @@ func openConfirmWindow(url string) {
 		if hwnd == 0 {
 			return
 		}
+		win.Hide()
+		win.ExecJS(`document.querySelector('#confirmApp')?.replaceChildren()`)
 		win.SetURL(url)
 		win.SetTitle(title)
 		placeOwnedWindow(app, win, placementCenter)
-		win.Show()
-		win.Focus()
 		platform.ClearWindowRegion(hwnd)
 		platform.SyncFramelessWindowDecorations(hwnd)
 		platform.InstallClickActivateSubclass(hwnd)
@@ -1691,8 +1785,6 @@ func openConfirmWindow(url string) {
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
 	placeOwnedWindow(app, win, placementCenter)
-	win.Show()
-	win.Focus()
 }
 
 // ExportBackup 弹出保存框并将当前 SQLite 内容导出为 JSON。

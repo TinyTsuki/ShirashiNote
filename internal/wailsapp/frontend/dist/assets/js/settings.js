@@ -85,6 +85,7 @@ function generalTab() {
     const closeAction = settingValue(settings, "CloseAction", "close_action", "ask");
     const autostart = Boolean(settingValue(settings, "Autostart", "autostart", false));
     const notifyDesktop = settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false;
+    const showDailyQuote = settingValue(settings, "ShowDailyQuote", "show_daily_quote", true) !== false;
     return `<div class="settings-list">
       <section class="setting-card"><header><strong>${t("settings.general_interface", "界面与启动")}</strong><span>${t("settings.general_interface_hint", "调整语言以及应用如何随系统启动。")}</span></header>
       <div class="setting-line"><span>${t("settings.ui_lang", "默认语言 (Language)")}</span><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
@@ -98,9 +99,11 @@ function generalTab() {
         <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
         <option value="quit" ${closeAction === "quit" ? "selected" : ""}>${t("close.default_quit", "Exit app")}</option>
       </select></div></section>
+      <section class="setting-card"><header><strong>${t("settings.main_content", "主界面")}</strong></header>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="showDailyQuote" ${showDailyQuote ? "checked" : ""}/><span><strong>${t("settings.show_daily_quote", "显示每日一言")}</strong></span></label></section>
       <div class="setting-line settings-reset-line">
         <button class="settings-reset-btn" data-settings-action="reset" type="button">${icon("reset", 14)} ${t("settings.reset", "Reset")}</button>
-        <div class="muted-title" style="font-size:11px;margin-top:8px">${t("settings.reset_hint", "恢复语言、自启、通知与关闭行为等常规设置为默认值。")}</div>
+        <div class="muted-title" style="font-size:11px;margin-top:8px">${t("settings.reset_hint", "恢复语言、自启、通知、每日一言与关闭行为等常规设置为默认值。")}</div>
       </div>
     </div>`;
 }
@@ -118,7 +121,7 @@ function overlayTab() {
         if (!Number.isFinite(v) || v < 0) return 0;
         return Math.min(500, v);
     })();
-    return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.overlay_appearance", "浮窗外观")}</strong><span>${t("settings.overlay_appearance_hint", "透明度和模糊效果会立即应用到待办浮窗。")}</span></header>
+    return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.overlay_appearance", "浮窗外观")}</strong><span>${t("settings.overlay_appearance_hint", "调整待办浮窗的透明度与模糊效果。")}</span></header>
       <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="1" max="100" value="${overlayAlpha}"/><strong>${overlayAlpha}%</strong></div>
       <div class="setting-line"><span>${t("settings.overlay_backdrop_mode", "Translucent mode")}</span><select id="overlayBackdropMode">
         <option value="normal" ${backdropMode === "normal" ? "selected" : ""}>${t("settings.overlay_backdrop.normal", "Normal")}</option>
@@ -141,24 +144,20 @@ function overlayTab() {
 
 function accessibilityTab() {
     const preferences = normalizeAccessibility(settings);
-    const showDailyQuote = settingValue(settings, "ShowDailyQuote", "show_daily_quote", true) !== false;
     return `<div class="settings-list">
       <section class="setting-card"><header><strong>${t("settings.accessibility_display", "显示与阅读")}</strong><span>${t("settings.accessibility_display_hint", "界面缩放影响所有控件，字体大小只调整文字基准。")}</span></header>
         <div class="setting-line range-line"><span>${t("settings.ui_scale", "界面缩放")}</span><input id="uiScale" type="range" min="75" max="160" step="5" value="${preferences.uiScale}"/><strong>${preferences.uiScale}%</strong></div>
         <div class="setting-line range-line"><span>${t("settings.font_size", "字体大小")}</span><input id="uiFontSize" type="range" min="11" max="20" step="1" value="${preferences.fontSize}"/><strong>${preferences.fontSize}px</strong></div>
-      </section>
-      <section class="setting-card"><header><strong>${t("settings.accessibility_content", "辅助内容")}</strong><span>${t("settings.accessibility_content_hint", "控制主窗口左下角的每日一言。")}</span></header>
-        <label class="setting-toggle"><input class="check-input" type="checkbox" id="showDailyQuote" ${showDailyQuote ? "checked" : ""}/><span><strong>${t("settings.show_daily_quote", "显示每日一言")}</strong><small>${t("settings.show_daily_quote_hint", "在这里关闭会永久隐藏；卡片叉号只隐藏当天")}</small></span></label>
       </section>
       <div class="setting-line settings-reset-line"><button class="settings-reset-btn" data-settings-action="reset-accessibility" type="button">${icon("reset", 14)} ${t("settings.accessibility_reset", "恢复辅助功能默认值")}</button></div>
     </div>`;
 }
 
 function systemTab() {
-    const logLevel = settingValue(settings, "LogLevel", "log_level", "auto");
+    const logLevel = settingValue(settings, "LogLevel", "log_level", "info");
     const logRetentionDays = Math.max(1, Math.min(3650, Number(settingValue(settings, "LogRetentionDays", "log_retention_days", 14)) || 14));
     return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.logs_group", "日志与诊断")}</strong><span>${t("settings.logs_group_hint", "仅在排查问题时需要提高日志级别。")}</span></header>
-      <div class="setting-line"><select id="logLevel">
+      <div class="setting-line"><span>${t("settings.log_level", "日志级别")}</span><select id="logLevel">
         <option value="off" ${logLevel === "off" ? "selected" : ""}>off</option>
         <option value="auto" ${logLevel === "auto" ? "selected" : ""}>auto</option>
         <option value="debug" ${logLevel === "debug" ? "selected" : ""}>debug</option>
@@ -167,7 +166,7 @@ function systemTab() {
         <option value="error" ${logLevel === "error" ? "selected" : ""}>error</option>
       </select></div>
       <div class="setting-line"><span>${t("settings.log_retention_days", "Log retention")}</span><input id="logRetentionDays" type="number" min="1" max="3650" step="1" value="${logRetentionDays}"/></div>
-      <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.log_hint", "日志能极佳地定位任务提醒偏移问题。")}</span></div>
+      <div class="setting-line settings-log-actions"><span>${t("settings.log_directory", "日志文件")}</span><div><button class="settings-secondary-btn" data-settings-action="open-log-directory" type="button">${icon("folder", 13)} ${t("settings.open_log_directory", "打开日志路径")}</button><small class="settings-action-status" aria-live="polite"></small></div></div>
     </section></div>`;
 }
 
@@ -189,6 +188,7 @@ function bindEvents() {
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
     document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
+    document.querySelector("[data-settings-action='open-log-directory']")?.addEventListener("click", openLogDirectory);
     bindSystemNotificationStatusAction();
     document.querySelector("[data-settings-action='reset']")?.addEventListener("click", resetGeneralSettings);
     document.querySelector("[data-settings-action='reset-accessibility']")?.addEventListener("click", resetAccessibilitySettings);
@@ -200,6 +200,21 @@ function bindEvents() {
         scheduleRangeSave();
     }));
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("change", flushRangeSave));
+}
+
+async function openLogDirectory(event) {
+    const button = event.currentTarget;
+    const status = button.parentElement?.querySelector(".settings-action-status");
+    button.disabled = true;
+    if (status) status.textContent = "";
+    try {
+        await call("OpenLogDirectory");
+    } catch (error) {
+        if (status) status.textContent = t("settings.open_log_directory_failed", "无法打开日志路径");
+        console.error("open log directory failed", error);
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function saveStateText() {
@@ -310,6 +325,8 @@ function visibleSettingsDefaults() {
         close_action: "ask",
         CloseRemember: false,
         close_remember: false,
+        ShowDailyQuote: true,
+        show_daily_quote: true,
     };
 }
 
@@ -332,7 +349,7 @@ function collectFormSettings() {
     const windowMode = document.querySelector("#windowMode")?.value || settingValue(settings, "WindowMode", "window_mode", "normal");
     const uiLanguage = document.querySelector("#uiLanguage")?.value || settingValue(settings, "UILanguage", "ui_language", "auto");
     const closeAction = document.querySelector("#closeAction")?.value || settingValue(settings, "CloseAction", "close_action", "ask");
-    const logLevel = document.querySelector("#logLevel")?.value || settingValue(settings, "LogLevel", "log_level", "auto");
+    const logLevel = document.querySelector("#logLevel")?.value || settingValue(settings, "LogLevel", "log_level", "info");
     let logRetentionDays = Math.floor(Number(document.querySelector("#logRetentionDays")?.value ?? settingValue(settings, "LogRetentionDays", "log_retention_days", 14)));
     if (!Number.isFinite(logRetentionDays) || logRetentionDays <= 0) logRetentionDays = 14;
     logRetentionDays = Math.min(3650, logRetentionDays);
@@ -426,7 +443,7 @@ async function persistFromForm() {
 }
 
 async function resetAccessibilitySettings() {
-    settings = {...settings, UIScale: 100, ui_scale: 100, UIFontSize: 13, ui_font_size: 13, ShowDailyQuote: true, show_daily_quote: true};
+    settings = {...settings, UIScale: 100, ui_scale: 100, UIFontSize: 13, ui_font_size: 13};
     syncAccessibilityFromSettings(settings);
     render({preserveScroll: true});
     await persistFromForm();

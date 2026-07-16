@@ -1,4 +1,5 @@
 import {call, installFirstClickBridge} from "./api.js";
+import {icon} from "./icons.js";
 import {applyStoredTheme} from "./themes.js";
 
 installFirstClickBridge("confirm");
@@ -29,23 +30,28 @@ function escapeHtml(value) {
 
 function render(payload) {
     applyStoredTheme();
-    const okClass = payload.OkDanger || payload.ok_danger ? "danger-btn" : "primary-btn";
+    const dangerous = Boolean(payload.OkDanger || payload.ok_danger);
+    const okClass = dangerous ? "danger" : "primary";
     const title = payload.Title ?? payload.title ?? "";
     const message = payload.Message ?? payload.message ?? "";
     const okLabel = payload.OkLabel ?? payload.ok_label ?? "OK";
     const cancelLabel = payload.CancelLabel ?? payload.cancel_label ?? "Cancel";
     document.querySelector("#confirmApp").innerHTML = `
-      <article class="confirm-dialog confirm-window-card window-capture-target" data-window-capture-target>
-        <strong>${escapeHtml(title)}</strong>
-        <p>${escapeHtml(message)}</p>
-        <div class="close-dialog-actions">
-          <button class="cancel-btn" data-choice="cancel" type="button">${escapeHtml(cancelLabel)}</button>
-          <button class="${okClass}" data-choice="ok" type="button">${escapeHtml(okLabel)}</button>
-        </div>
+      <article class="confirm-dialog confirm-window-card window-capture-target ${dangerous ? "danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" data-window-capture-target>
+        <header class="confirm-dialog-head">
+          <span class="confirm-dialog-icon">${icon(dangerous ? "warn" : "checkCircle", 19)}</span>
+          <strong id="confirmTitle">${escapeHtml(title)}</strong>
+        </header>
+        <p id="confirmMessage">${escapeHtml(message)}</p>
+        <footer class="confirm-dialog-actions">
+          <button class="confirm-action secondary" data-choice="cancel" type="button">${escapeHtml(cancelLabel)}</button>
+          <button class="confirm-action ${okClass}" data-choice="ok" type="button">${icon("check", 14)} ${escapeHtml(okLabel)}</button>
+        </footer>
       </article>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
     document.querySelector("[data-choice='ok']")?.addEventListener("click", () => finish(true));
+    requestAnimationFrame(() => document.querySelector("[data-choice='cancel']")?.focus());
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
             finish(false);
@@ -54,13 +60,12 @@ function render(payload) {
 }
 
 function renderError(message) {
+    applyStoredTheme();
     document.querySelector("#confirmApp").innerHTML = `
       <article class="confirm-dialog confirm-window-card window-capture-target" data-window-capture-target>
-        <strong>Error</strong>
+        <header class="confirm-dialog-head"><span class="confirm-dialog-icon">${icon("warn", 19)}</span><strong>Error</strong></header>
         <p>${escapeHtml(message)}</p>
-        <div class="close-dialog-actions">
-          <button class="cancel-btn" data-choice="cancel" type="button">OK</button>
-        </div>
+        <footer class="confirm-dialog-actions"><button class="confirm-action secondary" data-choice="cancel" type="button">OK</button></footer>
       </article>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
@@ -93,6 +98,7 @@ async function boot() {
             return;
         }
         render(payload);
+        await call("ConfirmReady", confirmId);
     } catch (err) {
         if (seq !== bootSeq) {
             return;

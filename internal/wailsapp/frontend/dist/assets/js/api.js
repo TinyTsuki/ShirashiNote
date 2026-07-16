@@ -736,7 +736,7 @@ const mockSettings = {
     UIFontSize: 13,
     ShowDailyQuote: true,
     WindowMode: "normal",
-    LogLevel: "auto",
+    LogLevel: "info",
     LogRetentionDays: 14,
     OverlayAlpha: 86,
     OverlayTextAlpha: 100,
@@ -866,6 +866,16 @@ async function mockCall(fullName, ...args) {
         const p = args[0] || {};
         return Boolean(window.confirm(p.Message || p.message || p.Title || p.title));
     }
+    if (name === "GetConfirmPayload") {
+        return {
+            Title: "确认操作",
+            Message: "请确认是否继续执行当前操作。",
+            OkLabel: "确认",
+            CancelLabel: "取消",
+            OkDanger: false,
+        };
+    }
+    if (name === "ConfirmReady" || name === "FinishConfirm") return null;
     if (name === "SaveTodo") {
         const todo = {...args[0], ID: args[0].ID || Date.now()};
         const index = mockTodos.findIndex((item) => item.ID === todo.ID);

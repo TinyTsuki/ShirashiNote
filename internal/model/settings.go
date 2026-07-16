@@ -125,7 +125,7 @@ func DefaultSettings() Settings {
 		OverlayThroughButtonEnabled: true,
 		NotifyDesktop:               true,
 		NotifyDialog:                false,
-		LogLevel:                    LogLevelAuto,
+		LogLevel:                    LogLevelInfo,
 		LogRetentionDays:            14,
 		Autostart:                   false,
 		CloseAction:                 CloseActionAsk,

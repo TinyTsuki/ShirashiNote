@@ -643,7 +643,7 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	}
 	ll := string(st.LogLevel)
 	if ll == "" {
-		ll = string(model.LogLevelAuto)
+		ll = string(model.LogLevelInfo)
 	}
 	if err := upsert("log_level", ll); err != nil {
 		return err
@@ -1336,7 +1336,7 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 	}
 	ll := string(st.LogLevel)
 	if ll == "" {
-		ll = string(model.LogLevelAuto)
+		ll = string(model.LogLevelInfo)
 	}
 	if err := upsert("log_level", ll); err != nil {
 		return err

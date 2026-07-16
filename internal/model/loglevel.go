@@ -13,16 +13,16 @@ const (
 	LogLevelError LogLevel = "error"
 )
 
-// NormalizeLogLevel 映射用户配置串到 LogLevel；未知值回退 auto。
+// NormalizeLogLevel 映射用户配置串到 LogLevel；未知值回退 info。
 func NormalizeLogLevel(s string) LogLevel {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if s == "" {
-		return LogLevelAuto
+		return LogLevelInfo
 	}
 	switch LogLevel(s) {
 	case LogLevelOff, LogLevelAuto, LogLevelDebug, LogLevelInfo, LogLevelWarn, LogLevelError:
 		return LogLevel(s)
 	default:
-		return LogLevelAuto
+		return LogLevelInfo
 	}
 }

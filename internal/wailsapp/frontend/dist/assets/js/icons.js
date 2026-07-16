@@ -14,6 +14,7 @@ const paths = {
     close: '<path d="M18 6 6 18"/><path d="M6 6l12 12"/>',
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     flame: '<path d="M12 22c4 0 7-3 7-7 0-3-2-6-5-9 0 3-1 5-3 6 0-4-2-7-4-9 0 5-2 7-2 11 0 5 3 8 7 8Z"/>',
+    folder: '<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H10l2 2h6.5A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5Z"/>',
     export: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     flag: '<path d="M4 21V4"/><path d="M4 4h12l-1 5 1 5H4"/>',
     gift: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13"/><path d="M3 12h18"/><path d="M12 8c-3 0-5-1-5-3a2 2 0 0 1 4 0c0 2 1 3 1 3Z"/><path d="M12 8c3 0 5-1 5-3a2 2 0 0 0-4 0c0 2-1 3-1 3Z"/>',

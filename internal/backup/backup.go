@@ -175,7 +175,7 @@ func normalizeImportedSettings(s model.Settings) model.Settings {
 	}
 	s.OverlayListLimit = model.NormalizeOverlayListLimit(s.OverlayListLimit)
 	if s.LogLevel == "" {
-		s.LogLevel = model.LogLevelAuto
+		s.LogLevel = model.LogLevelInfo
 	}
 	s.LogRetentionDays = model.NormalizeLogRetentionDays(s.LogRetentionDays)
 	if s.ThemeSeason == "" {
