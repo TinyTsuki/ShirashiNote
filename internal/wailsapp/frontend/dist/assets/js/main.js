@@ -726,7 +726,7 @@ function customThemeDialog() {
     const base = state.customThemeEditor.id ? state.customThemeEditor : currentTheme();
     const value = (key, fallback) => escapeAttr(state.customThemeEditor[key] ?? base?.[key] ?? fallback);
     return `<div class="modal-layer custom-theme-layer"><section class="editor-modal custom-theme-modal" role="dialog" aria-modal="true">
-      <header class="custom-theme-head"><div><strong>${state.customThemeEditor.id ? t("theme.custom_edit", "编辑自定义主题") : t("theme.custom_create", "创建自定义主题")}</strong><span>${t("theme.custom_hint", "选择核心颜色，其余界面层级会自动生成。")}</span></div><button class="modal-close-btn" data-action="custom-theme-cancel" type="button" title="${t("window.close", "关闭")}" aria-label="${t("window.close", "关闭")}">${icon("close", 13)}</button></header>
+      <header class="custom-theme-head"><div><strong>${state.customThemeEditor.id ? t("theme.custom_edit", "编辑自定义主题") : t("theme.custom_create", "创建自定义主题")}</strong><span>${t("theme.custom_hint", "选择核心颜色，其余界面层级会自动生成。")}</span></div></header>
       <form class="custom-theme-form" id="customThemeForm">
         <input id="customThemeID" type="hidden" value="${value("id", "")}"/>
         <label class="custom-theme-name"><span>${t("theme.name", "主题名称")}</span><input id="customThemeName" type="text" maxlength="40" value="${value("name", "我的主题")}" autocomplete="off" required/></label>

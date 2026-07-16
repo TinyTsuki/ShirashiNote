@@ -4901,7 +4901,6 @@ select {
 .control-btn,
 .control-btn *,
 .icon-only,
-.modal-close-btn,
 .confirm-action,
 .create-btn,
 .nav-btn,
@@ -5267,6 +5266,10 @@ html.reminder-root body.reminder-window-page {
     transform: translateY(-1px);
 }
 
+.confirm-action:focus {
+    outline: none;
+}
+
 .confirm-action.secondary {
     background: var(--input, var(--panel));
     border-color: var(--card-border, var(--line));
@@ -5299,6 +5302,10 @@ html.reminder-root body.reminder-window-page {
 
 .confirm-action.danger:hover:not(:disabled) {
     background: color-mix(in srgb, var(--urgent) 88%, #000);
+}
+
+.confirm-action:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .reminder-window-page {
@@ -5470,28 +5477,6 @@ html.reminder-root body.reminder-window-page {
 
 .custom-theme-head {
     border-bottom: 1px solid var(--card-border, var(--line));
-}
-
-.modal-close-btn {
-    align-items: center;
-    background: color-mix(in srgb, var(--accent) 7%, var(--panel));
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--card-border, var(--line)));
-    border-radius: 9px;
-    color: var(--muted);
-    display: inline-flex;
-    flex: 0 0 30px;
-    height: 30px;
-    justify-content: center;
-    padding: 0;
-    transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
-    width: 30px;
-}
-
-.modal-close-btn:hover {
-    background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 42%, var(--card-border, var(--line)));
-    color: var(--accent);
-    transform: translateY(-1px);
 }
 
 .custom-theme-head > div {

@@ -85,8 +85,7 @@ type App struct {
 	dockGeomFlushCancel  context.CancelFunc
 
 	confirmMu          sync.Mutex
-	confirmSlot        *confirmSlot
-	confirmQueue       []*confirmSlot
+	confirmSlots       map[int64]*confirmSlot
 	stickyMu           sync.Mutex
 	stickyOpen         map[int64]struct{}
 	stickySaves        map[int64]*time.Timer
@@ -108,7 +107,7 @@ type ConfirmParams struct {
 type confirmSlot struct {
 	id      int64
 	payload ConfirmParams
-	active  chan struct{}
+	cascade int
 	ch      chan bool
 }
 
@@ -174,6 +173,7 @@ func NewApp() (*App, error) {
 		holidayProvider:    calendarx.NewAilccProvider(nil, calendarx.DefaultAilccBaseURL),
 		stickyOpen:         make(map[int64]struct{}),
 		stickySaves:        make(map[int64]*time.Timer),
+		confirmSlots:       make(map[int64]*confirmSlot),
 		localCalendarCache: make(map[int][]calendarx.Event),
 	}, nil
 }
@@ -1580,7 +1580,9 @@ func windowNativeRootHandle(win application.Window) uintptr {
 	return platform.RootWindowHandle(uintptr(win.NativeWindow()))
 }
 
-// ShowConfirm 将请求加入确认队列；同一时刻只展示一个窗口，后续请求按 FIFO 顺序等待。
+const confirmCascadeCount = 6
+
+// ShowConfirm 为每个请求创建独立确认窗口，多个请求可分别完成或关闭。
 func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
 	p.Title = strings.TrimSpace(p.Title)
 	p.Message = strings.TrimSpace(p.Message)
@@ -1591,11 +1593,9 @@ func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
 		p.CancelLabel = loc.T("settings.cancel")
 	}
 	id := a.confirmSeq.Add(1)
-	slot := &confirmSlot{id: id, payload: p, active: make(chan struct{}), ch: make(chan bool, 1)}
-	if a.enqueueConfirm(slot) {
-		a.openConfirmSlot(slot)
-	}
-	<-slot.active
+	slot := &confirmSlot{id: id, payload: p, ch: make(chan bool, 1)}
+	a.registerConfirm(slot)
+	a.openConfirmWindow(slot)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -1603,83 +1603,78 @@ func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
 	case ok := <-slot.ch:
 		return ok, nil
 	case <-ctx.Done():
-		next, expired := a.expireActiveConfirm(id)
-		if !expired {
+		if !a.expireConfirm(id) {
 			return <-slot.ch, nil
 		}
-		a.advanceConfirmWindow(next)
+		a.closeConfirmWindow(id)
 		return false, nil
 	}
 }
 
-func (a *App) enqueueConfirm(slot *confirmSlot) bool {
+func (a *App) registerConfirm(slot *confirmSlot) {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
-	if a.confirmSlot != nil {
-		a.confirmQueue = append(a.confirmQueue, slot)
-		return false
+	if a.confirmSlots == nil {
+		a.confirmSlots = make(map[int64]*confirmSlot)
 	}
-	a.confirmSlot = slot
-	close(slot.active)
-	return true
+	used := make(map[int]bool, len(a.confirmSlots))
+	for _, active := range a.confirmSlots {
+		used[active.cascade] = true
+	}
+	for cascade := 0; cascade < confirmCascadeCount; cascade++ {
+		if !used[cascade] {
+			slot.cascade = cascade
+			break
+		}
+	}
+	a.confirmSlots[slot.id] = slot
 }
 
-func (a *App) promoteConfirmLocked() *confirmSlot {
-	if len(a.confirmQueue) == 0 {
-		return nil
-	}
-	next := a.confirmQueue[0]
-	a.confirmQueue = a.confirmQueue[1:]
-	a.confirmSlot = next
-	close(next.active)
-	return next
-}
-
-func (a *App) resolveActiveConfirm(id int64, ok bool) (*confirmSlot, error) {
+func (a *App) resolveConfirm(id int64, ok bool) (*confirmSlot, error) {
 	a.confirmMu.Lock()
-	slot := a.confirmSlot
-	if slot == nil || slot.id != id {
+	slot, okFound := a.confirmSlots[id]
+	if !okFound {
 		a.confirmMu.Unlock()
 		return nil, errors.New("confirm not found")
 	}
-	a.confirmSlot = nil
-	next := a.promoteConfirmLocked()
+	delete(a.confirmSlots, id)
 	a.confirmMu.Unlock()
 	slot.ch <- ok
-	return next, nil
+	return slot, nil
 }
 
-func (a *App) expireActiveConfirm(id int64) (*confirmSlot, bool) {
+func (a *App) expireConfirm(id int64) bool {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
-	if a.confirmSlot == nil || a.confirmSlot.id != id {
-		return nil, false
+	if _, ok := a.confirmSlots[id]; !ok {
+		return false
 	}
-	a.confirmSlot = nil
-	return a.promoteConfirmLocked(), true
+	delete(a.confirmSlots, id)
+	return true
 }
 
 // GetConfirmPayload 供确认子窗口按 id 拉取待展示内容。
 func (a *App) GetConfirmPayload(id int64) (ConfirmParams, error) {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
-	if a.confirmSlot == nil || a.confirmSlot.id != id {
+	slot, ok := a.confirmSlots[id]
+	if !ok {
 		return ConfirmParams{}, errors.New("confirm not found")
 	}
-	return a.confirmSlot.payload, nil
+	return slot.payload, nil
 }
 
 // FinishConfirm 由确认子窗口回传用户选择并关闭子窗口。
 func (a *App) FinishConfirm(id int64, ok bool) error {
-	next, err := a.resolveActiveConfirm(id, ok)
+	_, err := a.resolveConfirm(id, ok)
 	if err != nil {
 		return err
 	}
-	a.advanceConfirmWindow(next)
+	a.closeConfirmWindow(id)
 	return nil
 }
 
-// ConfirmReady 只在当前请求的新内容已完成渲染后显示窗口，避免复用窗口闪出旧内容。
+// ConfirmReady 只在对应请求内容完成渲染后显示窗口，避免空白窗口闪烁。
 func (a *App) ConfirmReady(id int64) error {
 	if !a.confirmIsActive(id) {
 		return errors.New("confirm not found")
@@ -1689,8 +1684,8 @@ func (a *App) ConfirmReady(id int64) error {
 			return
 		}
 		app := application.Get()
-		if win, ok := app.Window.GetByName("confirm"); ok {
-			placeOwnedWindow(app, win, placementCenter)
+		if win, ok := app.Window.GetByName(confirmWindowName(id)); ok {
+			a.placeConfirmWindow(app, win, id)
 			win.Show()
 			win.Focus()
 			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
@@ -1706,57 +1701,48 @@ func (a *App) ConfirmReady(id int64) error {
 func (a *App) confirmIsActive(id int64) bool {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
-	return a.confirmSlot != nil && a.confirmSlot.id == id
+	_, ok := a.confirmSlots[id]
+	return ok
 }
 
-func (a *App) openConfirmSlot(slot *confirmSlot) {
-	openConfirmWindow("/confirm.html?id=" + strconv.FormatInt(slot.id, 10))
+func confirmWindowName(id int64) string {
+	return "confirm-" + strconv.FormatInt(id, 10)
 }
 
-func (a *App) advanceConfirmWindow(next *confirmSlot) {
-	if next == nil {
-		a.hideConfirmWindow()
+func (a *App) confirmCascade(id int64) int {
+	a.confirmMu.Lock()
+	defer a.confirmMu.Unlock()
+	if slot, ok := a.confirmSlots[id]; ok {
+		return slot.cascade
+	}
+	return 0
+}
+
+func (a *App) placeConfirmWindow(app *application.App, win application.Window, id int64) {
+	placeOwnedWindow(app, win, placementCenter)
+	offset := a.confirmCascade(id) * 18
+	if offset == 0 {
 		return
 	}
-	a.openConfirmSlot(next)
+	x, y := win.Position()
+	win.SetPosition(x+offset, y+offset)
 }
 
-func (a *App) hideConfirmWindow() {
-	invokeWindowAsync("hideConfirmWindow", func() {
-		a.confirmMu.Lock()
-		idle := a.confirmSlot == nil
-		a.confirmMu.Unlock()
-		if !idle {
-			return
-		}
-		if win, ok := application.Get().Window.GetByName("confirm"); ok {
-			win.Hide()
+func (a *App) closeConfirmWindow(id int64) {
+	invokeWindowAsync("closeConfirmWindow", func() {
+		if win, ok := application.Get().Window.GetByName(confirmWindowName(id)); ok {
+			win.Close()
 		}
 	})
 }
 
-func openConfirmWindow(url string) {
+func (a *App) openConfirmWindow(slot *confirmSlot) {
 	app := application.Get()
 	title := loc.T("dialog.confirm")
-	if win, ok := app.Window.GetByName("confirm"); ok {
-		hwnd := windowNativeRootHandle(win)
-		if hwnd == 0 {
-			return
-		}
-		win.Hide()
-		win.ExecJS(`document.querySelector('#confirmApp')?.replaceChildren()`)
-		win.SetURL(url)
-		win.SetTitle(title)
-		placeOwnedWindow(app, win, placementCenter)
-		platform.ClearWindowRegion(hwnd)
-		platform.SyncFramelessWindowDecorations(hwnd)
-		platform.InstallClickActivateSubclass(hwnd)
-		return
-	}
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:                       "confirm",
+		Name:                       confirmWindowName(slot.id),
 		Title:                      title,
-		URL:                        url,
+		URL:                        "/confirm.html?id=" + strconv.FormatInt(slot.id, 10),
 		Width:                      440,
 		Height:                     220,
 		MinWidth:                   360,
@@ -1774,17 +1760,21 @@ func openConfirmWindow(url string) {
 		DevToolsEnabled:            false,
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
+			HiddenOnTaskbar:                   true,
 			DisableFramelessWindowDecorations: true,
 			NonClientRegionSupport:            true,
 			BackdropType:                      application.None,
 		},
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(_ *application.WindowEvent) {
+		_, _ = a.resolveConfirm(slot.id, false)
 	})
 	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		platform.ClearWindowRegion(hwnd)
 		platform.SyncFramelessWindowDecorations(hwnd)
 	}
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
-	placeOwnedWindow(app, win, placementCenter)
+	a.placeConfirmWindow(app, win, slot.id)
 }
 
 // ExportBackup 弹出保存框并将当前 SQLite 内容导出为 JSON。

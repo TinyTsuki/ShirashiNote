@@ -23,20 +23,24 @@ test("log settings default to info and expose the log directory action", async (
     assert.match(api, /LogLevel:\s*"info"/);
 });
 
-test("custom theme controls and confirm dialogs use their dedicated themed components", async () => {
+test("custom theme and independent confirm windows use themed controls", async () => {
     const main = await readFile(new URL("assets/js/main.js", distURL), "utf8");
     const confirm = await readFile(new URL("assets/js/confirm.js", distURL), "utf8");
     const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
     const backend = await readFile(new URL("../../app.go", import.meta.url), "utf8");
-    assert.match(main, /class="modal-close-btn"/);
+    assert.doesNotMatch(main, /class="modal-close-btn"/);
+    assert.match(main, /class="cancel-btn" data-action="custom-theme-cancel"/);
     assert.match(main, /id="customThemeName" type="text"/);
     assert.match(css, /\.custom-theme-name input\[type="text"\]/);
     assert.match(confirm, /class="confirm-dialog-head"/);
     assert.match(confirm, /class="confirm-action secondary"/);
     assert.match(confirm, /await call\("ConfirmReady", confirmId\)/);
     assert.match(css, /\.confirm-action\.primary/);
+    assert.match(css, /\.confirm-action:focus-visible/);
     assert.match(css, /\.confirm-dialog-head/);
-    const openWindow = backend.slice(backend.indexOf("func openConfirmWindow"), backend.indexOf("// ExportBackup"));
+    const openWindow = backend.slice(backend.indexOf("func (a *App) openConfirmWindow"), backend.indexOf("// ExportBackup"));
     assert.doesNotMatch(openWindow, /win\.Show\(\)/);
+    assert.match(openWindow, /Name:\s+confirmWindowName\(slot\.id\)/);
+    assert.doesNotMatch(backend, /confirmQueue|promoteConfirmLocked/);
     assert.match(backend, /func \(a \*App\) ConfirmReady\([^)]*\)[\s\S]*?win\.Show\(\)/);
 });
