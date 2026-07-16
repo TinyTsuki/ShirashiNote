@@ -37,8 +37,9 @@ type windowAssistState struct {
 }
 
 type EdgeWindowState struct {
-	Hidden bool   `json:"hidden"`
-	Edge   string `json:"edge"`
+	Hidden     bool   `json:"hidden"`
+	Edge       string `json:"edge"`
+	RevealMode string `json:"reveal_mode"`
 }
 
 func (a *App) configureWindowAssist(settings model.Settings) {
@@ -46,6 +47,7 @@ func (a *App) configureWindowAssist(settings model.Settings) {
 	a.windowSnapEnabled = settings.WindowSnapEnabled
 	a.dockEdgeAutoHide = settings.DockEdgeAutoHideEnabled
 	a.stickyEdgeAutoHide = settings.StickyEdgeAutoHideEnabled
+	a.edgeRevealMode = model.NormalizeEdgeRevealMode(string(settings.EdgeRevealMode))
 	names := make([]string, 0, len(a.assistWindows))
 	for name, state := range a.assistWindows {
 		if state.nativeSnap != nil {
@@ -421,15 +423,19 @@ func (a *App) ScheduleEdgeWindowHide(name string) {
 func (a *App) WindowAssistState(name string) EdgeWindowState {
 	a.assistMu.Lock()
 	defer a.assistMu.Unlock()
+	revealMode := model.NormalizeEdgeRevealMode(string(a.edgeRevealMode))
 	state := a.assistWindows[name]
 	if state == nil {
-		return EdgeWindowState{}
+		return EdgeWindowState{RevealMode: string(revealMode)}
 	}
-	return EdgeWindowState{Hidden: state.hidden, Edge: snapEdgeName(state.edge)}
+	return EdgeWindowState{Hidden: state.hidden, Edge: snapEdgeName(state.edge), RevealMode: string(revealMode)}
 }
 
 func (a *App) dispatchWindowAssistState(win application.Window, hidden bool, edge windowplace.SnapEdge) {
-	win.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('shirashi-edge-peek',{detail:{hidden:%t,edge:%s}}))", hidden, strconv.Quote(snapEdgeName(edge))))
+	a.assistMu.Lock()
+	revealMode := model.NormalizeEdgeRevealMode(string(a.edgeRevealMode))
+	a.assistMu.Unlock()
+	win.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('shirashi-edge-peek',{detail:{hidden:%t,edge:%s,reveal_mode:%s}}))", hidden, strconv.Quote(snapEdgeName(edge)), strconv.Quote(string(revealMode))))
 }
 
 func (a *App) runWindowAssistHoverLoop(ctx context.Context) {

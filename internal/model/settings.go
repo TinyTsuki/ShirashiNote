@@ -54,6 +54,14 @@ const (
 	CloseActionQuit CloseAction = "quit"
 )
 
+// EdgeRevealMode 控制贴边隐藏后通过胶囊呼出窗口的方式。
+type EdgeRevealMode string
+
+const (
+	EdgeRevealClick EdgeRevealMode = "click"
+	EdgeRevealHover EdgeRevealMode = "hover"
+)
+
 type Settings struct {
 	// ThemePrimaryHex：自定义主色；若使用内置季节主题则可为空，由 themepack 解析
 	ThemePrimaryHex string
@@ -83,9 +91,10 @@ type Settings struct {
 	// OverlayThroughButtonEnabled：是否在浮窗标题栏显示穿透切换按钮；关闭时仅可从托盘切换
 	OverlayThroughButtonEnabled bool `json:"overlay_through_button_enabled"`
 	// WindowSnapEnabled：便签与任务浮窗是否吸附屏幕、中心线及其他可见窗口。
-	WindowSnapEnabled         bool `json:"window_snap_enabled"`
-	DockEdgeAutoHideEnabled   bool `json:"dock_edge_auto_hide_enabled"`
-	StickyEdgeAutoHideEnabled bool `json:"sticky_edge_auto_hide_enabled"`
+	WindowSnapEnabled         bool           `json:"window_snap_enabled"`
+	DockEdgeAutoHideEnabled   bool           `json:"dock_edge_auto_hide_enabled"`
+	StickyEdgeAutoHideEnabled bool           `json:"sticky_edge_auto_hide_enabled"`
+	EdgeRevealMode            EdgeRevealMode `json:"edge_reveal_mode,omitempty"`
 	// EdgeAutoHideEnabled 仅用于读取旧备份，保存时会迁移到两个独立开关。
 	EdgeAutoHideEnabled bool `json:"edge_auto_hide_enabled,omitempty"`
 	// QuietHoursEnabled：若关闭则忽略 QuietStart/QuietEnd，不再用“留空”表示关闭
@@ -132,6 +141,7 @@ func DefaultSettings() Settings {
 		WindowSnapEnabled:           true,
 		DockEdgeAutoHideEnabled:     false,
 		StickyEdgeAutoHideEnabled:   true,
+		EdgeRevealMode:              EdgeRevealClick,
 		NotifyDesktop:               true,
 		NotifyDialog:                false,
 		LogLevel:                    LogLevelInfo,
@@ -139,6 +149,18 @@ func DefaultSettings() Settings {
 		Autostart:                   false,
 		CloseAction:                 CloseActionAsk,
 		CloseRemember:               false,
+	}
+}
+
+// NormalizeEdgeRevealMode 将持久化或用户输入限制为 click/hover。
+func NormalizeEdgeRevealMode(s string) EdgeRevealMode {
+	switch EdgeRevealMode(s) {
+	case EdgeRevealHover:
+		return EdgeRevealHover
+	case EdgeRevealClick:
+		return EdgeRevealClick
+	default:
+		return EdgeRevealClick
 	}
 }
 

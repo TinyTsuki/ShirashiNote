@@ -783,6 +783,7 @@ const mockSettings = {
     WindowSnapEnabled: true,
     DockEdgeAutoHideEnabled: false,
     StickyEdgeAutoHideEnabled: true,
+    EdgeRevealMode: "click",
     CloseAction: "ask",
     CloseRemember: false,
 };
@@ -861,7 +862,7 @@ async function mockCall(fullName, ...args) {
     }
     if (name === "TrayMenuState") return {open: "Open main window", float: "Disable overlay", through: "Enable click-through", quit: "Exit", floatActive: true, throughActive: false};
     if (name === "DockMenuState") return {fold: "Collapse", pin: "Unpin", through: "Enable click-through", close: "Close overlay", showThrough: true, folded: false, pinned: true, throughOn: false};
-    if (name === "WindowAssistState") return {Hidden: false, Edge: ""};
+    if (name === "WindowAssistState") return {Hidden: false, Edge: "", RevealMode: mockSettings.EdgeRevealMode || "click"};
     if (name === "RevealEdgeWindow" || name === "ScheduleEdgeWindowHide" || name === "UpdateWindowSurfaceInsets") return null;
     if (name === "GetTodo") return mockTodos.find((todo) => todo.ID === args[0]);
     if (name === "GetRecurringTask") return mockRecurringTasks.find((item) => item.ID === args[0]);

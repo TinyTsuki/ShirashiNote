@@ -1,10 +1,13 @@
 import {bindWindowSurface, call} from "./api.js";
+import {t} from "./i18n.js";
 
 let assistedWindowName = "";
 let installed = false;
+let revealMode = "click";
 
 export function edgePeekMarkup() {
-    return `<button class="edge-peek-tab" type="button" aria-label="呼出窗口" title="呼出窗口">
+    const label = revealLabel();
+    return `<button class="edge-peek-tab" type="button" aria-label="${label}" title="${label}">
       <span class="edge-peek-mascot" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false">
           <path class="edge-peek-leaf-back" d="M11.8 10.2C9.2 5.7 5.3 4.4 2.9 5.2c.1 4.1 2.8 7 7.3 7.1"/>
@@ -32,14 +35,43 @@ export function installEdgeAssist(windowName) {
             event.preventDefault();
             call("RevealEdgeWindow", assistedWindowName).catch(() => {});
         });
+        document.addEventListener("pointerover", (event) => {
+            if (revealMode !== "hover" || !assistedWindowName) return;
+            const tab = event.target.closest?.(".edge-peek-tab");
+            if (!tab || (event.relatedTarget && tab.contains(event.relatedTarget))) return;
+            call("RevealEdgeWindow", assistedWindowName).catch(() => {});
+        });
+        window.addEventListener("shirashi-settings-change", refreshEdgeState);
     }
-    call("WindowAssistState", assistedWindowName).then(applyEdgeState).catch(() => {});
+    refreshEdgeState();
 }
 
 function applyEdgeState(state) {
     const hidden = Boolean(state?.Hidden ?? state?.hidden);
     const edge = String(state?.Edge ?? state?.edge ?? "");
+    revealMode = normalizeRevealMode(state?.RevealMode ?? state?.reveal_mode);
     document.documentElement.classList.toggle("edge-peek-active", hidden && Boolean(edge));
     if (hidden && edge) document.documentElement.dataset.edgePeek = edge;
     else delete document.documentElement.dataset.edgePeek;
+    const tab = document.querySelector(".edge-peek-tab");
+    if (tab) {
+        const label = revealLabel();
+        tab.title = label;
+        tab.setAttribute("aria-label", label);
+    }
+}
+
+function refreshEdgeState() {
+    if (!assistedWindowName) return;
+    call("WindowAssistState", assistedWindowName).then(applyEdgeState).catch(() => {});
+}
+
+function normalizeRevealMode(value) {
+    return String(value || "").trim().toLowerCase() === "hover" ? "hover" : "click";
+}
+
+function revealLabel() {
+    return revealMode === "hover"
+        ? t("edge_peek.reveal_hover", "悬停呼出窗口")
+        : t("edge_peek.reveal_click", "点击呼出窗口");
 }

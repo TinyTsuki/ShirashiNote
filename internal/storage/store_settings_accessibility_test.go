@@ -23,6 +23,7 @@ func TestAccessibilitySettingsRoundTrip(t *testing.T) {
 	settings.WindowSnapEnabled = true
 	settings.DockEdgeAutoHideEnabled = true
 	settings.StickyEdgeAutoHideEnabled = false
+	settings.EdgeRevealMode = model.EdgeRevealHover
 	if err := store.SaveSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +31,53 @@ func TestAccessibilitySettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.UIScale != 135 || got.UIFontSize != 16 || got.ShowDailyQuote || !got.WindowSnapEnabled || !got.DockEdgeAutoHideEnabled || got.StickyEdgeAutoHideEnabled {
-		t.Fatalf("round trip = scale %d font %d quote %v snap %v dock %v sticky %v", got.UIScale, got.UIFontSize, got.ShowDailyQuote, got.WindowSnapEnabled, got.DockEdgeAutoHideEnabled, got.StickyEdgeAutoHideEnabled)
+	if got.UIScale != 135 || got.UIFontSize != 16 || got.ShowDailyQuote || !got.WindowSnapEnabled || !got.DockEdgeAutoHideEnabled || got.StickyEdgeAutoHideEnabled || got.EdgeRevealMode != model.EdgeRevealHover {
+		t.Fatalf("round trip = scale %d font %d quote %v snap %v dock %v sticky %v reveal %q", got.UIScale, got.UIFontSize, got.ShowDailyQuote, got.WindowSnapEnabled, got.DockEdgeAutoHideEnabled, got.StickyEdgeAutoHideEnabled, got.EdgeRevealMode)
+	}
+}
+
+func TestEdgeRevealModeNormalizesOnSaveAndReplace(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(filepath.Join(t.TempDir(), "edge-reveal-settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	settings := model.DefaultSettings()
+	settings.EdgeRevealMode = model.EdgeRevealMode("invalid")
+	if err := store.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.EdgeRevealMode != model.EdgeRevealClick {
+		t.Fatalf("invalid saved mode = %q, want %q", got.EdgeRevealMode, model.EdgeRevealClick)
+	}
+
+	settings.EdgeRevealMode = model.EdgeRevealHover
+	if err := store.ReplaceAllData(ctx, settings, nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = store.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.EdgeRevealMode != model.EdgeRevealHover {
+		t.Fatalf("replaced mode = %q, want %q", got.EdgeRevealMode, model.EdgeRevealHover)
+	}
+
+	if _, err := store.db.ExecContext(ctx, `UPDATE settings SET v='unknown' WHERE k='edge_reveal_mode'`); err != nil {
+		t.Fatal(err)
+	}
+	got, err = store.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.EdgeRevealMode != model.EdgeRevealClick {
+		t.Fatalf("invalid persisted mode = %q, want %q", got.EdgeRevealMode, model.EdgeRevealClick)
 	}
 }
 

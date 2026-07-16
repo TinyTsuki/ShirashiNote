@@ -488,6 +488,8 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 		case "sticky_edge_auto_hide_enabled":
 			stickyEdgeAutoHideSeen = true
 			out.StickyEdgeAutoHideEnabled = v == "1" || v == "true"
+		case "edge_reveal_mode":
+			out.EdgeRevealMode = model.NormalizeEdgeRevealMode(v)
 		case "overlay_open":
 			out.OverlayOpen = v == "1" || v == "true"
 		case "overlay_has_geom":
@@ -545,6 +547,7 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 // SaveSettings 在单事务中用 upsert 写入全部设置键并最终固定 schema_version。
 func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	st = model.NormalizeEdgeAutoHide(st)
+	st.EdgeRevealMode = model.NormalizeEdgeRevealMode(string(st.EdgeRevealMode))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -716,6 +719,9 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	}
 	stickyAutoHide := strconv.FormatBool(st.StickyEdgeAutoHideEnabled)
 	if err := upsert("sticky_edge_auto_hide_enabled", stickyAutoHide); err != nil {
+		return err
+	}
+	if err := upsert("edge_reveal_mode", string(st.EdgeRevealMode)); err != nil {
 		return err
 	}
 	oo := "false"
@@ -1227,6 +1233,7 @@ func (s *Store) MarkReminderRuleFired(ctx context.Context, td model.Todo, rule m
 
 func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurringTasks []model.RecurringTask, calendarSubscriptions map[string]bool, holidayReminderSettings []model.HolidayReminderSetting) error {
 	st = model.NormalizeEdgeAutoHide(st)
+	st.EdgeRevealMode = model.NormalizeEdgeRevealMode(string(st.EdgeRevealMode))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1425,6 +1432,9 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 	}
 	stickyAutoHide := strconv.FormatBool(st.StickyEdgeAutoHideEnabled)
 	if err := upsert("sticky_edge_auto_hide_enabled", stickyAutoHide); err != nil {
+		return err
+	}
+	if err := upsert("edge_reveal_mode", string(st.EdgeRevealMode)); err != nil {
 		return err
 	}
 	oo := "false"

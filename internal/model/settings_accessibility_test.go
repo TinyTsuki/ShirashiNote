@@ -10,6 +10,15 @@ func TestAccessibilitySettingsDefaultsAndNormalization(t *testing.T) {
 	if !defaults.WindowSnapEnabled || defaults.DockEdgeAutoHideEnabled || !defaults.StickyEdgeAutoHideEnabled {
 		t.Fatalf("window assist defaults = snap %v dock %v sticky %v", defaults.WindowSnapEnabled, defaults.DockEdgeAutoHideEnabled, defaults.StickyEdgeAutoHideEnabled)
 	}
+	if defaults.EdgeRevealMode != EdgeRevealClick {
+		t.Fatalf("default edge reveal mode = %q, want %q", defaults.EdgeRevealMode, EdgeRevealClick)
+	}
+	if got := NormalizeEdgeRevealMode("hover"); got != EdgeRevealHover {
+		t.Fatalf("NormalizeEdgeRevealMode(hover) = %q, want %q", got, EdgeRevealHover)
+	}
+	if got := NormalizeEdgeRevealMode("invalid"); got != EdgeRevealClick {
+		t.Fatalf("NormalizeEdgeRevealMode(invalid) = %q, want %q", got, EdgeRevealClick)
+	}
 	legacy := NormalizeEdgeAutoHide(Settings{EdgeAutoHideEnabled: true})
 	if !legacy.DockEdgeAutoHideEnabled || !legacy.StickyEdgeAutoHideEnabled || legacy.EdgeAutoHideEnabled {
 		t.Fatalf("legacy auto-hide migration = %+v", legacy)

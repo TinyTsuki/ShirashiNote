@@ -136,6 +136,8 @@ function windowsTab() {
     const windowSnapEnabled = Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
     const dockEdgeAutoHideEnabled = Boolean(settingValue(settings, "DockEdgeAutoHideEnabled", "dock_edge_auto_hide_enabled", false));
     const stickyEdgeAutoHideEnabled = Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", true));
+    const edgeRevealMode = normalizeEdgeRevealMode(settingValue(settings, "EdgeRevealMode", "edge_reveal_mode", "click"));
+    const edgeRevealDisabled = !windowSnapEnabled || (!dockEdgeAutoHideEnabled && !stickyEdgeAutoHideEnabled);
     const overlayListLimitVal = (() => {
         const v = Math.floor(Number(settings.OverlayListLimit ?? settings.overlay_list_limit ?? 0));
         if (!Number.isFinite(v) || v < 0) return 0;
@@ -153,6 +155,10 @@ function windowsTab() {
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="windowSnapEnabled" ${windowSnapEnabled ? "checked" : ""}/><span><strong>${t("settings.window_snap", "窗口自动贴边")}</strong><small>${t("settings.window_snap_hint", "便签与浮窗可吸附屏幕边缘、中心线和其他窗口边缘。")}</small></span></label>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="dockEdgeAutoHideEnabled" ${dockEdgeAutoHideEnabled ? "checked" : ""} ${windowSnapEnabled ? "" : "disabled"}/><span><strong>${t("settings.dock_edge_auto_hide", "浮窗贴边后自动隐藏")}</strong><small>${t("settings.dock_edge_auto_hide_hint", "浮窗仅在贴到屏幕最外沿时收起。")}</small></span></label>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="stickyEdgeAutoHideEnabled" ${stickyEdgeAutoHideEnabled ? "checked" : ""} ${windowSnapEnabled ? "" : "disabled"}/><span><strong>${t("settings.sticky_edge_auto_hide", "便签贴边后自动隐藏")}</strong><small>${t("settings.sticky_edge_auto_hide_hint", "便签仅在贴到屏幕最外沿时收起。")}</small></span></label>
+      <div class="setting-line"><span>${t("settings.edge_reveal_mode", "隐藏后呼出方式")}</span><select id="edgeRevealMode" ${edgeRevealDisabled ? "disabled" : ""}>
+        <option value="click" ${edgeRevealMode === "click" ? "selected" : ""}>${t("settings.edge_reveal_mode.click", "点击胶囊")}</option>
+        <option value="hover" ${edgeRevealMode === "hover" ? "selected" : ""}>${t("settings.edge_reveal_mode.hover", "悬停胶囊")}</option>
+      </select></div>
     </section></div>`;
 }
 
@@ -215,10 +221,16 @@ function bindEvents() {
         document.querySelectorAll("#dockEdgeAutoHideEnabled, #stickyEdgeAutoHideEnabled").forEach((autoHide) => {
             autoHide.disabled = !event.currentTarget.checked;
         });
+        syncEdgeRevealModeControl();
         persistFromForm();
     });
-    document.querySelector("#dockEdgeAutoHideEnabled")?.addEventListener("change", persistFromForm);
-    document.querySelector("#stickyEdgeAutoHideEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelectorAll("#dockEdgeAutoHideEnabled, #stickyEdgeAutoHideEnabled").forEach((autoHide) => {
+        autoHide.addEventListener("change", () => {
+            syncEdgeRevealModeControl();
+            persistFromForm();
+        });
+    });
+    document.querySelector("#edgeRevealMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
     document.querySelector("[data-settings-action='open-log-directory']")?.addEventListener("click", openLogDirectory);
@@ -233,6 +245,17 @@ function bindEvents() {
         scheduleRangeSave();
     }));
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("change", flushRangeSave));
+}
+
+function syncEdgeRevealModeControl() {
+    const control = document.querySelector("#edgeRevealMode");
+    if (!control) return;
+    const snapEnabled = Boolean(document.querySelector("#windowSnapEnabled")?.checked);
+    const autoHideEnabled = Boolean(document.querySelector("#dockEdgeAutoHideEnabled")?.checked)
+        || Boolean(document.querySelector("#stickyEdgeAutoHideEnabled")?.checked);
+    control.disabled = !snapEnabled || !autoHideEnabled;
+    const customControl = control.closest(".custom-select")?.querySelector(".custom-select-control");
+    if (customControl) customControl.disabled = control.disabled;
 }
 
 function rememberTabScrollPosition() {
@@ -428,6 +451,10 @@ function collectFormSettings() {
     const stickyEdgeAutoHideEnabled = document.querySelector("#stickyEdgeAutoHideEnabled")
         ? Boolean(document.querySelector("#stickyEdgeAutoHideEnabled").checked)
         : Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", true));
+    const edgeRevealMode = normalizeEdgeRevealMode(
+        document.querySelector("#edgeRevealMode")?.value
+        || settingValue(settings, "EdgeRevealMode", "edge_reveal_mode", "click"),
+    );
     return {
         ...settings,
         Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settingValue(settings, "Autostart", "autostart", false)),
@@ -472,6 +499,8 @@ function collectFormSettings() {
         dock_edge_auto_hide_enabled: dockEdgeAutoHideEnabled,
         StickyEdgeAutoHideEnabled: stickyEdgeAutoHideEnabled,
         sticky_edge_auto_hide_enabled: stickyEdgeAutoHideEnabled,
+        EdgeRevealMode: edgeRevealMode,
+        edge_reveal_mode: edgeRevealMode,
         EdgeAutoHideEnabled: false,
         edge_auto_hide_enabled: false,
     };
@@ -517,6 +546,10 @@ async function persistFromForm() {
     }
     shouldRender = previousLanguage !== settingValue(settings, "UILanguage", "ui_language", "auto");
     if (shouldRender) render({preserveScroll: true});
+}
+
+function normalizeEdgeRevealMode(value) {
+    return String(value || "").trim().toLowerCase() === "hover" ? "hover" : "click";
 }
 
 async function resetAccessibilitySettings() {

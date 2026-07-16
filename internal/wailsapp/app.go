@@ -88,6 +88,7 @@ type App struct {
 	windowSnapEnabled    bool
 	dockEdgeAutoHide     bool
 	stickyEdgeAutoHide   bool
+	edgeRevealMode       model.EdgeRevealMode
 
 	confirmMu          sync.Mutex
 	confirmSlots       map[int64]*confirmSlot
@@ -487,6 +488,11 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 	}
 	if win, ok := application.Get().Window.GetByName("main"); ok {
 		win.ExecJS("window.dispatchEvent(new Event('shirashi-settings-change'))")
+	}
+	for _, id := range a.openTodoStickyIDs() {
+		if win, ok := application.Get().Window.GetByName(stickyWindowName(id)); ok {
+			win.ExecJS("window.dispatchEvent(new Event('shirashi-settings-change'))")
+		}
 	}
 	a.notifyTrayMenuUI()
 	return out, nil

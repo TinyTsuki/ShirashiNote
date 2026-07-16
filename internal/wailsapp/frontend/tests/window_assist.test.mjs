@@ -10,13 +10,17 @@ test("window settings expose snapping and independent edge auto-hide switches", 
     assert.match(settings, /id="windowSnapEnabled"/);
     assert.match(settings, /id="dockEdgeAutoHideEnabled"/);
     assert.match(settings, /id="stickyEdgeAutoHideEnabled"/);
+    assert.match(settings, /id="edgeRevealMode"/);
+    assert.match(settings, /value="click"[\s\S]*?value="hover"/);
     assert.match(settings, /WindowSnapEnabled:\s*windowSnapEnabled/);
     assert.match(settings, /DockEdgeAutoHideEnabled:\s*dockEdgeAutoHideEnabled/);
     assert.match(settings, /StickyEdgeAutoHideEnabled:\s*stickyEdgeAutoHideEnabled/);
+    assert.match(settings, /EdgeRevealMode:\s*edgeRevealMode/);
     assert.match(settings, /autoHide\.disabled\s*=\s*!event\.currentTarget\.checked/);
     assert.match(api, /WindowSnapEnabled:\s*true/);
     assert.match(api, /DockEdgeAutoHideEnabled:\s*false/);
     assert.match(api, /StickyEdgeAutoHideEnabled:\s*true/);
+    assert.match(api, /EdgeRevealMode:\s*"click"/);
     assert.doesNotMatch(settings, /鼠标靠近叶子标签时/);
 });
 
@@ -36,7 +40,9 @@ test("dock and sticky windows share the edge-peek controller", async () => {
     assert.match(controller, /window\.addEventListener\("shirashi-edge-peek"/);
     assert.match(controller, /call\("WindowAssistState", assistedWindowName\)/);
     assert.match(controller, /addEventListener\("click"[\s\S]*?call\("RevealEdgeWindow", assistedWindowName\)/);
-    assert.doesNotMatch(controller, /addEventListener\("pointerenter"[\s\S]*?RevealEdgeWindow/);
+    assert.match(controller, /addEventListener\("pointerover"[\s\S]*?revealMode !== "hover"[\s\S]*?RevealEdgeWindow/);
+    assert.match(controller, /relatedTarget[\s\S]*?tab\.contains/);
+    assert.match(controller, /addEventListener\("shirashi-settings-change", refreshEdgeState\)/);
     assert.match(controller, /class="edge-peek-mascot"/);
     assert.match(controller, /class="edge-peek-eye"/);
     assert.doesNotMatch(controller, /icon\("leaf"/);
