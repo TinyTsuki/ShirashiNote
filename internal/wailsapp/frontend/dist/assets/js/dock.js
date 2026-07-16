@@ -324,9 +324,12 @@ function dockDetailDisclosure(todo, detail, className) {
     const id = Number(todo.ID ?? todo.id ?? 0);
     const expanded = expandedDetails.has(id);
     const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
-    return `<div class="todo-detail-disclosure ${expanded ? "expanded" : ""}" data-detail-disclosure>
+    return `<div class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending ${expanded ? "expanded" : ""}" data-detail-disclosure>
+      <button class="sub-fold-btn todo-detail-toggle" data-dock-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>
+        <span class="sub-fold-icon ${expanded ? "expanded" : ""}" aria-hidden="true">${icon("chevronRight", 12)}</span>
+        <span>${escapeHtml(actionText)}</span>
+      </button>
       <div class="${className} todo-detail-body markdown-block markdown-compact">${renderMarkdownBlock(detail)}</div>
-      <button class="todo-detail-toggle" data-dock-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>${escapeHtml(actionText)}</button>
     </div>`;
 }
 
@@ -336,12 +339,16 @@ function syncDockDetailDisclosures(root = document) {
         const button = shell.querySelector(".todo-detail-toggle");
         if (!body || !button) return null;
         return {
+            shell,
             button,
             hidden: !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight),
         };
     });
     states.forEach((state) => {
-        if (state) state.button.hidden = state.hidden;
+        if (!state) return;
+        state.button.hidden = state.hidden;
+        state.shell.classList.toggle("detail-toggle-hidden", state.hidden);
+        state.shell.classList.remove("detail-toggle-pending");
     });
 }
 

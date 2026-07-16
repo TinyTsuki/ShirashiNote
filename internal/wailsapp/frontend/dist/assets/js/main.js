@@ -479,7 +479,7 @@ function parentTodoCard(todo, subs, collapsed) {
       </div>
       <div class="todo-copy">
         <div class="todo-title markdown-inline"><strong>${renderMarkdownInline(todo.Title)}</strong></div>
-        ${hasVisibleNote ? todoDetailDisclosure(todo, "todo-detail") : ""}
+        ${hasVisibleNote ? todoDetailDisclosure(todo, "todo-detail", true) : ""}
       </div>
       <div class="todo-boundary-control todo-boundary-control-end">
         <div class="todo-tools">
@@ -489,6 +489,7 @@ function parentTodoCard(todo, subs, collapsed) {
     </div>
     <div class="todo-card-footer">
       <div class="todo-meta-left">
+        ${hasVisibleNote ? todoDetailToggle(todo) : ""}
         ${subFoldControl(todo)}
         <span class="priority-tag ${priority.cls}" data-tooltip="${escapeAttr(`${t("todo.priority", "优先级")}：${priority.label}`)}">${emojiIcon(priority.emoji, 13)} ${priority.label}</span>
         ${datePill(todo, status)}
@@ -500,28 +501,41 @@ function parentTodoCard(todo, subs, collapsed) {
   </article>`;
 }
 
-function todoDetailDisclosure(todo, className) {
+function todoDetailToggle(todo) {
     const id = Number(todo.ID ?? todo.id ?? 0);
     const expanded = state.expandedDetails.has(id);
     const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
-    return `<div class="todo-detail-disclosure ${expanded ? "expanded" : ""}" data-detail-disclosure>
+    return `<button class="sub-fold-btn todo-detail-toggle" data-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>
+      <span class="sub-fold-icon ${expanded ? "expanded" : ""}" aria-hidden="true">${icon("chevronRight", 12)}</span>
+      <span>${escapeHtml(actionText)}</span>
+    </button>`;
+}
+
+function todoDetailDisclosure(todo, className, externalToggle = false) {
+    const id = Number(todo.ID ?? todo.id ?? 0);
+    const expanded = state.expandedDetails.has(id);
+    return `<div class="todo-detail-disclosure detail-toggle-pending ${expanded ? "expanded" : ""}" data-detail-disclosure data-detail-id="${id}">
       <div class="${className} todo-detail-body markdown-block markdown-compact">${renderMarkdownBlock(todo.Detail ?? todo.detail ?? "")}</div>
-      <button class="todo-detail-toggle" data-action="toggle-detail" data-id="${id}" type="button" aria-expanded="${expanded}" hidden>${escapeHtml(actionText)}</button>
+      ${externalToggle ? "" : todoDetailToggle(todo)}
     </div>`;
 }
 
 function syncDetailDisclosures(root = document) {
     const states = [...root.querySelectorAll("[data-detail-disclosure]")].map((shell) => {
         const body = shell.querySelector(".todo-detail-body");
-        const button = shell.querySelector(".todo-detail-toggle");
+        const button = root.querySelector(`.todo-detail-toggle[data-id="${shell.dataset.detailId}"]`);
         if (!body || !button) return null;
         return {
+            shell,
             button,
             hidden: !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight),
         };
     });
     states.forEach((state) => {
-        if (state) state.button.hidden = state.hidden;
+        if (!state) return;
+        state.button.hidden = state.hidden;
+        state.shell.classList.toggle("detail-toggle-hidden", state.hidden);
+        state.shell.classList.remove("detail-toggle-pending");
     });
 }
 
@@ -1551,19 +1565,19 @@ function openTodoContextMenuFromEvent(event) {
     openTodoContextMenu(id, event.clientX, event.clientY, childrenOf(todo).length > 0);
 }
 
-function ownTodoDetailDisclosure(id) {
+function ownTodoDetailToggle(id) {
     const root = document.querySelector(`.todo-card[data-todo-id="${id}"], .todo-sub-row[data-todo-id="${id}"]`);
     if (!root) return null;
     if (root.classList.contains("todo-card")) {
-        return root.querySelector(":scope > .todo-card-top .todo-detail-disclosure");
+        return root.querySelector(":scope > .todo-card-footer .todo-detail-toggle");
     }
-    return root.querySelector(":scope > .todo-sub-copy > .todo-detail-disclosure");
+    return root.querySelector(":scope > .todo-sub-copy > .todo-detail-disclosure > .todo-detail-toggle");
 }
 
 function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
     const todo = findTodoById(id);
     if (!todo) return;
-    const detailToggle = ownTodoDetailDisclosure(id)?.querySelector(".todo-detail-toggle");
+    const detailToggle = ownTodoDetailToggle(id);
     const expansionActions = todoContextExpansionActions({
         detailToggleVisible: Boolean(detailToggle && !detailToggle.hidden),
         detailExpanded: state.expandedDetails.has(id),

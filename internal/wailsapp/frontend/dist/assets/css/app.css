@@ -1265,13 +1265,11 @@ section.window-capture-target {
 }
 
 .todo-detail-toggle {
-    background: transparent;
-    color: var(--accent);
-    display: inline-flex;
-    font-size: calc(10px * var(--content-font-scale, 1));
-    font-weight: 800;
-    margin-top: 3px;
-    padding: 1px 0;
+    flex-shrink: 0;
+}
+
+.todo-detail-disclosure > .todo-detail-toggle {
+    margin-top: 4px;
 }
 
 .todo-detail-toggle[hidden] {
@@ -5173,9 +5171,11 @@ html.reminder-root body.reminder-window-page {
 }
 
 .confirm-window-page .confirm-dialog.confirm-window-card {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--card, var(--bg)) 97%, var(--accent) 3%), var(--card, var(--bg)));
+    background:
+        radial-gradient(circle at calc(100% - 28px) 26px, color-mix(in srgb, var(--accent) 9%, transparent) 0 22px, transparent 23px),
+        linear-gradient(145deg, color-mix(in srgb, var(--card, var(--bg)) 96%, var(--accent) 4%), var(--card, var(--bg)));
     border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--card-border, var(--line)));
-    border-radius: 14px;
+    border-radius: 16px;
     box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 8px 24px rgba(24, 24, 27, 0.12);
     box-sizing: border-box;
     display: flex;
@@ -5205,7 +5205,7 @@ html.reminder-root body.reminder-window-page {
     align-items: center;
     background: var(--accent-soft);
     border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-    border-radius: 10px;
+    border-radius: 999px;
     color: var(--accent);
     display: inline-flex;
     flex: 0 0 34px;
@@ -5237,20 +5237,20 @@ html.reminder-root body.reminder-window-page {
 
 .confirm-dialog-actions {
     align-items: center;
-    background: color-mix(in srgb, var(--panel) 72%, transparent);
-    border-top: 1px solid color-mix(in srgb, var(--accent) 12%, var(--card-border, var(--line)));
+    background: transparent;
+    border-top: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 9px;
     justify-content: flex-end;
     margin-top: auto;
-    padding: 11px 16px;
+    padding: 8px 16px 14px;
 }
 
 .confirm-action {
     align-items: center;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: 999px;
     display: inline-flex;
     font-size: calc(12px * var(--content-font-scale, 1));
     font-weight: 750;
@@ -5271,8 +5271,8 @@ html.reminder-root body.reminder-window-page {
 }
 
 .confirm-action.secondary {
-    background: var(--input, var(--panel));
-    border-color: var(--card-border, var(--line));
+    background: color-mix(in srgb, var(--accent) 7%, var(--card, var(--bg)));
+    border-color: color-mix(in srgb, var(--accent) 16%, var(--card-border, var(--line)));
     color: var(--text);
 }
 
@@ -5288,7 +5288,7 @@ html.reminder-root body.reminder-window-page {
 }
 
 .confirm-action.primary {
-    background: var(--accent);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 84%, #fff), var(--accent));
 }
 
 .confirm-action.primary:hover:not(:disabled) {
@@ -5296,12 +5296,16 @@ html.reminder-root body.reminder-window-page {
 }
 
 .confirm-action.danger {
-    background: var(--urgent);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--urgent) 84%, #fff), var(--urgent));
     box-shadow: 0 5px 12px color-mix(in srgb, var(--urgent) 22%, transparent);
 }
 
 .confirm-action.danger:hover:not(:disabled) {
     background: color-mix(in srgb, var(--urgent) 88%, #000);
+}
+
+.confirm-action:active:not(:disabled) {
+    transform: translateY(0) scale(.97);
 }
 
 .confirm-action:focus-visible {
@@ -5802,8 +5806,27 @@ button.deadline {
 }
 
 .dock-list .todo-detail-toggle {
-    color: var(--dock-readable-text, var(--accent));
     font-size: calc(9px * var(--content-font-scale, 1));
+}
+
+.dock-list .dock-detail-disclosure {
+    align-items: start;
+    column-gap: 6px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+}
+
+.dock-list .dock-detail-disclosure.detail-toggle-pending,
+.dock-list .dock-detail-disclosure.detail-toggle-hidden {
+    display: block;
+}
+
+.dock-list .dock-detail-disclosure > .todo-detail-toggle {
+    margin-top: 1px;
+}
+
+.dock-list .dock-detail-disclosure > .todo-detail-body {
+    min-width: 0;
 }
 
 .dock-list .todo-copy {

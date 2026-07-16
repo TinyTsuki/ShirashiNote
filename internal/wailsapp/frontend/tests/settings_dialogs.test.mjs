@@ -37,6 +37,8 @@ test("custom theme and independent confirm windows use themed controls", async (
     assert.match(confirm, /await call\("ConfirmReady", confirmId\)/);
     assert.match(css, /\.confirm-action\.primary/);
     assert.match(css, /\.confirm-action:focus-visible/);
+    assert.match(css, /\.confirm-dialog-actions\s*\{[^}]*background:\s*transparent[^}]*border-top:\s*0/s);
+    assert.match(css, /\.confirm-action\s*\{[^}]*border-radius:\s*999px/s);
     assert.match(css, /\.confirm-dialog-head/);
     const openWindow = backend.slice(backend.indexOf("func (a *App) openConfirmWindow"), backend.indexOf("// ExportBackup"));
     assert.doesNotMatch(openWindow, /win\.Show\(\)/);

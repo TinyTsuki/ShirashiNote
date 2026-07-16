@@ -42,6 +42,24 @@ test("parent and subtask controls use note-aware alignment", async () => {
     assert.match(css, /\.dock-sub-row\.todo-boundary-layout\s*\{[^}]*column-gap:\s*6px[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/s);
 });
 
+test("note disclosure controls share the subtask fold treatment", async () => {
+    const [css, main, dock] = await Promise.all([
+        readFile(cssURL, "utf8"),
+        readFile(mainURL, "utf8"),
+        readFile(dockURL, "utf8"),
+    ]);
+
+    const footer = main.slice(main.indexOf('<div class="todo-card-footer">'), main.indexOf('<div class="todo-meta-right">'));
+    assert.ok(footer.indexOf("todoDetailToggle(todo)") < footer.indexOf("subFoldControl(todo)"));
+    assert.match(main, /class="sub-fold-btn todo-detail-toggle" data-action="toggle-detail"/);
+    assert.match(main, /todoDetailDisclosure\(todo, "todo-detail", true\)/);
+    assert.match(dock, /class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending/);
+    const dockDisclosure = dock.slice(dock.indexOf("function dockDetailDisclosure"), dock.indexOf("function syncDockDetailDisclosures"));
+    assert.ok(dockDisclosure.indexOf("todo-detail-toggle") < dockDisclosure.indexOf("todo-detail-body"));
+    assert.match(css, /\.dock-list \.dock-detail-disclosure\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\)/s);
+    assert.match(css, /\.dock-list \.dock-detail-disclosure\.detail-toggle-hidden\s*\{[^}]*display:\s*block/s);
+});
+
 test("dock surface keeps an explicit rounded clip", async () => {
     const css = await readFile(cssURL, "utf8");
     assert.match(css, /\.dock-window\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--bg\)[^}]*border-radius:\s*8px[^}]*clip-path:\s*inset\(0 round 8px\)/s);
