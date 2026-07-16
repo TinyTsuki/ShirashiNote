@@ -15,7 +15,7 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 11
+const FileSchema = 12
 
 // File JSON 磁盘格式：schema、导出时刻、设置、普通待办与循环模板。
 type File struct {
@@ -127,6 +127,22 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 		}
 		if !item.RecurEnd.Valid() {
 			item.RecurEnd = model.RecurEndNever
+		}
+		for j := range item.ReminderRules {
+			rule := &item.ReminderRules[j]
+			if rule.Kind != "" && !rule.Kind.Valid() {
+				rule.Kind = model.ReminderNone
+			}
+			if rule.OffsetMins < 0 {
+				rule.OffsetMins = -rule.OffsetMins
+			}
+			if !rule.Desktop && !rule.Dialog {
+				rule.Desktop = true
+			}
+			rule.ID = 0
+			rule.TodoID = 0
+			rule.FiredAt = nil
+			rule.NextAt = nil
 		}
 	}
 	if f.Schema < 9 {

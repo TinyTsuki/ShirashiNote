@@ -10,6 +10,71 @@ import (
 
 const recurringSelectCols = `id, title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at`
 
+func scanRecurringReminderRule(sc interface{ Scan(dest ...any) error }) (model.ReminderRule, error) {
+	var out model.ReminderRule
+	var kind string
+	var desktop, dialog, enabled int
+	if err := sc.Scan(&out.ID, &kind, &out.OffsetMins, &desktop, &dialog, &enabled); err != nil {
+		return out, err
+	}
+	out.Kind = model.ReminderKind(kind)
+	out.Desktop = desktop != 0
+	out.Dialog = dialog != 0
+	out.Enabled = enabled != 0
+	return out, nil
+}
+
+func (s *Store) loadRecurringReminderRules(ctx context.Context, recurringTaskID int64) ([]model.ReminderRule, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, offset_mins, desktop, dialog, enabled FROM recurring_task_reminders WHERE recurring_task_id=? ORDER BY id`, recurringTaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.ReminderRule
+	for rows.Next() {
+		rule, err := scanRecurringReminderRule(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rule)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) attachRecurringReminderRules(ctx context.Context, item *model.RecurringTask) error {
+	if item == nil || item.ID == 0 {
+		return nil
+	}
+	rules, err := s.loadRecurringReminderRules(ctx, item.ID)
+	if err != nil {
+		return err
+	}
+	item.ReminderRules = rules
+	return nil
+}
+
+func saveRecurringReminderRulesTx(ctx context.Context, tx *sql.Tx, item model.RecurringTask, now string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM recurring_task_reminders WHERE recurring_task_id=?`, item.ID); err != nil {
+		return err
+	}
+	for _, rule := range item.ReminderRules {
+		if rule.Kind == "" || rule.Kind == model.ReminderNone || !rule.Kind.Valid() {
+			continue
+		}
+		if rule.OffsetMins < 0 {
+			rule.OffsetMins = -rule.OffsetMins
+		}
+		if !rule.Desktop && !rule.Dialog {
+			rule.Desktop = true
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_task_reminders(recurring_task_id,kind,offset_mins,desktop,dialog,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
+			item.ID, string(rule.Kind), rule.OffsetMins, boolToInt(rule.Desktop), boolToInt(rule.Dialog), boolToInt(rule.Enabled), now, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func scanRecurringTask(sc interface{ Scan(dest ...any) error }) (model.RecurringTask, error) {
 	var out model.RecurringTask
 	var enabled, allDay int
@@ -59,11 +124,29 @@ func (s *Store) ListRecurringTasks(ctx context.Context) ([]model.RecurringTask, 
 		}
 		out = append(out, item)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := s.attachRecurringReminderRules(ctx, &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) GetRecurringTask(ctx context.Context, id int64) (model.RecurringTask, error) {
-	return scanRecurringTask(s.db.QueryRowContext(ctx, `SELECT `+recurringSelectCols+` FROM recurring_tasks WHERE id=?`, id))
+	item, err := scanRecurringTask(s.db.QueryRowContext(ctx, `SELECT `+recurringSelectCols+` FROM recurring_tasks WHERE id=?`, id))
+	if err != nil {
+		return item, err
+	}
+	if err := s.attachRecurringReminderRules(ctx, &item); err != nil {
+		return item, err
+	}
+	return item, nil
 }
 
 func (s *Store) InsertRecurringTask(ctx context.Context, item model.RecurringTask) (int64, error) {
@@ -72,7 +155,12 @@ func (s *Store) InsertRecurringTask(ctx context.Context, item model.RecurringTas
 	if next == nil {
 		next = &item.StartAt
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO recurring_tasks(title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
 		item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
@@ -81,17 +169,38 @@ func (s *Store) InsertRecurringTask(ctx context.Context, item model.RecurringTas
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	item.ID = id
+	if err := saveRecurringReminderRulesTx(ctx, tx, item, now); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 func (s *Store) UpdateRecurringTask(ctx context.Context, item model.RecurringTask) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := s.db.ExecContext(ctx, `UPDATE recurring_tasks SET title=?, detail=?, priority=?, enabled=?, start_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, max_occurrences=?, occurrences=?, next_run_at=?, updated_at=? WHERE id=?`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE recurring_tasks SET title=?, detail=?, priority=?, enabled=?, start_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, max_occurrences=?, occurrences=?, next_run_at=?, updated_at=? WHERE id=?`,
 		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
 		item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 		formatTimePtr(item.NextRunAt), now, item.ID,
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	if err := saveRecurringReminderRulesTx(ctx, tx, item, now); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) SetRecurringTaskEnabled(ctx context.Context, id int64, enabled bool, now time.Time) error {
@@ -154,7 +263,18 @@ func (s *Store) dueRecurringTasks(ctx context.Context, now time.Time) ([]model.R
 		}
 		out = append(out, item)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := s.attachRecurringReminderRules(ctx, &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringTask, now time.Time) (bool, error) {
@@ -187,17 +307,38 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 			end := scheduled.Add(duration)
 			endAt = &end
 		}
+		rules := make([]model.ReminderRule, len(item.ReminderRules))
+		copy(rules, item.ReminderRules)
+		for i := range rules {
+			rules[i].ID = 0
+			rules[i].TodoID = 0
+			rules[i].FiredAt = nil
+			rules[i].NextAt = nil
+		}
+		generatedTodo := model.Todo{
+			Title: item.Title, Detail: item.Detail, Priority: item.Priority,
+			DueAt: &scheduled, EndAt: endAt, AllDay: item.AllDay,
+			ItemColor: item.ItemColor, ListBgColor: item.ListBgColor,
+			RecurEnd: model.RecurEndNever, ReminderRules: rules,
+			SourceRecurringID: item.ID, SourceRecurringAt: &scheduled,
+		}
+		model.SyncReminderRules(&generatedTodo)
 		stamp := now.UTC().Format(time.RFC3339)
-		res, err := tx.ExecContext(ctx, `INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,source_recurring_id,source_recurring_at,created_at,updated_at)
-			VALUES(0,?,?,?,?,?,?,?,?,?,'','never',0,'none',0,1,0,?,?,?,?)`,
-			item.Title, item.Detail, item.Priority, 0, scheduled.UTC().Format(time.RFC3339), formatTimePtr(endAt), boolToInt(item.AllDay), item.ItemColor, item.ListBgColor,
-			item.ID, scheduled.UTC().Format(time.RFC3339), stamp, stamp,
+		res, err := tx.ExecContext(ctx, `INSERT INTO todos(parent_id,title,detail,priority,done,due_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_times_left,reminder_kind,reminder_offset_mins,reminder_desktop,reminder_dialog,next_reminder_at,source_recurring_id,source_recurring_at,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			0, generatedTodo.Title, generatedTodo.Detail, generatedTodo.Priority, 0, formatTimePtr(generatedTodo.DueAt), formatTimePtr(generatedTodo.EndAt), boolToInt(generatedTodo.AllDay), generatedTodo.ItemColor, generatedTodo.ListBgColor,
+			"", string(generatedTodo.RecurEnd), 0, string(generatedTodo.ReminderKind), generatedTodo.ReminderOffsetMins, boolToInt(generatedTodo.ReminderDesktop), boolToInt(generatedTodo.ReminderDialog), formatTimePtr(generatedTodo.NextReminderAt),
+			generatedTodo.SourceRecurringID, formatTimePtr(generatedTodo.SourceRecurringAt), stamp, stamp,
 		)
 		if err != nil {
 			return false, err
 		}
 		todoID, err := res.LastInsertId()
 		if err != nil {
+			return false, err
+		}
+		generatedTodo.ID = todoID
+		if err := saveReminderRulesTx(ctx, tx, &generatedTodo, stamp); err != nil {
 			return false, err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_task_runs(recurring_task_id, scheduled_for, todo_id, created_at) VALUES(?,?,?,?)`, item.ID, scheduled.UTC().Format(time.RFC3339), todoID, stamp); err != nil {

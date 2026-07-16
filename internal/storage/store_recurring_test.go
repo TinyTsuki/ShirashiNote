@@ -23,6 +23,10 @@ func TestGenerateDueRecurringCreatesTaggedTodoOnce(t *testing.T) {
 		Title: "晨会", Detail: "同步 **进度**", Priority: 2, Enabled: true,
 		StartAt: now.Add(-time.Minute), EndAt: &end, Recurrence: model.RecurDaily,
 		RecurEnd: model.RecurEndNever, ItemColor: "#EC407A",
+		ReminderRules: []model.ReminderRule{{
+			Kind: model.ReminderAfterStart, OffsetMins: 10,
+			Desktop: true, Dialog: true, Enabled: true,
+		}},
 	}
 	id, err := store.InsertRecurringTask(ctx, template)
 	if err != nil {
@@ -48,6 +52,13 @@ func TestGenerateDueRecurringCreatesTaggedTodoOnce(t *testing.T) {
 	if todos[0].EndAt == nil || todos[0].EndAt.Sub(*todos[0].DueAt) != 46*time.Minute {
 		t.Fatalf("generated duration = %v, want 46m", todos[0].EndAt.Sub(*todos[0].DueAt))
 	}
+	if len(todos[0].ReminderRules) != 1 || todos[0].ReminderRules[0].Kind != model.ReminderAfterStart || todos[0].ReminderRules[0].NextAt == nil {
+		t.Fatalf("generated reminders = %#v, want copied active rule", todos[0].ReminderRules)
+	}
+	wantReminderAt := template.StartAt.Add(10 * time.Minute)
+	if !todos[0].ReminderRules[0].NextAt.Equal(wantReminderAt) {
+		t.Fatalf("generated reminder at = %v, want %v", todos[0].ReminderRules[0].NextAt, wantReminderAt)
+	}
 
 	generated, err = store.GenerateDueRecurringTasks(ctx, now)
 	if err != nil {
@@ -62,6 +73,9 @@ func TestGenerateDueRecurringCreatesTaggedTodoOnce(t *testing.T) {
 	}
 	if saved.NextRunAt == nil || !saved.NextRunAt.After(now) || saved.Occurrences != 1 {
 		t.Fatalf("saved recurring state = %#v", saved)
+	}
+	if len(saved.ReminderRules) != 1 || saved.ReminderRules[0].FiredAt != nil || saved.ReminderRules[0].NextAt != nil {
+		t.Fatalf("saved recurring reminder template = %#v", saved.ReminderRules)
 	}
 }
 

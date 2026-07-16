@@ -22,6 +22,10 @@ func TestBackupRoundTripIncludesRecurringTasks(t *testing.T) {
 	if _, err := source.InsertRecurringTask(ctx, model.RecurringTask{
 		Title: "每日回顾", Enabled: true, StartAt: start,
 		Recurrence: model.RecurDaily, RecurEnd: model.RecurEndNever,
+		ReminderRules: []model.ReminderRule{{
+			Kind: model.ReminderBeforeStart, OffsetMins: 30,
+			Desktop: true, Dialog: true, Enabled: true,
+		}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +54,10 @@ func TestBackupRoundTripIncludesRecurringTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Title != "每日回顾" {
+	if len(items) != 1 || items[0].Title != "每日回顾" || len(items[0].ReminderRules) != 1 {
 		t.Fatalf("imported recurring tasks = %#v", items)
+	}
+	if rule := items[0].ReminderRules[0]; rule.Kind != model.ReminderBeforeStart || rule.OffsetMins != 30 || !rule.Desktop || !rule.Dialog {
+		t.Fatalf("imported recurring reminder = %#v", rule)
 	}
 }

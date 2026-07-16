@@ -9,17 +9,18 @@ type RecurringTask struct {
 	Detail         string
 	Priority       int
 	Enabled        bool
-	StartAt        time.Time    `json:"start_at"`
-	EndAt          *time.Time   `json:"end_at,omitempty"`
-	AllDay         bool         `json:"all_day,omitempty"`
-	ItemColor      string       `json:"item_color,omitempty"`
-	ListBgColor    string       `json:"list_bg_color,omitempty"`
-	Recurrence     Recurrence   `json:"recurrence"`
-	RecurEnd       RecurEndMode `json:"recur_end"`
-	RecurUntil     *time.Time   `json:"recur_until,omitempty"`
-	MaxOccurrences int          `json:"max_occurrences,omitempty"`
-	Occurrences    int          `json:"occurrences"`
-	NextRunAt      *time.Time   `json:"next_run_at,omitempty"`
+	StartAt        time.Time      `json:"start_at"`
+	EndAt          *time.Time     `json:"end_at,omitempty"`
+	AllDay         bool           `json:"all_day,omitempty"`
+	ItemColor      string         `json:"item_color,omitempty"`
+	ListBgColor    string         `json:"list_bg_color,omitempty"`
+	ReminderRules  []ReminderRule `json:"reminder_rules,omitempty"`
+	Recurrence     Recurrence     `json:"recurrence"`
+	RecurEnd       RecurEndMode   `json:"recur_end"`
+	RecurUntil     *time.Time     `json:"recur_until,omitempty"`
+	MaxOccurrences int            `json:"max_occurrences,omitempty"`
+	Occurrences    int            `json:"occurrences"`
+	NextRunAt      *time.Time     `json:"next_run_at,omitempty"`
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

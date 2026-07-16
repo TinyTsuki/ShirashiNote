@@ -25,6 +25,12 @@ import {bindDatePickerButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
+import {bindColorPicker, colorPickerMarkup} from "./color_picker.mjs";
+import {
+    defaultReminderRule as makeDefaultReminderRule,
+    readReminderRulesFromDOM as readSharedReminderRules,
+    reminderRuleMarkup as sharedReminderRuleMarkup,
+} from "./reminder_editor.mjs";
 
 installWebErrorReporting("editor");
 installFirstClickBridge("editor");
@@ -162,31 +168,8 @@ function priorityButtonMarkup(priority) {
     return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${emojiIcon(priorityIcon(priority), 16)}</span><span>${label}</span></button>`;
 }
 
-function reminderOffsetParts(mins) {
-    const value = Math.max(0, Number(mins) || 0);
-    if (value > 0 && value % 1440 === 0) return {value: value / 1440, unit: "days"};
-    if (value > 0 && value % 60 === 0) return {value: value / 60, unit: "hours"};
-    return {value, unit: "mins"};
-}
-
-function reminderOffsetMins(value, unit) {
-    const n = Math.max(0, Number(value) || 0);
-    if (unit === "days") return n * 1440;
-    if (unit === "hours") return n * 60;
-    return n;
-}
-
 function defaultReminderRule() {
-    return {
-        ID: 0,
-        TodoID: Number(todo.ID ?? todo.id ?? 0),
-        Kind: "before_start",
-        OffsetMins: 15,
-        Desktop: true,
-        Dialog: true,
-        Enabled: true,
-        FiredAt: "",
-    };
+    return makeDefaultReminderRule(Number(todo.ID ?? todo.id ?? 0));
 }
 
 function currentReminderRules() {
@@ -196,49 +179,7 @@ function currentReminderRules() {
 }
 
 function reminderRuleMarkup(rule, index) {
-    const offset = reminderOffsetParts(rule.OffsetMins);
-    const desktop = rule.Desktop !== false;
-    const dialog = Boolean(rule.Dialog);
-    const enabled = rule.Enabled !== false;
-    const fired = Boolean(rule.FiredAt || rule.fired_at);
-    const status = fired && !enabled
-        ? t("editor.remind_auto_closed", "已提醒并自动关闭")
-        : enabled
-            ? t("editor.remind_enabled", "已启用")
-            : t("editor.remind_disabled", "已关闭");
-    const disabled = enabled ? "" : "disabled";
-    return `<div class="notice-rule ${enabled ? "enabled" : "disabled"}" data-reminder-index="${index}">
-      <div class="reminder-rule-head">
-        <label class="reminder-enable-control">
-          <input class="reminder-enabled" data-reminder-enable="${index}" type="checkbox" ${enabled ? "checked" : ""}/>
-          <span class="reminder-switch-track"><span></span></span>
-          <span class="reminder-state-badge ${fired && !enabled ? "fired" : ""}">${status}</span>
-        </label>
-        <button type="button" class="notice-remove-btn" data-reminder-remove="${index}" title="${t("editor.remind_remove", "Remove")}">${icon("close", 12)}</button>
-      </div>
-      <div class="reminder-rule-time">
-      <select class="reminder-kind" aria-label="${t("editor.remind", "Reminder")}" ${disabled}>
-        <option value="before_start" ${rule.Kind === "before_start" ? "selected" : ""}>${t("editor.remind.before_start", "Before start")}</option>
-        <option value="after_start" ${rule.Kind === "after_start" ? "selected" : ""}>${t("editor.remind.after_start", "After start")}</option>
-        <option value="before_end" ${rule.Kind === "before_end" ? "selected" : ""}>${t("editor.remind.before_end", "Before end")}</option>
-        <option value="after_end" ${rule.Kind === "after_end" ? "selected" : ""}>${t("editor.remind.after_end", "After end")}</option>
-      </select>
-      <input class="reminder-offset" type="number" min="0" max="10080" value="${offset.value || 0}" aria-label="${t("editor.remind_offset", "Offset")}" ${disabled}/>
-      <select class="reminder-unit" aria-label="${t("editor.remind_unit", "Unit")}" ${disabled}>
-        <option value="mins" ${offset.unit === "mins" ? "selected" : ""}>${t("time.minutes", "minutes")}</option>
-        <option value="hours" ${offset.unit === "hours" ? "selected" : ""}>${t("time.hours", "hours")}</option>
-        <option value="days" ${offset.unit === "days" ? "selected" : ""}>${t("time.days", "days")}</option>
-      </select>
-      <span class="reminder-rule-phrase">${t("editor.remind_send", "send reminder")}</span>
-      </div>
-      <div class="reminder-rule-foot">
-      <span>${t("editor.remind_via", "Reminder method")}</span>
-      <div class="reminder-channels" aria-label="${t("editor.remind_via", "Reminder method")}">
-        <label><input class="reminder-desktop" type="checkbox" ${desktop ? "checked" : ""} ${disabled}/><span>${t("editor.remind_system", "系统")}</span></label>
-        <label><input class="reminder-dialog" type="checkbox" ${dialog ? "checked" : ""} ${disabled}/><span>${t("editor.remind_popup", "弹窗")}</span></label>
-      </div>
-      </div>
-    </div>`;
+    return sharedReminderRuleMarkup(rule, index, t);
 }
 
 function panelMarkup(panel) {
@@ -279,7 +220,7 @@ function panelMarkup(panel) {
   </div>`;
     if (panel === "color") return `<div class="editor-panel">
     <div class="panel-caption">${icon("palette", 12)} ${t("editor.color", "Color")}</div>
-    <div class="color-row">${TODO_MARK_COLORS.map((c) => `<button type="button" class="color-dot ${todo.ItemColor === c ? "active" : ""}" data-color="${c}" style="--color:${c}" title="${c}"></button>`).join("")}</div>
+    ${colorPickerMarkup({value: todo.ItemColor, colors: TODO_MARK_COLORS, translate: t})}
   </div>`;
     return "";
 }
@@ -307,10 +248,7 @@ function bindEvents() {
         todo.Priority = Number(btn.dataset.priority);
         render({preserveScroll: true});
     }));
-    document.querySelectorAll("[data-color]").forEach((btn) => btn.addEventListener("click", () => {
-        todo.ItemColor = btn.dataset.color;
-        render({preserveScroll: true});
-    }));
+    bindColorPicker(document, {onChange: (color) => { todo.ItemColor = color; }, translate: t});
     document.querySelector("[data-all-day-toggle]")?.addEventListener("click", (event) => {
         event.preventDefault();
         syncFields();
@@ -428,31 +366,7 @@ function syncBaseFields() {
 }
 
 function readReminderRulesFromDOM(skipIndex = -1) {
-    const ruleEls = Array.from(document.querySelectorAll(".notice-rule"));
-    if (!ruleEls.length) return [];
-    const existingRules = currentReminderRules();
-    return ruleEls
-        .map((el, index) => {
-            if (index === skipIndex) return null;
-            const kind = el.querySelector(".reminder-kind")?.value || "before_start";
-            const offset = el.querySelector(".reminder-offset")?.value || 0;
-            const unit = el.querySelector(".reminder-unit")?.value || "mins";
-            const desktop = Boolean(el.querySelector(".reminder-desktop")?.checked);
-            const dialog = Boolean(el.querySelector(".reminder-dialog")?.checked);
-            const enabled = Boolean(el.querySelector(".reminder-enabled")?.checked);
-            const existing = existingRules[Number(el.dataset.reminderIndex) || 0] || {};
-            return {
-                ID: Number(existing.ID ?? existing.id ?? 0),
-                TodoID: Number(todo.ID ?? todo.id ?? 0),
-                Kind: kind,
-                OffsetMins: reminderOffsetMins(offset, unit),
-                Desktop: desktop || !dialog,
-                Dialog: dialog,
-                Enabled: enabled,
-                FiredAt: enabled ? "" : (existing.FiredAt ?? existing.fired_at ?? ""),
-            };
-        })
-        .filter((rule) => rule && rule.Kind && rule.Kind !== "none");
+    return readSharedReminderRules(document, currentReminderRules(), Number(todo.ID ?? todo.id ?? 0), skipIndex);
 }
 
 async function save(event) {

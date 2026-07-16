@@ -18,7 +18,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 11
+	currentSchema    = 12
 )
 
 type Store struct {
@@ -176,6 +176,18 @@ CREATE TABLE IF NOT EXISTS recurring_tasks (
 	updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_recurring_tasks_due ON recurring_tasks(enabled, next_run_at);
+CREATE TABLE IF NOT EXISTS recurring_task_reminders (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	recurring_task_id INTEGER NOT NULL REFERENCES recurring_tasks(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	offset_mins INTEGER NOT NULL DEFAULT 0,
+	desktop INTEGER NOT NULL DEFAULT 1,
+	dialog INTEGER NOT NULL DEFAULT 0,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recurring_task_reminders_task ON recurring_task_reminders(recurring_task_id);
 CREATE TABLE IF NOT EXISTS recurring_task_runs (
 	recurring_task_id INTEGER NOT NULL REFERENCES recurring_tasks(id) ON DELETE CASCADE,
 	scheduled_for TEXT NOT NULL,
@@ -1444,6 +1456,9 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 			item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 			formatTimePtr(item.NextRunAt), created, updated,
 		); err != nil {
+			return err
+		}
+		if err := saveRecurringReminderRulesTx(ctx, tx, item, updated); err != nil {
 			return err
 		}
 	}

@@ -30,6 +30,7 @@ type RecurringTaskInput struct {
 	RecurEnd       string
 	RecurUntil     string
 	MaxOccurrences int
+	ReminderRules  []model.ReminderRule
 }
 
 func (a *App) ListRecurringTasks() ([]model.RecurringTask, error) {
@@ -211,11 +212,23 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 		return model.RecurringTask{}, errors.New("recurrence count must be positive")
 	}
 	priority := min(max(input.Priority, 0), 3)
+	todo := model.Todo{DueAt: startAt, EndAt: endAt, ReminderRules: input.ReminderRules}
+	model.SyncReminderRules(&todo)
+	for i := range todo.ReminderRules {
+		rule := &todo.ReminderRules[i]
+		if rule.Enabled && (rule.Kind == model.ReminderBeforeEnd || rule.Kind == model.ReminderAfterEnd) && endAt == nil {
+			return model.RecurringTask{}, errors.New("end time is required for this reminder")
+		}
+		rule.ID = 0
+		rule.TodoID = 0
+		rule.FiredAt = nil
+		rule.NextAt = nil
+	}
 	return model.RecurringTask{
 		ID: input.ID, Title: title, Detail: strings.TrimSpace(input.Detail), Priority: priority,
 		Enabled: input.Enabled, StartAt: *startAt, EndAt: endAt, AllDay: input.AllDay,
 		ItemColor: strings.TrimSpace(input.ItemColor), ListBgColor: strings.TrimSpace(input.ListBgColor),
-		Recurrence: recurrence, RecurEnd: endMode, RecurUntil: until, MaxOccurrences: input.MaxOccurrences,
+		ReminderRules: todo.ReminderRules, Recurrence: recurrence, RecurEnd: endMode, RecurUntil: until, MaxOccurrences: input.MaxOccurrences,
 		NextRunAt: startAt,
 	}, nil
 }

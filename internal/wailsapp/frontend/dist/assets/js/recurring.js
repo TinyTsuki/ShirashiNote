@@ -3,15 +3,24 @@ import {
     call,
     fromScheduleInput,
     installFirstClickBridge,
+    normalizeReminderRules,
+    priorityDisplayLabel,
+    TODO_MARK_COLORS,
     toLocalInput,
     windowResizeHandlesMarkup,
 } from "./api.js";
-import {icon} from "./icons.js";
+import {emojiIcon, icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {bindDatePickerButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
+import {bindColorPicker, colorPickerMarkup} from "./color_picker.mjs";
+import {
+    defaultReminderRule,
+    readReminderRulesFromDOM,
+    reminderRuleMarkup,
+} from "./reminder_editor.mjs";
 
 installWebErrorReporting("recurring-editor");
 installFirstClickBridge("recurring-editor");
@@ -30,6 +39,7 @@ function blankRecurringTask() {
         StartAt: start.toISOString(), EndAt: "", AllDay: false,
         ItemColor: "#EC407A", ListBgColor: "", Recurrence: "daily",
         RecurEnd: "never", RecurUntil: "", MaxOccurrences: 1,
+        ReminderRules: [],
     };
 }
 
@@ -44,13 +54,31 @@ function recurrenceParts() {
     return {preset: "custom", unit, count: Math.max(1, Number(count) || 2)};
 }
 
+function currentReminderRules() {
+    const rules = normalizeReminderRules(item);
+    item.ReminderRules = rules;
+    return rules;
+}
+
+function priorityIcon(priority) {
+    return ["🧊", "💧", "🔥", "☠️"][Math.max(0, Math.min(3, Number(priority) || 0))];
+}
+
+function priorityButtonMarkup(priority) {
+    const active = Number(value("Priority", "priority", 1)) === priority ? "active" : "";
+    return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${emojiIcon(priorityIcon(priority), 16)}</span><span>${escapeHtml(priorityDisplayLabel(priority, t))}</span></button>`;
+}
+
 function render(options = {}) {
+    const scroll = document.querySelector("#recurringForm");
+    const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
     if (!options.skipSync) syncFields();
     applyStoredTheme();
     applyI18n(i18n);
     const recurrence = recurrenceParts();
     const allDay = Boolean(value("AllDay", "all_day", false));
     const endMode = value("RecurEnd", "recur_end", "never") || "never";
+    const rules = currentReminderRules();
     document.querySelector("#recurringEditorApp").innerHTML = `
       <section class="window editor-window recurring-editor-window window-capture-target" data-window-capture-target>
         <header class="titlebar">
@@ -68,23 +96,31 @@ function render(options = {}) {
 
           <section class="editor-section"><div class="editor-section-head"><strong>${t("editor.schedule", "日期与时间")}</strong><label class="compact-check"><input id="recurringAllDay" type="checkbox" ${allDay ? "checked" : ""}/><span>${t("editor.all_day", "全天")}</span></label></div><div class="two-col"><label>${t("editor.start", "开始")}${lunarInput("recurringStart", allDay ? "date" : "datetime-local", toLocalInput(value("StartAt", "start_at"), allDay), true)}</label><label>${t("editor.end", "结束")}${lunarInput("recurringEnd", allDay ? "date" : "datetime-local", toLocalInput(value("EndAt", "end_at"), allDay))}</label></div></section>
 
+          <section class="editor-section recurring-reminder-section"><div class="panel-caption panel-caption-row"><span class="panel-caption-label">${icon("bell", 13)} ${t("editor.remind", "提醒")}</span><button type="button" class="notice-add-btn" data-reminder-add>${icon("plus", 12)} ${t("editor.remind_add", "添加")}</button></div><div class="reminder-panel-hint">${t("recurring.remind_hint", "每次生成普通待办时，都会按该次任务的时间重新计算这些提醒。")}</div>${rules.length ? `<div class="notice-rules">${rules.map((rule, index) => reminderRuleMarkup(rule, index, t)).join("")}</div>` : `<div class="recurring-reminder-empty">${icon("bell", 18)}<span>${t("recurring.remind_empty", "尚未设置提醒，可按需要添加多条规则")}</span></div>`}</section>
+
           <section class="editor-section"><strong>${t("recurring.end_title", "循环何时结束")}</strong><div class="recurring-end-options">${endOption("never", endMode, t("recurring.end_never", "一直循环"))}${endOption("until", endMode, t("recurring.end_until", "到指定日期"))}${endOption("count", endMode, t("recurring.end_count", "生成指定次数"))}</div>${endMode === "until" ? lunarInput("recurringUntil", "date", toLocalInput(value("RecurUntil", "recur_until"), true)) : ""}${endMode === "count" ? `<label class="recurring-count-field"><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${Number(value("MaxOccurrences", "max_occurrences", 1)) || 1}"/><span>${t("recurring.times", "次")}</span></label>` : ""}</section>
 
-          <section class="editor-section two-col"><label>${t("todo.priority", "优先级")}<select id="recurringPriority"><option value="0" ${Number(value("Priority", "priority", 1)) === 0 ? "selected" : ""}>${t("priority.low", "低")}</option><option value="1" ${Number(value("Priority", "priority", 1)) === 1 ? "selected" : ""}>${t("priority.normal", "普通")}</option><option value="2" ${Number(value("Priority", "priority", 1)) === 2 ? "selected" : ""}>${t("priority.high", "高")}</option><option value="3" ${Number(value("Priority", "priority", 1)) === 3 ? "selected" : ""}>${t("priority.urgent", "紧急")}</option></select></label><label>${t("editor.item_color", "标记颜色")}<input id="recurringColor" type="color" value="${escapeAttr(value("ItemColor", "item_color", "#EC407A") || "#EC407A")}"/></label></section>
+          <section class="editor-section recurring-appearance-section"><div class="recurring-field-title">${icon("flag", 13)}<strong>${t("todo.priority", "优先级")}</strong></div><div class="priority-row">${[0, 1, 2, 3].map(priorityButtonMarkup).join("")}</div><div class="recurring-field-title">${icon("palette", 13)}<strong>${t("editor.item_color", "标记颜色")}</strong></div>${colorPickerMarkup({value: value("ItemColor", "item_color", "#EC407A"), colors: TODO_MARK_COLORS, translate: t})}</section>
           ${errorText ? `<div class="form-error">${escapeHtml(errorText)}</div>` : ""}
           <footer class="editor-actions"><button class="cancel-btn" data-window="Close" type="button">${t("settings.cancel", "取消")}</button><button class="primary-btn" type="submit">${t("settings.save", "保存")}</button></footer>
         </form>${windowResizeHandlesMarkup()}
       </section>`;
     bindEvents();
+    if (options.preserveScroll) {
+        requestAnimationFrame(() => {
+            const nextScroll = document.querySelector("#recurringForm");
+            if (nextScroll) nextScroll.scrollTop = scrollTop;
+        });
+    }
 }
 
-function endOption(value, selected, label) {
-    return `<label class="recurring-end-option ${selected === value ? "active" : ""}"><input type="radio" name="recurringEndMode" value="${value}" ${selected === value ? "checked" : ""}/><span>${label}</span></label>`;
+function endOption(option, selected, label) {
+    return `<label class="recurring-end-option ${selected === option ? "active" : ""}"><input type="radio" name="recurringEndMode" value="${option}" ${selected === option ? "checked" : ""}/><span>${label}</span></label>`;
 }
 
 function lunarInput(id, type, inputValue, required = false) {
     const hint = type === "date" ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm";
-    return `<span class="lunar-date-field"><span class="schedule-control"><input id="${id}" type="hidden" data-schedule-kind="${type}" data-empty-label="${hint}" data-required="${required ? "true" : "false"}" value="${escapeAttr(inputValue)}"/><button class="schedule-picker-trigger solar-date-button${inputValue ? "" : " empty"}" data-solar-target="${id}" type="button"><span data-schedule-display>${hint}</span><span class="schedule-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></svg></span></button></span><button class="lunar-date-button" data-lunar-target="${id}" type="button"><span class="lunar-mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg></span>${t("lunar.button", "农历")}</button></span>`;
+    return `<span class="lunar-date-field"><span class="schedule-control"><input id="${id}" type="hidden" data-schedule-kind="${type}" data-empty-label="${hint}" data-required="${required ? "true" : "false"}" value="${escapeAttr(inputValue)}"/><button class="schedule-picker-trigger solar-date-button${inputValue ? "" : " empty"}" data-solar-target="${id}" type="button"><span data-schedule-display>${hint}</span><span class="schedule-picker-icon" aria-hidden="true">${icon("calendar", 15)}</span></button></span><button class="lunar-date-button" data-lunar-target="${id}" type="button">${icon("moon", 14)}<span>${t("lunar.button", "农历")}</span></button></span>`;
 }
 
 function recurringPreview() {
@@ -102,21 +138,56 @@ function syncFields() {
     item.AllDay = Boolean(document.querySelector("#recurringAllDay")?.checked);
     item.StartAt = document.querySelector("#recurringStart")?.value || item.StartAt;
     item.EndAt = document.querySelector("#recurringEnd")?.value || "";
-    item.Priority = Number(document.querySelector("#recurringPriority")?.value ?? item.Priority);
-    item.ItemColor = document.querySelector("#recurringColor")?.value || item.ItemColor;
     const preset = document.querySelector("#recurrencePreset")?.value;
     if (preset) item.Recurrence = preset === "custom" ? `custom:${document.querySelector("#recurrenceUnit")?.value || "day"}:${Math.max(1, Number(document.querySelector("#recurrenceCount")?.value || 1))}` : preset;
     item.RecurEnd = document.querySelector('input[name="recurringEndMode"]:checked')?.value || item.RecurEnd;
     item.RecurUntil = document.querySelector("#recurringUntil")?.value || "";
     item.MaxOccurrences = Number(document.querySelector("#recurringMaxOccurrences")?.value || item.MaxOccurrences || 1);
+    if (document.querySelector(".notice-rule")) {
+        item.ReminderRules = readReminderRulesFromDOM(document, currentReminderRules(), 0);
+    }
 }
 
 function bindEvents() {
     document.querySelectorAll("[data-window]").forEach((button) => button.addEventListener("click", () => call("HideAuxWindow", "recurring-editor")));
-    document.querySelectorAll("[data-content-tab]").forEach((button) => button.addEventListener("click", () => { syncFields(); contentTab = button.dataset.contentTab; render({skipSync: true}); }));
-    document.querySelector("#recurrencePreset")?.addEventListener("change", () => { syncFields(); render({skipSync: true}); });
-    document.querySelector("#recurringAllDay")?.addEventListener("change", () => { syncFields(); render({skipSync: true}); });
-    document.querySelectorAll('input[name="recurringEndMode"]').forEach((radio) => radio.addEventListener("change", () => { syncFields(); render({skipSync: true}); }));
+    document.querySelectorAll("[data-content-tab]").forEach((button) => button.addEventListener("click", () => {
+        syncFields();
+        contentTab = button.dataset.contentTab;
+        render({skipSync: true, preserveScroll: true});
+    }));
+    document.querySelector("#recurrencePreset")?.addEventListener("change", () => {
+        syncFields();
+        render({skipSync: true, preserveScroll: true});
+    });
+    document.querySelector("#recurringAllDay")?.addEventListener("change", () => {
+        syncFields();
+        render({skipSync: true, preserveScroll: true});
+    });
+    document.querySelectorAll('input[name="recurringEndMode"]').forEach((radio) => radio.addEventListener("change", () => {
+        syncFields();
+        render({skipSync: true, preserveScroll: true});
+    }));
+    document.querySelectorAll("[data-priority]").forEach((button) => button.addEventListener("click", () => {
+        syncFields();
+        item.Priority = Number(button.dataset.priority);
+        render({skipSync: true, preserveScroll: true});
+    }));
+    document.querySelector("[data-reminder-add]")?.addEventListener("click", () => {
+        syncFields();
+        item.ReminderRules = currentReminderRules();
+        item.ReminderRules.push(defaultReminderRule());
+        render({skipSync: true, preserveScroll: true});
+    });
+    document.querySelectorAll("[data-reminder-remove]").forEach((button) => button.addEventListener("click", () => {
+        const rules = currentReminderRules();
+        item.ReminderRules = readReminderRulesFromDOM(document, rules, 0, Number(button.dataset.reminderRemove));
+        render({skipSync: true, preserveScroll: true});
+    }));
+    document.querySelectorAll("[data-reminder-enable]").forEach((input) => input.addEventListener("change", () => {
+        syncFields();
+        render({skipSync: true, preserveScroll: true});
+    }));
+    bindColorPicker(document, {onChange: (color) => { item.ItemColor = color; }, translate: t});
     document.querySelector("#recurringForm")?.addEventListener("submit", save);
     bindDatePickerButtons(document, {call, t});
     bindWindowResizeHandles(document);
@@ -127,25 +198,24 @@ async function save(event) {
     syncFields();
     if (!String(item.StartAt || "").trim()) {
         errorText = t("recurring.start_required", "请选择循环开始时间");
-        render({skipSync: true});
+        render({skipSync: true, preserveScroll: true});
         return;
     }
     const allDay = Boolean(item.AllDay);
-    const recurrence = String(item.Recurrence || "daily");
     const payload = {
         ID: Number(value("ID", "id", 0)), Title: item.Title, Detail: item.Detail,
         Priority: Number(item.Priority), Enabled: Boolean(item.Enabled), AllDay: allDay,
         StartAt: fromScheduleInput(item.StartAt, allDay, "start"), EndAt: fromScheduleInput(item.EndAt, allDay, "end"),
-        ItemColor: item.ItemColor, ListBgColor: item.ListBgColor || "", Recurrence: recurrence,
+        ItemColor: item.ItemColor, ListBgColor: item.ListBgColor || "", Recurrence: String(item.Recurrence || "daily"),
         RecurEnd: item.RecurEnd || "never", RecurUntil: item.RecurUntil || "",
-        MaxOccurrences: Number(item.MaxOccurrences || 0),
+        MaxOccurrences: Number(item.MaxOccurrences || 0), ReminderRules: currentReminderRules(),
     };
     try {
         await call("SaveRecurringTask", payload);
         await call("HideAuxWindow", "recurring-editor");
     } catch (error) {
         errorText = error?.message || String(error);
-        render({skipSync: true});
+        render({skipSync: true, preserveScroll: true});
     }
 }
 
@@ -168,7 +238,7 @@ async function boot() {
 }
 
 function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+    return String(value ?? "").replace(/[&<>"']/g, (character) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[character]));
 }
 
 function escapeAttr(value) {
