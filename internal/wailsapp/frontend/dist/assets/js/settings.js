@@ -116,6 +116,8 @@ function overlayTab() {
     const backdropMode = settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal");
     const windowMode = settingValue(settings, "WindowMode", "window_mode", "normal");
     const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
+    const windowSnapEnabled = Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
+    const edgeAutoHideEnabled = Boolean(settingValue(settings, "EdgeAutoHideEnabled", "edge_auto_hide_enabled", false));
     const overlayListLimitVal = (() => {
         const v = Math.floor(Number(settings.OverlayListLimit ?? settings.overlay_list_limit ?? 0));
         if (!Number.isFinite(v) || v < 0) return 0;
@@ -139,6 +141,8 @@ function overlayTab() {
       <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><span><strong>${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</strong></span></label>
       <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks.")}</span></div>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="windowSnapEnabled" ${windowSnapEnabled ? "checked" : ""}/><span><strong>${t("settings.window_snap", "窗口自动贴边")}</strong><small>${t("settings.window_snap_hint", "便签与浮窗可吸附屏幕边缘、中心线和其他窗口边缘。")}</small></span></label>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="edgeAutoHideEnabled" ${edgeAutoHideEnabled ? "checked" : ""} ${windowSnapEnabled ? "" : "disabled"}/><span><strong>${t("settings.edge_auto_hide", "贴边后自动隐藏")}</strong><small>${t("settings.edge_auto_hide_hint", "仅在屏幕最外沿收起，鼠标靠近可爱标签时自动呼出。")}</small></span></label>
     </section></div>`;
 }
 
@@ -186,6 +190,12 @@ function bindEvents() {
     document.querySelector("#overlayBackdropMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelector("#windowSnapEnabled")?.addEventListener("change", (event) => {
+        const autoHide = document.querySelector("#edgeAutoHideEnabled");
+        if (autoHide) autoHide.disabled = !event.currentTarget.checked;
+        persistFromForm();
+    });
+    document.querySelector("#edgeAutoHideEnabled")?.addEventListener("change", persistFromForm);
     document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
     document.querySelector("[data-settings-action='open-log-directory']")?.addEventListener("click", openLogDirectory);
@@ -359,6 +369,12 @@ function collectFormSettings() {
     const overlayThroughButtonEnabled = document.querySelector("#overlayThroughButtonEnabled")
         ? Boolean(document.querySelector("#overlayThroughButtonEnabled").checked)
         : Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
+    const windowSnapEnabled = document.querySelector("#windowSnapEnabled")
+        ? Boolean(document.querySelector("#windowSnapEnabled").checked)
+        : Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
+    const edgeAutoHideEnabled = document.querySelector("#edgeAutoHideEnabled")
+        ? Boolean(document.querySelector("#edgeAutoHideEnabled").checked)
+        : Boolean(settingValue(settings, "EdgeAutoHideEnabled", "edge_auto_hide_enabled", false));
     return {
         ...settings,
         Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settingValue(settings, "Autostart", "autostart", false)),
@@ -397,6 +413,10 @@ function collectFormSettings() {
         overlay_list_limit: overlayListLimit,
         OverlayThroughButtonEnabled: overlayThroughButtonEnabled,
         overlay_through_button_enabled: overlayThroughButtonEnabled,
+        WindowSnapEnabled: windowSnapEnabled,
+        window_snap_enabled: windowSnapEnabled,
+        EdgeAutoHideEnabled: edgeAutoHideEnabled,
+        edge_auto_hide_enabled: edgeAutoHideEnabled,
     };
 }
 

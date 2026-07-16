@@ -83,6 +83,10 @@ type App struct {
 	dockPinnedOverride   *bool
 	dockGeomDirty        atomic.Bool
 	dockGeomFlushCancel  context.CancelFunc
+	assistMu             sync.Mutex
+	assistWindows        map[string]*windowAssistState
+	windowSnapEnabled    bool
+	edgeAutoHideEnabled  bool
 
 	confirmMu          sync.Mutex
 	confirmSlots       map[int64]*confirmSlot
@@ -173,6 +177,7 @@ func NewApp() (*App, error) {
 		holidayProvider:    calendarx.NewAilccProvider(nil, calendarx.DefaultAilccBaseURL),
 		stickyOpen:         make(map[int64]struct{}),
 		stickySaves:        make(map[int64]*time.Timer),
+		assistWindows:      make(map[string]*windowAssistState),
 		confirmSlots:       make(map[int64]*confirmSlot),
 		localCalendarCache: make(map[int][]calendarx.Event),
 	}, nil
@@ -313,6 +318,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	a.cancel = cancel
 	a.loop = reminder.NewLoop(wailsNotifier{app: a}, a.store, reminder.PolicyFromSettings(set))
 	a.floatingClickThrough = set.ClickThrough
+	a.configureWindowAssist(set)
 	a.configureDockHit(set)
 	a.mu.Lock()
 	a.dockFolded = set.OverlayFolded
@@ -321,6 +327,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	go a.loop.Run(runCtx)
 	go a.runRecurringTasks(runCtx)
 	go a.runHolidayTasks(runCtx)
+	go a.runWindowAssistHoverLoop(runCtx)
 	return nil
 }
 
@@ -328,6 +335,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 func (a *App) ServiceShutdown() error {
 	a.traceLogf("ServiceShutdown", "stage=start")
 	a.flushTodoStickyWindows()
+	a.stopWindowAssistTimers()
 	if a.dockGeomFlushCancel != nil {
 		a.dockGeomFlushCancel()
 	}
@@ -445,6 +453,7 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 		return model.Settings{}, err
 	}
 	a.applyLogging(out)
+	a.configureWindowAssist(out)
 	if dataDir, err := paths.DataDir(); err == nil {
 		_, _ = paths.LocaleDir()
 		loc.Init(dataDir, string(out.UILanguage))
@@ -741,6 +750,7 @@ func (a *App) openTaskDockSync() {
 		a.restoreTaskDockGeometry(win, set)
 		a.applyTaskDockWindowOptions(win, set)
 		win.Show()
+		a.registerWindowAssist("taskdock", win)
 		a.RefreshWindowHitArea("taskdock")
 		a.notifyTrayMenuUI()
 		return
@@ -763,6 +773,7 @@ func (a *App) openTaskDockSync() {
 		a.mu.Unlock()
 		if !hooked {
 			win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
+				a.handleWindowAssistMove("taskdock")
 				a.markTaskDockGeometryDirty()
 				invokeWindowAsync("TaskDockRegionSync", a.syncTaskDockTransparentRegion)
 			})
@@ -775,10 +786,12 @@ func (a *App) openTaskDockSync() {
 		a.mu.Unlock()
 		if !geomHooked {
 			win.OnWindowEvent(events.Common.WindowDidMove, func(_ *application.WindowEvent) {
+				a.handleWindowAssistMove("taskdock")
 				a.markTaskDockGeometryDirty()
 			})
 		}
 		win.Show()
+		a.registerWindowAssist("taskdock", win)
 		a.notifyTrayMenuUI()
 	}
 }
@@ -812,6 +825,7 @@ func (a *App) closeTaskDockSync() {
 			}
 			win.Close()
 		}
+		a.removeWindowAssist("taskdock")
 		a.mu.Lock()
 		a.floatingVisible = false
 		a.mu.Unlock()
@@ -850,7 +864,7 @@ func (a *App) saveTaskDockGeometry() {
 	if !ok {
 		return
 	}
-	b := win.Bounds()
+	b := a.assistedWindowBounds("taskdock", win.Bounds())
 	if b.Width < 120 || b.Height < 30 {
 		return
 	}
@@ -901,6 +915,7 @@ func (a *App) SetTaskDockFolded(folded bool) {
 	if !ok {
 		return
 	}
+	a.revealEdgeWindow("taskdock")
 	bounds := win.Bounds()
 	if bounds.Width < 288 {
 		bounds.Width = 288
@@ -1023,6 +1038,9 @@ func (a *App) setFloatingClickThroughSync(enabled bool) bool {
 	a.traceWindowOp("setFloatingClickThroughSync", func() {
 		a.dockMu.Lock()
 		defer a.dockMu.Unlock()
+		if enabled {
+			a.revealEdgeWindow("taskdock")
+		}
 		a.mu.Lock()
 		a.floatingClickThrough = enabled
 		a.mu.Unlock()

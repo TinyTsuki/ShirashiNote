@@ -1,5 +1,6 @@
 import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge} from "./api.js";
 import {emojiIcon, icon} from "./icons.js";
+import {edgePeekMarkup, installEdgeAssist} from "./edge_assist.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
@@ -10,6 +11,7 @@ import {installWebErrorReporting} from "./weblog.js";
 document.documentElement.classList.add("dock-root");
 installWebErrorReporting("dock");
 installFirstClickBridge("taskdock");
+installEdgeAssist("taskdock");
 
 let folded = false;
 let todos = [];
@@ -32,6 +34,7 @@ function renderBoot(message = t("app.loading", "Loading…")) {
         <div class="window-controls"></div>
       </header>
       <div class="dock-list"><div class="empty-state">${icon("archive", 42)}<strong>${escapeHtml(message)}</strong></div></div>
+      ${edgePeekMarkup()}
     </section>
   `;
 }
@@ -98,6 +101,7 @@ function render() {
       </header>
       ${folded ? "" : `<div class="dock-list masonry-list">${rows.length ? rows.map((todo) => dockTodoGroup(todo)).join("") : `<div class="empty-state dock-empty-card">${icon("archive", 42)}<strong>${t("dock.empty_open", "No open tasks")}</strong></div>`}</div>`}
       ${folded ? "" : `<div class="dock-toast" id="dockToast"></div><div class="resize-edge resize-edge-right"></div>`}
+      ${edgePeekMarkup()}
     </section>
   `;
     document.querySelector("#foldBtn")?.addEventListener("click", () => toggleFold());

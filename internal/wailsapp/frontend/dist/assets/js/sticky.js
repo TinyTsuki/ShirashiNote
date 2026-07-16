@@ -7,6 +7,7 @@ import {
     windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon} from "./icons.js";
+import {edgePeekMarkup, installEdgeAssist} from "./edge_assist.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
@@ -21,6 +22,7 @@ let recurringTasks = [];
 document.documentElement.classList.add("sticky-root");
 installWebErrorReporting("sticky");
 installFirstClickBridge(`sticky-${todoID}`);
+installEdgeAssist(`sticky-${todoID}`);
 
 function value(source, pascal, snake, fallback = "") {
     return source?.[pascal] ?? source?.[snake] ?? fallback;
@@ -67,6 +69,7 @@ function render() {
           </button>
         </footer>
         ${windowResizeHandlesMarkup()}
+        ${edgePeekMarkup()}
       </section>`;
     document.querySelectorAll("[data-sticky-action]").forEach((button) => {
         button.addEventListener("click", handleAction);

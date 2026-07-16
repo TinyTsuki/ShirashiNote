@@ -473,6 +473,10 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 			out.OverlayShowDetail = v == "1" || v == "true"
 		case "overlay_through_button_enabled":
 			out.OverlayThroughButtonEnabled = v == "1" || v == "true"
+		case "window_snap_enabled":
+			out.WindowSnapEnabled = v == "1" || v == "true"
+		case "edge_auto_hide_enabled":
+			out.EdgeAutoHideEnabled = v == "1" || v == "true"
 		case "overlay_open":
 			out.OverlayOpen = v == "1" || v == "true"
 		case "overlay_has_geom":
@@ -677,6 +681,20 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 		otbe = "true"
 	}
 	if err := upsert("overlay_through_button_enabled", otbe); err != nil {
+		return err
+	}
+	wse := "false"
+	if st.WindowSnapEnabled {
+		wse = "true"
+	}
+	if err := upsert("window_snap_enabled", wse); err != nil {
+		return err
+	}
+	eahe := "false"
+	if st.EdgeAutoHideEnabled {
+		eahe = "true"
+	}
+	if err := upsert("edge_auto_hide_enabled", eahe); err != nil {
 		return err
 	}
 	oo := "false"
@@ -1370,6 +1388,20 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		otbe = "true"
 	}
 	if err := upsert("overlay_through_button_enabled", otbe); err != nil {
+		return err
+	}
+	wse := "false"
+	if st.WindowSnapEnabled {
+		wse = "true"
+	}
+	if err := upsert("window_snap_enabled", wse); err != nil {
+		return err
+	}
+	eahe := "false"
+	if st.EdgeAutoHideEnabled {
+		eahe = "true"
+	}
+	if err := upsert("edge_auto_hide_enabled", eahe); err != nil {
 		return err
 	}
 	oo := "false"

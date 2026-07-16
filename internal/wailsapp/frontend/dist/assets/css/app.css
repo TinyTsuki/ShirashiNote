@@ -8,6 +8,95 @@
     src: url("../fonts/NotoColorEmoji-v2.051.ttf") format("truetype");
 }
 
+/* 便签与任务浮窗收起后，仅保留贴近屏幕边缘的呼出标签。 */
+.edge-peek-tab {
+    align-items: center;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--mint) 72%, white), color-mix(in srgb, var(--accent-soft) 76%, white));
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    box-shadow: 0 5px 16px color-mix(in srgb, var(--accent) 24%, transparent);
+    color: var(--accent);
+    display: none;
+    justify-content: center;
+    overflow: visible;
+    position: absolute;
+    transition: filter .16s ease, transform .16s ease;
+    z-index: 10000;
+    --wails-draggable: no-drag;
+}
+
+.edge-peek-tab:hover {
+    filter: brightness(1.04) saturate(1.08);
+}
+
+.edge-peek-leaf {
+    align-items: center;
+    display: inline-flex;
+    filter: drop-shadow(0 1px 1px rgba(255,255,255,.72));
+}
+
+.edge-peek-sparkle {
+    color: color-mix(in srgb, var(--urgent) 62%, var(--accent));
+    display: inline-flex;
+    position: absolute;
+    right: 4px;
+    top: 8px;
+}
+
+html.edge-peek-active,
+html.edge-peek-active body,
+html.edge-peek-active .window-mount {
+    background: transparent !important;
+}
+
+html.edge-peek-active .window-capture-target {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    filter: none !important;
+}
+
+html.edge-peek-active .window-capture-target > :not(.edge-peek-tab) {
+    visibility: hidden !important;
+}
+
+html.edge-peek-active .edge-peek-tab {
+    display: inline-flex;
+}
+
+html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab,
+html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab {
+    height: 68px;
+    top: calc(50% - 34px);
+    width: 34px;
+}
+
+html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab {
+    border-radius: 0 17px 17px 0;
+    right: 0;
+}
+
+html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab {
+    border-radius: 17px 0 0 17px;
+    left: 0;
+}
+
+html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab,
+html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab {
+    height: 34px;
+    left: calc(50% - 34px);
+    width: 68px;
+}
+
+html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab {
+    border-radius: 0 0 17px 17px;
+    bottom: 0;
+}
+
+html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab {
+    border-radius: 17px 17px 0 0;
+    top: 0;
+}
+
 :root {
     --accent: #54BAB9;
     --accent-soft: #9ED2C633;

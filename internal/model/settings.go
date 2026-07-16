@@ -82,6 +82,10 @@ type Settings struct {
 	OverlayShowDetail bool `json:"overlay_show_detail"`
 	// OverlayThroughButtonEnabled：是否在浮窗标题栏显示穿透切换按钮；关闭时仅可从托盘切换
 	OverlayThroughButtonEnabled bool `json:"overlay_through_button_enabled"`
+	// WindowSnapEnabled：便签与任务浮窗是否吸附屏幕、中心线及其他可见窗口。
+	WindowSnapEnabled bool `json:"window_snap_enabled"`
+	// EdgeAutoHideEnabled：贴到屏幕外沿后是否自动收起为可悬停呼出的边缘标签。
+	EdgeAutoHideEnabled bool `json:"edge_auto_hide_enabled"`
 	// QuietHoursEnabled：若关闭则忽略 QuietStart/QuietEnd，不再用“留空”表示关闭
 	QuietHoursEnabled bool `json:"quiet_hours_enabled,omitempty"`
 	QuietStart        string
@@ -123,6 +127,8 @@ func DefaultSettings() Settings {
 		OverlayListLimit:            0,
 		OverlayShowDetail:           true,
 		OverlayThroughButtonEnabled: true,
+		WindowSnapEnabled:           true,
+		EdgeAutoHideEnabled:         false,
 		NotifyDesktop:               true,
 		NotifyDialog:                false,
 		LogLevel:                    LogLevelInfo,

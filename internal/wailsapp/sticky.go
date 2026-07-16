@@ -63,6 +63,7 @@ func (a *App) RestoreTodoStickies() {
 func (a *App) CloseTodoSticky(todoID int64) {
 	invokeWindowAsync("CloseTodoSticky", func() {
 		a.persistTodoStickyWindow(todoID, false)
+		a.removeWindowAssist(stickyWindowName(todoID))
 		if win, ok := application.Get().Window.GetByName(stickyWindowName(todoID)); ok {
 			win.Hide()
 		}
@@ -130,12 +131,14 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 			platform.InstallClickActivateSubclass(hwnd)
 		}
 		win.OnWindowEvent(events.Common.WindowDidMove, func(_ *application.WindowEvent) {
+			a.handleWindowAssistMove(name)
 			a.markTodoStickyGeometryDirty(todoID)
 		})
 		win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
 			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
 				platform.SyncFramelessWindowDecorations(hwnd)
 			}
+			a.handleWindowAssistMove(name)
 			a.markTodoStickyGeometryDirty(todoID)
 		})
 	} else {
@@ -144,6 +147,7 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 	}
 	win.SetBounds(bounds)
 	win.Show()
+	a.registerWindowAssist(name, win)
 	if focus {
 		win.Focus()
 	}
@@ -257,7 +261,7 @@ func (a *App) persistTodoStickyWindow(todoID int64, open bool) {
 	if !ok {
 		return
 	}
-	bounds := win.Bounds()
+	bounds := a.assistedWindowBounds(stickyWindowName(todoID), win.Bounds())
 	if bounds.Width < stickyMinWidth || bounds.Height < stickyMinHeight {
 		return
 	}
@@ -300,6 +304,7 @@ func (a *App) openTodoStickyIDs() []int64 {
 func (a *App) forgetTodoSticky(todoID int64) {
 	a.setTodoStickyOpen(todoID, false)
 	invokeWindowAsync("ForgetTodoSticky", func() {
+		a.removeWindowAssist(stickyWindowName(todoID))
 		if win, ok := application.Get().Window.GetByName(stickyWindowName(todoID)); ok {
 			win.Hide()
 		}

@@ -7,6 +7,9 @@ func TestAccessibilitySettingsDefaultsAndNormalization(t *testing.T) {
 	if defaults.UIScale != 100 || defaults.UIFontSize != 13 || !defaults.ShowDailyQuote {
 		t.Fatalf("accessibility defaults = scale %d font %d quote %v", defaults.UIScale, defaults.UIFontSize, defaults.ShowDailyQuote)
 	}
+	if !defaults.WindowSnapEnabled || defaults.EdgeAutoHideEnabled {
+		t.Fatalf("window assist defaults = snap %v auto-hide %v", defaults.WindowSnapEnabled, defaults.EdgeAutoHideEnabled)
+	}
 	if defaults.LogLevel != LogLevelInfo {
 		t.Fatalf("default log level = %q, want %q", defaults.LogLevel, LogLevelInfo)
 	}

@@ -1,0 +1,105 @@
+package windowplace
+
+type SnapEdge uint8
+
+const SnapEdgeNone SnapEdge = 0
+
+const (
+	SnapEdgeLeft SnapEdge = 1 << iota
+	SnapEdgeRight
+	SnapEdgeTop
+	SnapEdgeBottom
+)
+
+type SnapResult struct {
+	Rect       Rect
+	ScreenEdge SnapEdge
+	SnappedX   bool
+	SnappedY   bool
+}
+
+func (edge SnapEdge) Primary() SnapEdge {
+	for _, candidate := range []SnapEdge{SnapEdgeLeft, SnapEdgeRight, SnapEdgeTop, SnapEdgeBottom} {
+		if edge&candidate != 0 {
+			return candidate
+		}
+	}
+	return SnapEdgeNone
+}
+
+// SnapMove 吸附窗口位置，不改变窗口大小。屏幕边缘和中心线优先参与，其他窗口只在垂直或水平范围相交时参与。
+func SnapMove(current, work Rect, targets []Rect, threshold int) SnapResult {
+	result := SnapResult{Rect: current}
+	if threshold <= 0 || current.Width <= 0 || current.Height <= 0 || work.Width <= 0 || work.Height <= 0 {
+		return result
+	}
+
+	bestX := threshold + 1
+	bestY := threshold + 1
+	considerX := func(position, distance int, edge SnapEdge) {
+		if distance > threshold || distance >= bestX || !fitsAxis(position, current.Width, work.X, work.Width) {
+			return
+		}
+		bestX = distance
+		result.Rect.X = position
+		result.SnappedX = true
+		result.ScreenEdge &^= SnapEdgeLeft | SnapEdgeRight
+		result.ScreenEdge |= edge
+	}
+	considerY := func(position, distance int, edge SnapEdge) {
+		if distance > threshold || distance >= bestY || !fitsAxis(position, current.Height, work.Y, work.Height) {
+			return
+		}
+		bestY = distance
+		result.Rect.Y = position
+		result.SnappedY = true
+		result.ScreenEdge &^= SnapEdgeTop | SnapEdgeBottom
+		result.ScreenEdge |= edge
+	}
+
+	workRight := work.X + work.Width
+	workBottom := work.Y + work.Height
+	considerX(work.X, abs(current.X-work.X), SnapEdgeLeft)
+	considerX(workRight-current.Width, abs(current.X+current.Width-workRight), SnapEdgeRight)
+	centerX := work.X + (work.Width-current.Width)/2
+	considerX(centerX, abs(current.X-centerX), SnapEdgeNone)
+	considerY(work.Y, abs(current.Y-work.Y), SnapEdgeTop)
+	considerY(workBottom-current.Height, abs(current.Y+current.Height-workBottom), SnapEdgeBottom)
+	centerY := work.Y + (work.Height-current.Height)/2
+	considerY(centerY, abs(current.Y-centerY), SnapEdgeNone)
+
+	for _, target := range targets {
+		if target.Width <= 0 || target.Height <= 0 {
+			continue
+		}
+		targetRight := target.X + target.Width
+		targetBottom := target.Y + target.Height
+		if rangesNear(current.Y, current.Height, target.Y, target.Height, threshold) {
+			for _, position := range []int{target.X, targetRight - current.Width, target.X - current.Width, targetRight} {
+				considerX(position, abs(current.X-position), SnapEdgeNone)
+			}
+		}
+		if rangesNear(current.X, current.Width, target.X, target.Width, threshold) {
+			for _, position := range []int{target.Y, targetBottom - current.Height, target.Y - current.Height, targetBottom} {
+				considerY(position, abs(current.Y-position), SnapEdgeNone)
+			}
+		}
+	}
+
+	return result
+}
+
+func rangesNear(aStart, aLength, bStart, bLength, threshold int) bool {
+	return aStart <= bStart+bLength+threshold && bStart <= aStart+aLength+threshold
+}
+
+func fitsAxis(position, length, origin, available int) bool {
+	return (length >= available && position == origin) || (position >= origin && position+length <= origin+available)
+}
+
+func abs(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
+}
