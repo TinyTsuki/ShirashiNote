@@ -3438,7 +3438,8 @@ html.sticky-root body,
     .recurring-cycle-head { align-items: flex-start; flex-wrap: wrap; }
     .recurring-cycle-head .recurring-enabled { margin-left: 0; width: 100%; }
     .color-picker-custom-panel { grid-template-columns: auto 1fr; }
-    .color-picker-native { grid-column: 1 / -1; justify-content: center; }
+    .color-picker-native,
+    .color-picker-confirm { grid-column: 1 / -1; justify-content: center; }
 }
 
 .markdown-compact pre {
@@ -4027,6 +4028,7 @@ html.sticky-root body,
 }
 
 .color-picker-palette {
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
@@ -4035,6 +4037,40 @@ html.sticky-root body,
 .color-picker-palette .color-dot {
     height: 30px;
     width: 30px;
+}
+
+.color-swatch {
+    display: inline-flex;
+    flex: 0 0 auto;
+    position: relative;
+}
+
+.color-swatch-custom {
+    padding: 2px;
+}
+
+.color-dot-delete {
+    align-items: center;
+    background: var(--card, #fff);
+    border: 1px solid color-mix(in srgb, var(--urgent) 42%, var(--line));
+    border-radius: 50%;
+    color: var(--urgent);
+    display: inline-flex;
+    height: 15px;
+    justify-content: center;
+    padding: 0;
+    position: absolute;
+    right: -4px;
+    top: -4px;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    width: 15px;
+    z-index: 1;
+}
+
+.color-dot-delete:hover {
+    background: var(--urgent);
+    color: #fff;
+    transform: scale(1.08);
 }
 
 .color-dot-custom {
@@ -4057,7 +4093,7 @@ html.sticky-root body,
     border-radius: 10px;
     display: grid;
     gap: 9px;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr auto auto;
     padding: 9px 10px;
 }
 
@@ -4100,6 +4136,26 @@ html.sticky-root body,
 
 .color-picker-native:hover {
     border-color: var(--accent);
+}
+
+.color-picker-confirm {
+    align-items: center;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    color: #fff;
+    display: inline-flex;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    font-weight: 800;
+    gap: 5px;
+    justify-content: center;
+    min-height: 32px;
+    padding: 5px 10px;
+}
+
+.color-picker-confirm:hover {
+    background: var(--accent-hover, var(--accent));
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .color-picker-native input[type="color"] {
