@@ -215,3 +215,31 @@ func TestTranslatedAttachedWindowsPreservesGroupGeometry(t *testing.T) {
 		t.Fatal("translation mutated drag-start snapshot")
 	}
 }
+
+func TestReleasedWindowPositionsAlwaysReplaysAdjustedRoot(t *testing.T) {
+	dragStart := NativeWindowRect{Left: 100, Top: 60, Right: 500, Bottom: 360}
+	finalRoot := NativeWindowRect{Left: 180, Top: -12, Right: 580, Bottom: 288}
+	followers := []attachedWindowMove{
+		{hwnd: 2, start: NativeWindowRect{Left: 500, Top: 80, Right: 700, Bottom: 280}},
+	}
+	got := releasedWindowPositions(1, finalRoot, dragStart, followers)
+	if len(got) != 2 || got[0].hwnd != 1 || got[0].start != finalRoot {
+		t.Fatalf("released root replay = %+v, want hwnd 1 at %+v", got, finalRoot)
+	}
+	wantFollower := NativeWindowRect{Left: 580, Top: 8, Right: 780, Bottom: 208}
+	if got[1].hwnd != 2 || got[1].start != wantFollower {
+		t.Fatalf("released follower = %+v, want %+v", got[1], wantFollower)
+	}
+}
+
+func TestEndMoveClearsLastAdjustedRoot(t *testing.T) {
+	state := &WindowMoveSnapState{
+		dragActive:    true,
+		dragLast:      NativeWindowRect{Left: 120, Top: -12, Right: 520, Bottom: 288},
+		dragLastValid: true,
+	}
+	state.endMove()
+	if state.dragActive || state.dragLastValid || state.dragLast != (NativeWindowRect{}) {
+		t.Fatalf("drag release state was not cleared: %+v", state)
+	}
+}
