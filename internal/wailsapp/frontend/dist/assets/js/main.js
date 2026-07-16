@@ -269,7 +269,7 @@ function headActions() {
     if (["all", "today", "upcoming", "done"].includes(state.active)) {
         return `${searchBox()}<button class="create-btn-inline" data-action="new" type="button">${icon("plus", 14)} ${t("main.add_todo", "记下一笔")}</button>`;
     }
-    if (state.active === "recurring") return `<button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add", "新建循环任务")}</button>`;
+    if (state.active === "recurring") return `<button class="create-btn-inline" data-action="new-recurring" type="button">${icon("plus", 14)} ${t("recurring.add_action", "新增任务")}</button>`;
     return "";
 }
 

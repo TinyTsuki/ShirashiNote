@@ -5,8 +5,8 @@ import {
     installFirstClickBridge,
     normalizeReminderRules,
     priorityDisplayLabel,
+    scheduleFieldMarkup,
     TODO_MARK_COLORS,
-    toLocalInput,
     windowResizeHandlesMarkup,
 } from "./api.js";
 import {emojiIcon, icon} from "./icons.js";
@@ -14,6 +14,7 @@ import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {bindDatePickerButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
+import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 import {bindColorPicker, colorPickerMarkup} from "./color_picker.mjs";
 import {
@@ -26,9 +27,11 @@ installWebErrorReporting("recurring-editor");
 installFirstClickBridge("recurring-editor");
 
 const editorID = Number(new URLSearchParams(location.search).get("id") || 0);
+const panels = new Set();
 let item = blankRecurringTask();
 let i18n = {};
 let contentTab = "edit";
+let detailEditorHeight = 80;
 let errorText = "";
 
 function blankRecurringTask() {
@@ -60,6 +63,75 @@ function currentReminderRules() {
     return rules;
 }
 
+function render(options = {}) {
+    const scroll = document.querySelector(".editor-scroll");
+    const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
+    if (!options.skipSync) syncFields();
+    applyStoredTheme();
+    applyI18n(i18n);
+    document.querySelector("#recurringEditorApp").innerHTML = `
+      <section class="window editor-window recurring-editor-window window-capture-target ${editorID ? "" : "editor-new"}" data-window-capture-target>
+        ${titlebar()}
+        <form class="editor-modal editor-standalone" id="recurringForm">
+          <div class="editor-scroll"><div class="editor-body">
+            <div class="editor-content-tabs" role="tablist" aria-label="${t("editor.markdown_mode", "Markdown mode")}">
+              <button type="button" role="tab" class="editor-content-tab ${contentTab === "edit" ? "active" : ""}" data-content-tab="edit" aria-selected="${contentTab === "edit"}">${t("editor.markdown_edit", "编辑")}</button>
+              <button type="button" role="tab" class="editor-content-tab ${contentTab === "preview" ? "active" : ""}" data-content-tab="preview" aria-selected="${contentTab === "preview"}">${t("editor.markdown_preview", "预览")}</button>
+            </div>
+            ${contentTab === "edit" ? markdownInputs() : markdownPreview()}
+            ${recurringConfigMarkup()}
+            <div class="quick-tools">
+              ${toolButton("date", "calendar", t("editor.date_range", "日期范围"))}
+              ${toolButton("notice", "bell", t("editor.remind", "提醒"))}
+              ${toolButton("priority", "flag", t("editor.priority", "优先级"))}
+              ${toolButton("color", "palette", t("editor.color", "标记颜色"))}
+            </div>
+            <div class="editor-panels">${Array.from(panels).map(panelMarkup).join("")}</div>
+            ${errorText ? `<div class="form-error">${escapeHtml(errorText)}</div>` : ""}
+          </div></div>
+          <footer class="editor-actions"><button class="cancel-btn" data-window="Close" type="button">${t("editor.cancel", "取消")}</button><button class="primary-btn" type="submit">${editorID ? t("editor.save_task", "保存任务") : t("editor.create_task", "创建任务")}</button></footer>
+        </form>
+        ${windowResizeHandlesMarkup()}
+      </section>`;
+    bindEvents();
+    bindWindowResizeHandles(document);
+    call("RefreshWindowHitArea", "recurring-editor").catch(() => {});
+    if (options.preserveScroll) {
+        requestAnimationFrame(() => {
+            const nextScroll = document.querySelector(".editor-scroll");
+            if (nextScroll) nextScroll.scrollTop = scrollTop;
+        });
+    }
+}
+
+function titlebar() {
+    return `<header class="titlebar"><div class="titlebar-left">${icon("repeat", 16)}<div class="titlebar-title">${editorID ? t("recurring.edit", "编辑循环任务") : t("recurring.add", "新建循环任务")}</div></div><div class="titlebar-actions window-controls"><button class="control-btn close" data-window="Close" type="button" title="${t("window.close", "Close")}">${icon("close", 12)}</button></div></header>`;
+}
+
+function markdownInputs() {
+    return `<div class="editor-markdown-source" role="tabpanel"><input class="title-input" id="recurringTitle" maxlength="120" required placeholder="${t("editor.title_ph", "准备做什么？")}" value="${escapeAttr(value("Title", "title"))}"/><textarea class="detail-input" id="recurringDetail" style="${detailEditorHeightStyle(detailEditorHeight)}" placeholder="${t("editor.detail_ph", "备注（可选）")}">${escapeHtml(value("Detail", "detail"))}</textarea><div class="editor-markdown-hint">${t("editor.markdown_hint", "支持 Markdown：标题、表格、任务列表、分隔线、高亮、引用、代码与链接")}</div></div>`;
+}
+
+function markdownPreview() {
+    const title = String(value("Title", "title")).trim();
+    const detail = String(value("Detail", "detail")).trim();
+    return `<div class="editor-markdown-preview" role="tabpanel"><h2 class="markdown-inline">${title ? renderMarkdownInline(title) : escapeHtml(t("editor.markdown_empty_title", "未填写标题"))}</h2><div class="markdown-block">${detail ? renderMarkdownBlock(detail) : `<p class="editor-preview-empty">${escapeHtml(t("editor.markdown_empty_detail", "暂无内容预览"))}</p>`}</div></div>`;
+}
+
+function recurringConfigMarkup() {
+    const recurrence = recurrenceParts();
+    const endMode = value("RecurEnd", "recur_end", "never") || "never";
+    return `<section class="recurring-cycle-card recurring-cycle-inline"><div class="recurring-cycle-head"><span>${icon("repeat", 16)}</span><div><strong>${t("recurring.cycle_title", "循环规则")}</strong><small>${t("recurring.cycle_hint", "设置普通待办的自动生成频率")}</small></div><label class="recurring-enabled"><input id="recurringEnabled" type="checkbox" ${value("Enabled", "enabled", true) ? "checked" : ""}/><span>${t("recurring.enabled", "启用")}</span></label></div><div class="recurring-cycle-grid"><label>${t("recurring.frequency", "频率")}<select id="recurrencePreset"><option value="daily" ${recurrence.preset === "daily" ? "selected" : ""}>${t("recur.daily", "每日")}</option><option value="weekly" ${recurrence.preset === "weekly" ? "selected" : ""}>${t("recur.weekly", "每周")}</option><option value="monthly" ${recurrence.preset === "monthly" ? "selected" : ""}>${t("recur.monthly", "每月")}</option><option value="yearly" ${recurrence.preset === "yearly" ? "selected" : ""}>${t("recur.yearly", "每年")}</option><option value="custom" ${recurrence.preset === "custom" ? "selected" : ""}>${t("recur.custom", "自定义")}</option></select></label>${recurrence.preset === "custom" ? `<label>${t("recurring.interval", "间隔")}<span class="recurring-inline-fields"><input id="recurrenceCount" type="number" min="1" max="99" value="${recurrence.count}"/><select id="recurrenceUnit"><option value="day" ${recurrence.unit === "day" ? "selected" : ""}>${t("recur.unit.day", "天")}</option><option value="week" ${recurrence.unit === "week" ? "selected" : ""}>${t("recur.unit.week", "周")}</option><option value="month" ${recurrence.unit === "month" ? "selected" : ""}>${t("recur.unit.month", "月")}</option><option value="year" ${recurrence.unit === "year" ? "selected" : ""}>${t("recur.unit.year", "年")}</option></select></span></label>` : ""}</div><div class="recurring-cycle-end"><strong>${t("recurring.end_title", "循环何时结束")}</strong><div class="recurring-end-options">${endOption("never", endMode, t("recurring.end_never", "一直循环"))}${endOption("until", endMode, t("recurring.end_until", "到指定日期"))}${endOption("count", endMode, t("recurring.end_count", "生成指定次数"))}</div>${endMode === "until" ? `<div class="recurring-until-field">${scheduleFieldMarkup("recurringUntil", value("RecurUntil", "recur_until"), true, t("lunar.button", "农历"), t("solar.button", "公历"))}</div>` : ""}${endMode === "count" ? `<label class="recurring-count-field"><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${Number(value("MaxOccurrences", "max_occurrences", 1)) || 1}"/><span>${t("recurring.times", "次")}</span></label>` : ""}</div></section>`;
+}
+
+function endOption(option, selected, label) {
+    return `<label class="recurring-end-option ${selected === option ? "active" : ""}"><input type="radio" name="recurringEndMode" value="${option}" ${selected === option ? "checked" : ""}/><span>${label}</span></label>`;
+}
+
+function toolButton(panel, iconName, title) {
+    return `<button type="button" class="tool-chip ${panels.has(panel) ? "active" : ""}" data-panel="${panel}" title="${title}">${icon(iconName, 18)}</button>`;
+}
+
 function priorityIcon(priority) {
     return ["🧊", "💧", "🔥", "☠️"][Math.max(0, Math.min(3, Number(priority) || 0))];
 }
@@ -69,97 +141,62 @@ function priorityButtonMarkup(priority) {
     return `<button type="button" class="priority-btn ${active}" data-priority="${priority}"><span class="priority-btn-icon">${emojiIcon(priorityIcon(priority), 16)}</span><span>${escapeHtml(priorityDisplayLabel(priority, t))}</span></button>`;
 }
 
-function render(options = {}) {
-    const scroll = document.querySelector("#recurringForm");
-    const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
-    if (!options.skipSync) syncFields();
-    applyStoredTheme();
-    applyI18n(i18n);
-    const recurrence = recurrenceParts();
-    const allDay = Boolean(value("AllDay", "all_day", false));
-    const endMode = value("RecurEnd", "recur_end", "never") || "never";
-    const rules = currentReminderRules();
-    document.querySelector("#recurringEditorApp").innerHTML = `
-      <section class="window editor-window recurring-editor-window window-capture-target" data-window-capture-target>
-        <header class="titlebar">
-          <div class="titlebar-left">${icon("repeat", 16)}<div class="titlebar-title">${editorID ? t("recurring.edit", "编辑循环任务") : t("recurring.add", "新建循环任务")}</div></div>
-          <div class="window-controls"><button class="control-btn close" data-window="Close" type="button">${icon("close", 12)}</button></div>
-        </header>
-        <form id="recurringForm" class="editor-body editor-scroll recurring-editor-body">
-          <section class="recurring-intro"><div class="recurring-intro-icon">${icon("repeat", 22)}</div><div><strong>${t("recurring.design_title", "先设循环，再自动生成待办")}</strong><span>${t("recurring.design_hint", "循环模板本身不会出现在全部待办中；每到循环点才创建一条普通待办。")}</span></div><label class="recurring-enabled"><input id="recurringEnabled" type="checkbox" ${value("Enabled", "enabled", true) ? "checked" : ""}/><span>${t("recurring.enabled", "启用")}</span></label></section>
-
-          <section class="editor-section"><label class="field-label" for="recurringTitle">${t("editor.title", "标题")}</label><input id="recurringTitle" class="text-input recurring-title-input" value="${escapeAttr(value("Title", "title"))}" placeholder="${t("editor.title_ph", "准备做什么？")}" required/></section>
-
-          <section class="editor-section"><div class="editor-content-tabs"><button class="editor-content-tab ${contentTab === "edit" ? "active" : ""}" data-content-tab="edit" type="button">${t("editor.markdown.edit", "编辑")}</button><button class="editor-content-tab ${contentTab === "preview" ? "active" : ""}" data-content-tab="preview" type="button">${t("editor.markdown.preview", "预览")}</button><span class="editor-markdown-hint">Markdown</span></div>${contentTab === "edit" ? `<textarea id="recurringDetail" class="text-area" placeholder="${t("editor.detail_ph", "备注（可选）")}">${escapeHtml(value("Detail", "detail"))}</textarea>` : recurringPreview()}</section>
-
-          <section class="recurring-cycle-card"><div class="recurring-cycle-head"><span>${icon("clock", 16)}</span><div><strong>${t("recurring.cycle_title", "循环规则")}</strong><small>${t("recurring.cycle_hint", "这一组设置决定何时生成下一条待办")}</small></div></div><div class="recurring-cycle-grid"><label>${t("recurring.frequency", "频率")}<select id="recurrencePreset"><option value="daily" ${recurrence.preset === "daily" ? "selected" : ""}>${t("recur.daily", "每日")}</option><option value="weekly" ${recurrence.preset === "weekly" ? "selected" : ""}>${t("recur.weekly", "每周")}</option><option value="monthly" ${recurrence.preset === "monthly" ? "selected" : ""}>${t("recur.monthly", "每月")}</option><option value="yearly" ${recurrence.preset === "yearly" ? "selected" : ""}>${t("recur.yearly", "每年")}</option><option value="custom" ${recurrence.preset === "custom" ? "selected" : ""}>${t("recur.custom", "自定义")}</option></select></label>${recurrence.preset === "custom" ? `<label>${t("recurring.interval", "间隔")}<span class="recurring-inline-fields"><input id="recurrenceCount" type="number" min="1" max="99" value="${recurrence.count}"/><select id="recurrenceUnit"><option value="day" ${recurrence.unit === "day" ? "selected" : ""}>${t("recur.unit.day", "天")}</option><option value="week" ${recurrence.unit === "week" ? "selected" : ""}>${t("recur.unit.week", "周")}</option><option value="month" ${recurrence.unit === "month" ? "selected" : ""}>${t("recur.unit.month", "月")}</option><option value="year" ${recurrence.unit === "year" ? "selected" : ""}>${t("recur.unit.year", "年")}</option></select></span></label>` : ""}</div></section>
-
-          <section class="editor-section"><div class="editor-section-head"><strong>${t("editor.schedule", "日期与时间")}</strong><label class="compact-check"><input id="recurringAllDay" type="checkbox" ${allDay ? "checked" : ""}/><span>${t("editor.all_day", "全天")}</span></label></div><div class="two-col"><label>${t("editor.start", "开始")}${lunarInput("recurringStart", allDay ? "date" : "datetime-local", toLocalInput(value("StartAt", "start_at"), allDay), true)}</label><label>${t("editor.end", "结束")}${lunarInput("recurringEnd", allDay ? "date" : "datetime-local", toLocalInput(value("EndAt", "end_at"), allDay))}</label></div></section>
-
-          <section class="editor-section recurring-reminder-section"><div class="panel-caption panel-caption-row"><span class="panel-caption-label">${icon("bell", 13)} ${t("editor.remind", "提醒")}</span><button type="button" class="notice-add-btn" data-reminder-add>${icon("plus", 12)} ${t("editor.remind_add", "添加")}</button></div><div class="reminder-panel-hint">${t("recurring.remind_hint", "每次生成普通待办时，都会按该次任务的时间重新计算这些提醒。")}</div>${rules.length ? `<div class="notice-rules">${rules.map((rule, index) => reminderRuleMarkup(rule, index, t)).join("")}</div>` : `<div class="recurring-reminder-empty">${icon("bell", 18)}<span>${t("recurring.remind_empty", "尚未设置提醒，可按需要添加多条规则")}</span></div>`}</section>
-
-          <section class="editor-section"><strong>${t("recurring.end_title", "循环何时结束")}</strong><div class="recurring-end-options">${endOption("never", endMode, t("recurring.end_never", "一直循环"))}${endOption("until", endMode, t("recurring.end_until", "到指定日期"))}${endOption("count", endMode, t("recurring.end_count", "生成指定次数"))}</div>${endMode === "until" ? lunarInput("recurringUntil", "date", toLocalInput(value("RecurUntil", "recur_until"), true)) : ""}${endMode === "count" ? `<label class="recurring-count-field"><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${Number(value("MaxOccurrences", "max_occurrences", 1)) || 1}"/><span>${t("recurring.times", "次")}</span></label>` : ""}</section>
-
-          <section class="editor-section recurring-appearance-section"><div class="recurring-field-title">${icon("flag", 13)}<strong>${t("todo.priority", "优先级")}</strong></div><div class="priority-row">${[0, 1, 2, 3].map(priorityButtonMarkup).join("")}</div><div class="recurring-field-title">${icon("palette", 13)}<strong>${t("editor.item_color", "标记颜色")}</strong></div>${colorPickerMarkup({value: value("ItemColor", "item_color", "#EC407A"), colors: TODO_MARK_COLORS, translate: t})}</section>
-          ${errorText ? `<div class="form-error">${escapeHtml(errorText)}</div>` : ""}
-          <footer class="editor-actions"><button class="cancel-btn" data-window="Close" type="button">${t("settings.cancel", "取消")}</button><button class="primary-btn" type="submit">${t("settings.save", "保存")}</button></footer>
-        </form>${windowResizeHandlesMarkup()}
-      </section>`;
-    bindEvents();
-    if (options.preserveScroll) {
-        requestAnimationFrame(() => {
-            const nextScroll = document.querySelector("#recurringForm");
-            if (nextScroll) nextScroll.scrollTop = scrollTop;
-        });
+function panelMarkup(panel) {
+    if (panel === "date") {
+        const allDay = Boolean(value("AllDay", "all_day", false));
+        return `<div class="editor-panel"><div class="panel-caption panel-caption-row"><span class="panel-caption-label">${icon("calendar", 12)} ${t("editor.date_range_settings", "日期范围设置")}</span><label class="editor-all-day"><span>${t("todo.all_day", "全天任务")}</span><button type="button" class="switch ${allDay ? "on" : ""}" data-all-day-toggle data-no-activate="true" aria-pressed="${allDay}"><span></span></button></label></div><div class="date-grid"><label class="field"><span>${t("editor.start_time", "开始")}</span>${scheduleFieldMarkup("recurringStart", value("StartAt", "start_at"), allDay, t("lunar.button", "农历"), t("solar.button", "公历"))}</label><label class="field"><span>${t("editor.end_time", "结束")}</span>${scheduleFieldMarkup("recurringEnd", value("EndAt", "end_at"), allDay, t("lunar.button", "农历"), t("solar.button", "公历"))}</label></div></div>`;
     }
-}
-
-function endOption(option, selected, label) {
-    return `<label class="recurring-end-option ${selected === option ? "active" : ""}"><input type="radio" name="recurringEndMode" value="${option}" ${selected === option ? "checked" : ""}/><span>${label}</span></label>`;
-}
-
-function lunarInput(id, type, inputValue, required = false) {
-    const hint = type === "date" ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm";
-    return `<span class="lunar-date-field"><span class="schedule-control"><input id="${id}" type="hidden" data-schedule-kind="${type}" data-empty-label="${hint}" data-required="${required ? "true" : "false"}" value="${escapeAttr(inputValue)}"/><button class="schedule-picker-trigger solar-date-button${inputValue ? "" : " empty"}" data-solar-target="${id}" type="button"><span data-schedule-display>${hint}</span><span class="schedule-picker-icon" aria-hidden="true">${icon("calendar", 15)}</span></button></span><button class="lunar-date-button" data-lunar-target="${id}" type="button">${icon("moon", 14)}<span>${t("lunar.button", "农历")}</span></button></span>`;
-}
-
-function recurringPreview() {
-    const title = String(value("Title", "title")).trim();
-    const detail = String(value("Detail", "detail")).trim();
-    return `<div class="editor-markdown-preview"><h2 class="markdown-inline">${title ? renderMarkdownInline(title) : t("editor.title_ph", "准备做什么？")}</h2><div class="markdown-block">${detail ? renderMarkdownBlock(detail) : `<p>${t("editor.detail_ph", "备注（可选）")}</p>`}</div></div>`;
+    if (panel === "notice") {
+        const rules = currentReminderRules();
+        if (!rules.length) {
+            rules.push(defaultReminderRule());
+            item.ReminderRules = rules;
+        }
+        return `<div class="editor-panel"><div class="panel-caption panel-caption-row"><span class="panel-caption-label">${icon("bell", 12)} ${t("editor.remind", "提醒")}</span><button type="button" class="notice-add-btn" data-reminder-add>${icon("plus", 12)} ${t("editor.remind_add", "添加")}</button></div><div class="reminder-panel-hint">${t("recurring.remind_hint", "每次生成普通待办时，都会按该次任务的时间重新计算这些提醒。")}</div><div class="notice-rules">${rules.map((rule, index) => reminderRuleMarkup(rule, index, t)).join("")}</div></div>`;
+    }
+    if (panel === "priority") return `<div class="editor-panel"><div class="panel-caption">${icon("flag", 12)} ${t("editor.priority", "优先级")}</div><div class="priority-row">${[0, 1, 2, 3].map(priorityButtonMarkup).join("")}</div></div>`;
+    if (panel === "color") return `<div class="editor-panel"><div class="panel-caption">${icon("palette", 12)} ${t("editor.color", "标记颜色")}</div>${colorPickerMarkup({value: value("ItemColor", "item_color", "#EC407A"), colors: TODO_MARK_COLORS, translate: t})}</div>`;
+    return "";
 }
 
 function syncFields() {
-    const form = document.querySelector("#recurringForm");
-    if (!form) return;
-    item.Title = document.querySelector("#recurringTitle")?.value ?? item.Title;
-    item.Detail = document.querySelector("#recurringDetail")?.value ?? item.Detail;
+    if (!document.querySelector("#recurringForm")) return;
+    const titleInput = document.querySelector("#recurringTitle");
+    const detailInput = document.querySelector("#recurringDetail");
+    if (titleInput) item.Title = titleInput.value || "";
+    if (detailInput) {
+        item.Detail = detailInput.value || "";
+        detailEditorHeight = normalizeDetailEditorHeight(detailInput.getBoundingClientRect().height);
+    }
     item.Enabled = Boolean(document.querySelector("#recurringEnabled")?.checked);
-    item.AllDay = Boolean(document.querySelector("#recurringAllDay")?.checked);
-    item.StartAt = document.querySelector("#recurringStart")?.value || item.StartAt;
-    item.EndAt = document.querySelector("#recurringEnd")?.value || "";
+    const start = document.querySelector("#recurringStart")?.value;
+    const end = document.querySelector("#recurringEnd")?.value;
+    if (start !== undefined) item.StartAt = start;
+    if (end !== undefined) item.EndAt = end;
     const preset = document.querySelector("#recurrencePreset")?.value;
     if (preset) item.Recurrence = preset === "custom" ? `custom:${document.querySelector("#recurrenceUnit")?.value || "day"}:${Math.max(1, Number(document.querySelector("#recurrenceCount")?.value || 1))}` : preset;
     item.RecurEnd = document.querySelector('input[name="recurringEndMode"]:checked')?.value || item.RecurEnd;
-    item.RecurUntil = document.querySelector("#recurringUntil")?.value || "";
+    const until = document.querySelector("#recurringUntil")?.value;
+    if (until !== undefined) item.RecurUntil = until;
     item.MaxOccurrences = Number(document.querySelector("#recurringMaxOccurrences")?.value || item.MaxOccurrences || 1);
-    if (document.querySelector(".notice-rule")) {
-        item.ReminderRules = readReminderRulesFromDOM(document, currentReminderRules(), 0);
-    }
+    if (document.querySelector(".notice-rule")) item.ReminderRules = readReminderRulesFromDOM(document, currentReminderRules(), 0);
 }
 
 function bindEvents() {
     document.querySelectorAll("[data-window]").forEach((button) => button.addEventListener("click", () => call("HideAuxWindow", "recurring-editor")));
     document.querySelectorAll("[data-content-tab]").forEach((button) => button.addEventListener("click", () => {
+        if (button.dataset.contentTab === contentTab) return;
         syncFields();
         contentTab = button.dataset.contentTab;
         render({skipSync: true, preserveScroll: true});
     }));
-    document.querySelector("#recurrencePreset")?.addEventListener("change", () => {
+    document.querySelectorAll("[data-panel]").forEach((button) => button.addEventListener("click", () => {
         syncFields();
+        if (panels.has(button.dataset.panel)) panels.delete(button.dataset.panel);
+        else panels.add(button.dataset.panel);
         render({skipSync: true, preserveScroll: true});
-    });
-    document.querySelector("#recurringAllDay")?.addEventListener("change", () => {
+    }));
+    document.querySelector("#recurrencePreset")?.addEventListener("change", () => {
         syncFields();
         render({skipSync: true, preserveScroll: true});
     });
@@ -172,6 +209,12 @@ function bindEvents() {
         item.Priority = Number(button.dataset.priority);
         render({skipSync: true, preserveScroll: true});
     }));
+    document.querySelector("[data-all-day-toggle]")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        syncFields();
+        item.AllDay = !Boolean(value("AllDay", "all_day", false));
+        render({skipSync: true, preserveScroll: true});
+    });
     document.querySelector("[data-reminder-add]")?.addEventListener("click", () => {
         syncFields();
         item.ReminderRules = currentReminderRules();
@@ -179,29 +222,37 @@ function bindEvents() {
         render({skipSync: true, preserveScroll: true});
     });
     document.querySelectorAll("[data-reminder-remove]").forEach((button) => button.addEventListener("click", () => {
-        const rules = currentReminderRules();
-        item.ReminderRules = readReminderRulesFromDOM(document, rules, 0, Number(button.dataset.reminderRemove));
+        item.ReminderRules = readReminderRulesFromDOM(document, currentReminderRules(), 0, Number(button.dataset.reminderRemove));
         render({skipSync: true, preserveScroll: true});
     }));
     document.querySelectorAll("[data-reminder-enable]").forEach((input) => input.addEventListener("change", () => {
         syncFields();
         render({skipSync: true, preserveScroll: true});
     }));
-    bindColorPicker(document, {onChange: (color) => { item.ItemColor = color; }, translate: t});
+    bindColorPicker(document, {onChange: (color) => { item.ItemColor = color; }});
     document.querySelector("#recurringForm")?.addEventListener("submit", save);
     bindDatePickerButtons(document, {call, t});
-    bindWindowResizeHandles(document);
 }
 
 async function save(event) {
     event.preventDefault();
     syncFields();
+    if (!String(item.Title || "").trim()) {
+        contentTab = "edit";
+        render({skipSync: true, preserveScroll: true});
+        const input = document.querySelector("#recurringTitle");
+        input?.setCustomValidity(t("editor.title_required", "标题不能为空"));
+        input?.reportValidity();
+        input?.addEventListener("input", () => input.setCustomValidity(""), {once: true});
+        return;
+    }
     if (!String(item.StartAt || "").trim()) {
         errorText = t("recurring.start_required", "请选择循环开始时间");
+        panels.add("date");
         render({skipSync: true, preserveScroll: true});
         return;
     }
-    const allDay = Boolean(item.AllDay);
+    const allDay = Boolean(value("AllDay", "all_day", false));
     const payload = {
         ID: Number(value("ID", "id", 0)), Title: item.Title, Detail: item.Detail,
         Priority: Number(item.Priority), Enabled: Boolean(item.Enabled), AllDay: allDay,
@@ -222,7 +273,9 @@ async function save(event) {
 async function boot() {
     applyStoredTheme();
     item = blankRecurringTask();
+    panels.clear();
     contentTab = "edit";
+    detailEditorHeight = 80;
     errorText = "";
     try {
         const [locale, existing] = await Promise.all([
@@ -230,7 +283,12 @@ async function boot() {
             editorID ? call("GetRecurringTask", editorID) : Promise.resolve(null),
         ]);
         i18n = locale || {};
-        if (existing) item = existing;
+        if (existing) {
+            item = {...blankRecurringTask(), ...existing};
+            panels.add("date");
+            if (currentReminderRules().length) panels.add("notice");
+            panels.add("priority");
+        }
     } catch (error) {
         errorText = error?.message || String(error);
     }
@@ -247,5 +305,5 @@ function escapeAttr(value) {
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 window.addEventListener("shirashi-reload-editor", boot);
-watchThemeChanges(() => render());
+watchThemeChanges(() => render({preserveScroll: true}));
 boot();

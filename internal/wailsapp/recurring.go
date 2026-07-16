@@ -113,7 +113,7 @@ func (a *App) OpenRecurringEditor(id int64) {
 		if id > 0 {
 			url += "?id=" + fmt.Sprint(id)
 		}
-		openSingletonWindow("recurring-editor", loc.T("recurring.window_title"), url, 600, 700)
+		openSingletonWindow("recurring-editor", loc.T("recurring.window_title"), url, 560, 620)
 	})
 }
 

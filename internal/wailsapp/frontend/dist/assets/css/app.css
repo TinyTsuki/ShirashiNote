@@ -3275,90 +3275,10 @@ html.sticky-root body,
     width: 100%;
 }
 
-.recurring-editor-body {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 16px 18px 20px;
-    scrollbar-gutter: stable;
-}
-
-.recurring-editor-body .editor-section {
-    display: grid;
-    gap: 8px;
-}
-
-.recurring-editor-body .text-input,
-.recurring-editor-body .text-area,
-.recurring-editor-body .editor-markdown-preview {
-    background: var(--input, var(--panel));
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    box-sizing: border-box;
-    color: var(--input-text, var(--text));
-    min-height: 38px;
-    outline: 0;
-    padding: 9px 11px;
-    width: 100%;
-}
-
-.recurring-editor-body .text-input:focus,
-.recurring-editor-body .text-area:focus,
 .recurring-cycle-grid select:focus,
-.recurring-cycle-grid input:focus,
-.recurring-editor-body .two-col select:focus,
-.recurring-editor-body .two-col input:focus {
+.recurring-cycle-grid input:focus {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.recurring-editor-body .text-area {
-    min-height: 104px;
-    resize: vertical;
-}
-
-.recurring-editor-body .editor-content-tabs {
-    display: flex;
-    width: 100%;
-}
-
-.recurring-intro {
-    align-items: center;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), color-mix(in srgb, var(--mint) 14%, var(--panel)));
-    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
-    border-radius: 14px;
-    display: grid;
-    gap: 11px;
-    grid-template-columns: auto 1fr auto;
-    padding: 14px;
-}
-
-.recurring-intro-icon {
-    align-items: center;
-    background: color-mix(in srgb, var(--accent) 14%, var(--card));
-    border-radius: 12px;
-    display: flex;
-    font-size: calc(22px * var(--content-font-scale, 1));
-    height: 42px;
-    justify-content: center;
-    width: 42px;
-}
-
-.recurring-intro strong,
-.recurring-intro span {
-    display: block;
-}
-
-.recurring-intro strong {
-    color: var(--text);
-    font-size: calc(13px * var(--content-font-scale, 1));
-    margin-bottom: 3px;
-}
-
-.recurring-intro > div > span {
-    color: var(--muted);
-    font-size: calc(10px * var(--content-font-scale, 1));
-    line-height: 1.45;
 }
 
 .recurring-enabled {
@@ -3386,6 +3306,10 @@ html.sticky-root body,
     gap: 8px;
 }
 
+.recurring-cycle-head .recurring-enabled {
+    margin-left: auto;
+}
+
 .recurring-cycle-head strong,
 .recurring-cycle-head small {
     display: block;
@@ -3404,8 +3328,7 @@ html.sticky-root body,
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
-.recurring-cycle-grid label,
-.recurring-editor-body .two-col label {
+.recurring-cycle-grid label {
     color: var(--muted);
     display: grid;
     font-size: calc(10px * var(--content-font-scale, 1));
@@ -3414,11 +3337,7 @@ html.sticky-root body,
 }
 
 .recurring-cycle-grid select,
-.recurring-cycle-grid input,
-.recurring-editor-body .two-col select,
-.recurring-editor-body .two-col input,
-.recurring-editor-body input[type="date"],
-.recurring-editor-body input[type="datetime-local"] {
+.recurring-cycle-grid input {
     background: var(--input, var(--panel));
     border: 1px solid var(--line);
     border-radius: 9px;
@@ -3426,16 +3345,6 @@ html.sticky-root body,
     min-height: 36px;
     outline: 0;
     padding: 6px 9px;
-}
-
-.recurring-editor-body input[type="color"] {
-    background: var(--input, var(--panel));
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    cursor: pointer;
-    min-height: 38px;
-    padding: 4px;
-    width: 100%;
 }
 
 .recurring-inline-fields {
@@ -3484,39 +3393,35 @@ html.sticky-root body,
     width: 110px;
 }
 
-.recurring-reminder-section,
-.recurring-appearance-section {
-    background: color-mix(in srgb, var(--accent) 4%, var(--card));
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
-    border-radius: 14px;
-    padding: 14px;
-}
-
-.recurring-reminder-empty {
-    align-items: center;
-    background: color-mix(in srgb, var(--panel) 80%, transparent);
-    border: 1px dashed color-mix(in srgb, var(--accent) 28%, var(--line));
-    border-radius: 10px;
-    color: var(--muted);
-    display: flex;
-    font-size: calc(11px * var(--content-font-scale, 1));
+.recurring-cycle-end {
+    border-top: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+    display: grid;
     gap: 8px;
-    justify-content: center;
-    min-height: 52px;
-    padding: 10px;
-    text-align: center;
+    padding-top: 12px;
 }
 
-.recurring-field-title {
-    align-items: center;
-    color: var(--accent);
-    display: flex;
-    gap: 6px;
-    margin-top: 4px;
+.recurring-cycle-end > strong {
+    color: var(--text);
+    font-size: calc(11px * var(--content-font-scale, 1));
 }
 
-.recurring-field-title:first-child {
-    margin-top: 0;
+.recurring-until-field {
+    max-width: 320px;
+}
+
+.recurring-cycle-card .recurring-count-field input {
+    background: var(--input, var(--panel));
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--input-text, var(--text));
+    min-height: 36px;
+    outline: 0;
+    padding: 6px 9px;
+}
+
+.recurring-cycle-card .recurring-count-field input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .form-error {
@@ -3529,9 +3434,11 @@ html.sticky-root body,
 }
 
 @media (max-width: 520px) {
-    .recurring-intro { grid-template-columns: auto 1fr; }
-    .recurring-enabled { grid-column: 1 / -1; }
     .recurring-end-options { grid-template-columns: 1fr; }
+    .recurring-cycle-head { align-items: flex-start; flex-wrap: wrap; }
+    .recurring-cycle-head .recurring-enabled { margin-left: 0; width: 100%; }
+    .color-picker-custom-panel { grid-template-columns: auto 1fr; }
+    .color-picker-native { grid-column: 1 / -1; justify-content: center; }
 }
 
 .markdown-compact pre {
@@ -4115,114 +4022,84 @@ html.sticky-root body,
 
 .color-picker {
     display: grid;
-    gap: 9px;
+    gap: 10px;
     min-width: 0;
 }
 
-.color-picker-trigger {
-    align-items: center;
-    align-self: start;
-    background: var(--input, var(--panel));
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
-    border-radius: 999px;
-    color: var(--text);
-    display: inline-flex;
-    gap: 8px;
-    min-height: 38px;
-    padding: 4px 10px 4px 5px;
-    width: max-content;
+.color-picker-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
-.color-picker-trigger:hover,
-.color-picker.open .color-picker-trigger {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+.color-picker-palette .color-dot {
+    height: 30px;
+    width: 30px;
 }
 
-.color-picker-current {
-    background: var(--color);
-    border: 2px solid color-mix(in srgb, var(--card) 86%, transparent);
+.color-dot-custom {
+    background: conic-gradient(from 30deg, #ef4444, #f59e0b, #84cc16, #14b8a6, #3b82f6, #8b5cf6, #ec4899, #ef4444);
+    overflow: hidden;
+    position: relative;
+}
+
+.color-dot-custom > span {
+    background: var(--card, #fff);
     border-radius: 50%;
-    box-shadow: 0 1px 5px color-mix(in srgb, var(--color) 38%, transparent);
-    flex: 0 0 auto;
-    height: 28px;
-    width: 28px;
+    inset: 7px;
+    position: absolute;
+}
+
+.color-picker-custom-panel {
+    align-items: center;
+    background: color-mix(in srgb, var(--accent) 5%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+    border-radius: 10px;
+    display: grid;
+    gap: 9px;
+    grid-template-columns: auto 1fr auto;
+    padding: 9px 10px;
+}
+
+.color-picker-custom-panel[hidden] {
+    display: none;
+}
+
+.color-picker-custom-preview {
+    background: var(--color);
+    border: 2px solid var(--card, #fff);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color) 34%, var(--line));
+    height: 26px;
+    width: 26px;
 }
 
 .color-picker-value {
+    color: var(--text);
     font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     letter-spacing: 0.03em;
 }
 
-.color-picker-chevron {
+.color-picker-native {
     align-items: center;
-    color: var(--muted);
-    display: inline-flex;
-    transform: rotate(90deg);
-    transition: transform 0.18s ease;
-}
-
-.color-picker.open .color-picker-chevron {
-    transform: rotate(-90deg);
-}
-
-.color-picker-popover {
-    background: color-mix(in srgb, var(--card) 96%, var(--accent) 4%);
-    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
-    border-radius: 12px;
-    box-shadow: 0 12px 26px rgba(40, 28, 31, 0.12);
-    display: grid;
-    gap: 12px;
-    padding: 12px;
-}
-
-.color-picker-popover[hidden] {
-    display: none;
-}
-
-.color-picker-palette {
-    display: grid;
-    gap: 10px;
-    grid-template-columns: repeat(auto-fit, minmax(28px, 1fr));
-}
-
-.color-picker-palette .color-dot {
-    height: 28px;
-    justify-self: center;
-    width: 28px;
-}
-
-.color-picker-actions {
-    display: grid;
-    gap: 8px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.color-picker-native,
-.color-picker-eyedropper {
-    align-items: center;
-    background: var(--input, var(--panel));
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    color: var(--text);
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+    border-radius: 8px;
+    color: var(--accent);
     cursor: pointer;
     display: inline-flex;
-    font-size: calc(11px * var(--content-font-scale, 1));
-    font-weight: 750;
-    gap: 7px;
-    justify-content: center;
-    min-height: 36px;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    font-weight: 800;
+    gap: 6px;
+    min-height: 32px;
     overflow: hidden;
-    padding: 7px 9px;
+    padding: 5px 9px;
     position: relative;
 }
 
-.color-picker-native:hover,
-.color-picker-eyedropper:hover:not(:disabled) {
-    background: var(--accent-soft);
+.color-picker-native:hover {
     border-color: var(--accent);
-    color: var(--accent);
 }
 
 .color-picker-native input[type="color"] {
@@ -4235,21 +4112,6 @@ html.sticky-root body,
     padding: 0;
     position: absolute;
     width: 100%;
-}
-
-.color-picker-eyedropper:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-}
-
-.color-picker-hint {
-    color: var(--muted);
-    font-size: calc(10px * var(--content-font-scale, 1));
-    min-height: 0;
-}
-
-.color-picker-hint:empty {
-    display: none;
 }
 
 .editor-actions {
