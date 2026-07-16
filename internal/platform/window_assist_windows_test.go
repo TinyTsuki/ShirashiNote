@@ -87,6 +87,15 @@ func TestWindowSubclassIDsDoNotCollide(t *testing.T) {
 	}
 }
 
+func TestMovingMessageResultClaimsAdjustedCoordinates(t *testing.T) {
+	if got := movingMessageResult(27, true); got != 1 {
+		t.Fatalf("adjusted moving result = %d, want 1", got)
+	}
+	if got := movingMessageResult(27, false); got != 27 {
+		t.Fatalf("unadjusted moving result = %d, want next result", got)
+	}
+}
+
 func TestWindowMoveSnapFinishedCallbackRunsAfterMovingClears(t *testing.T) {
 	state := &WindowMoveSnapState{}
 	state.moving.Store(true)

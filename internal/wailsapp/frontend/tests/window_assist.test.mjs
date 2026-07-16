@@ -126,3 +126,12 @@ test("dock hit testing and click activation keep the magnetic move subclass inst
     assert.match(dock, /dockHitSubclassID/);
     assert.match(activate, /clickActivateSubclassID/);
 });
+
+test("the simulated top boundary owns the final WM_MOVING coordinates", async () => {
+    const source = await readFile(new URL("../../../platform/window_assist_windows.go", import.meta.url), "utf8");
+    const moving = source.slice(source.indexOf("if msg == wmMovingAssist"), source.indexOf("if msg == wmExitSizeMoveAssist"));
+    const passThrough = moving.indexOf("procDefSubclassProc.Call");
+    const adjust = moving.indexOf("state.snapMovingRect");
+    assert.ok(passThrough >= 0 && adjust > passThrough, "default processing must finish before applying the simulated boundary");
+    assert.match(moving, /state\.snapMovingRect\(hwnd, lparam\)[\s\S]*?return movingMessageResult\(result, true\)/);
+});

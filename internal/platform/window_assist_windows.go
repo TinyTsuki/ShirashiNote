@@ -538,9 +538,14 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 	}
 	if msg == wmMovingAssist && lparam != 0 && state != nil {
 		state.positionMove.Store(true)
+		// 先保留 Wails 的移动通知，再写入最终坐标并接管消息，避免原生边界覆盖模拟窗口边界。
+		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
 		if state.enabled.Load() || state.constrainTop.Load() {
-			state.snapMovingRect(hwnd, lparam)
+			if state.snapMovingRect(hwnd, lparam) {
+				return movingMessageResult(result, true)
+			}
 		}
+		return movingMessageResult(result, false)
 	}
 	if msg == wmExitSizeMoveAssist && state != nil {
 		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
@@ -574,22 +579,29 @@ var windowMoveSnapCallback = sync.OnceValue(func() uintptr {
 	return syscall.NewCallback(windowMoveSnapProc)
 })
 
-func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) {
+func movingMessageResult(next uintptr, adjusted bool) uintptr {
+	if adjusted {
+		return 1
+	}
+	return next
+}
+
+func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) bool {
 	var proposed NativeWindowRect
 	procRtlMoveMemoryAssist.Call(uintptr(unsafe.Pointer(&proposed)), lparam, unsafe.Sizeof(proposed))
 	width := int(proposed.Right - proposed.Left)
 	height := int(proposed.Bottom - proposed.Top)
 	if width <= 0 || height <= 0 {
-		return
+		return false
 	}
 	cursorX, cursorY, ok := CursorScreenPoint()
 	if !ok {
-		return
+		return false
 	}
 	s.dragMu.RLock()
 	defer s.dragMu.RUnlock()
 	if !s.dragActive {
-		return
+		return false
 	}
 	raw := cursorAnchoredMovingRect(s.dragStart, s.dragCursorX, s.dragCursorY, cursorX, cursorY, width, height)
 	dpi := windowDPI(hwnd)
@@ -597,11 +609,11 @@ func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) {
 	surface := windowplace.InsetRect(nativeRectToPlacement(raw), insets)
 	monitor, _, _ := procMonitorFromRectAssist.Call(uintptr(unsafe.Pointer(&raw)), monitorDefaultToNearest)
 	if monitor == 0 {
-		return
+		return false
 	}
 	info := monitorInfoAssist{Size: uint32(unsafe.Sizeof(monitorInfoAssist{}))}
 	if ok, _, _ := procGetMonitorInfoAssist.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
-		return
+		return false
 	}
 	threshold := max(1, int(8*dpi/96))
 	titleSafeTop := scaleInsets(windowplace.Insets{Top: int(s.titleSafeTop.Load())}, dpi).Top
@@ -616,6 +628,7 @@ func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) {
 	proposed.Right = int32(next.X + next.Width)
 	proposed.Bottom = int32(next.Y + next.Height)
 	procRtlMoveMemoryAssist.Call(lparam, uintptr(unsafe.Pointer(&proposed)), unsafe.Sizeof(proposed))
+	return true
 }
 
 func (s *WindowMoveSnapState) snapReleasedWindow(hwnd uintptr) {
