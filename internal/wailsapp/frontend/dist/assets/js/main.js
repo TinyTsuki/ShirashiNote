@@ -138,7 +138,7 @@ function render(options = {}) {
     </section>
     `;
     bindEvents();
-    bindWindowResizeHandles();
+    bindWindowResizeHandles(document, "main");
     syncTodoTooltips();
     layoutMainTodoMasonry(masonrySnapshot, options.preserveScroll ? scrollTop : null);
     if (options.preserveScroll) {

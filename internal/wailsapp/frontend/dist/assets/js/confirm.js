@@ -1,4 +1,4 @@
-import {call, installFirstClickBridge} from "./api.js";
+import {bindWindowSurface, call, installFirstClickBridge} from "./api.js";
 import {icon} from "./icons.js";
 import {applyStoredTheme} from "./themes.js";
 
@@ -51,6 +51,7 @@ function render(payload) {
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
     document.querySelector("[data-choice='ok']")?.addEventListener("click", () => finish(true));
+    bindWindowSurface(`confirm-${confirmId}`);
     requestAnimationFrame(() => document.querySelector("[data-choice='cancel']")?.focus());
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
@@ -69,6 +70,7 @@ function renderError(message) {
       </article>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
+    bindWindowSurface(`confirm-${confirmId}`);
 }
 
 async function finish(ok) {

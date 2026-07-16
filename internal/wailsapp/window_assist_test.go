@@ -44,9 +44,35 @@ func TestHideableSnapEdgeRejectsTaskbarAndAdjacentMonitor(t *testing.T) {
 
 func TestHiddenEdgeBoundsKeepsOnlyPeekStripVisible(t *testing.T) {
 	work := windowplace.Rect{X: -1920, Y: -80, Width: 1920, Height: 1040}
-	full := application.Rect{X: -1920, Y: 120, Width: 320, Height: 260}
-	got := hiddenEdgeBounds(full, work, windowplace.SnapEdgeLeft)
-	if got.X != work.X-full.Width+edgePeekWidthDIP || got.Y != full.Y || got.Width != full.Width || got.Height != full.Height {
-		t.Fatalf("hidden bounds = %+v", got)
+	full := application.Rect{X: -1932, Y: 108, Width: 344, Height: 284}
+	insets := windowplace.Insets{Left: 12, Top: 12, Right: 12, Bottom: 12}
+	tests := []struct {
+		name  string
+		edge  windowplace.SnapEdge
+		check func(windowplace.Rect) bool
+	}{
+		{"left", windowplace.SnapEdgeLeft, func(surface windowplace.Rect) bool { return surface.X+surface.Width == work.X+edgePeekWidthDIP }},
+		{"right", windowplace.SnapEdgeRight, func(surface windowplace.Rect) bool { return surface.X == work.X+work.Width-edgePeekWidthDIP }},
+		{"top", windowplace.SnapEdgeTop, func(surface windowplace.Rect) bool { return surface.Y+surface.Height == work.Y+edgePeekWidthDIP }},
+		{"bottom", windowplace.SnapEdgeBottom, func(surface windowplace.Rect) bool { return surface.Y == work.Y+work.Height-edgePeekWidthDIP }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := hiddenEdgeBounds(full, work, tt.edge, insets)
+			if got.Width != full.Width || got.Height != full.Height {
+				t.Fatalf("hidden bounds = %+v", got)
+			}
+			surface := windowplace.InsetRect(rectFromApplication(got), insets)
+			if !tt.check(surface) {
+				t.Fatalf("visible surface strip = %+v", surface)
+			}
+		})
+	}
+}
+
+func TestNormalizeWindowSurfaceInsetsClampsInvalidValues(t *testing.T) {
+	got := normalizeWindowSurfaceInsets(windowplace.Insets{Left: -5, Top: 120, Right: 12, Bottom: 8}, application.Rect{Width: 300, Height: 180})
+	if got != (windowplace.Insets{Left: 0, Top: 59, Right: 12, Bottom: 8}) {
+		t.Fatalf("normalized insets = %+v", got)
 	}
 }

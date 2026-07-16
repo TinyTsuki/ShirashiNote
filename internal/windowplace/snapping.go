@@ -18,6 +18,24 @@ type SnapResult struct {
 	SnappedY   bool
 }
 
+type Insets struct {
+	Left   int
+	Top    int
+	Right  int
+	Bottom int
+}
+
+type AxisSnapLock struct {
+	Active   bool
+	Position int
+	Edge     SnapEdge
+}
+
+type SnapLock struct {
+	X AxisSnapLock
+	Y AxisSnapLock
+}
+
 func (edge SnapEdge) Primary() SnapEdge {
 	for _, candidate := range []SnapEdge{SnapEdgeLeft, SnapEdgeRight, SnapEdgeTop, SnapEdgeBottom} {
 		if edge&candidate != 0 {
@@ -87,6 +105,56 @@ func SnapMove(current, work Rect, targets []Rect, threshold int) SnapResult {
 	}
 
 	return result
+}
+
+// SnapMoveStable 在首次吸附后保留少量脱离余量，避免拖动时在阈值边界反复吸附与释放。
+func SnapMoveStable(current, work Rect, targets []Rect, acquireThreshold, releaseThreshold int, lock SnapLock) (SnapResult, SnapLock) {
+	if releaseThreshold < acquireThreshold {
+		releaseThreshold = acquireThreshold
+	}
+	result := SnapMove(current, work, targets, acquireThreshold)
+
+	if lock.X.Active && abs(current.X-lock.X.Position) <= releaseThreshold && fitsAxis(lock.X.Position, current.Width, work.X, work.Width) {
+		result.Rect.X = lock.X.Position
+		result.SnappedX = true
+		result.ScreenEdge &^= SnapEdgeLeft | SnapEdgeRight
+		result.ScreenEdge |= lock.X.Edge
+	} else if result.SnappedX {
+		lock.X = AxisSnapLock{Active: true, Position: result.Rect.X, Edge: result.ScreenEdge & (SnapEdgeLeft | SnapEdgeRight)}
+	} else {
+		lock.X = AxisSnapLock{}
+	}
+
+	if lock.Y.Active && abs(current.Y-lock.Y.Position) <= releaseThreshold && fitsAxis(lock.Y.Position, current.Height, work.Y, work.Height) {
+		result.Rect.Y = lock.Y.Position
+		result.SnappedY = true
+		result.ScreenEdge &^= SnapEdgeTop | SnapEdgeBottom
+		result.ScreenEdge |= lock.Y.Edge
+	} else if result.SnappedY {
+		lock.Y = AxisSnapLock{Active: true, Position: result.Rect.Y, Edge: result.ScreenEdge & (SnapEdgeTop | SnapEdgeBottom)}
+	} else {
+		lock.Y = AxisSnapLock{}
+	}
+
+	return result, lock
+}
+
+func InsetRect(rect Rect, insets Insets) Rect {
+	width := rect.Width - insets.Left - insets.Right
+	height := rect.Height - insets.Top - insets.Bottom
+	if width < 1 {
+		width = 1
+	}
+	if height < 1 {
+		height = 1
+	}
+	return Rect{X: rect.X + insets.Left, Y: rect.Y + insets.Top, Width: width, Height: height}
+}
+
+func PositionOuterRect(outer Rect, insets Insets, surface Rect) Rect {
+	outer.X = surface.X - insets.Left
+	outer.Y = surface.Y - insets.Top
+	return outer
 }
 
 func rangesNear(aStart, aLength, bStart, bLength, threshold int) bool {

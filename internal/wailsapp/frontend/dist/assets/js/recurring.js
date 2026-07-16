@@ -94,7 +94,7 @@ function render(options = {}) {
         ${windowResizeHandlesMarkup()}
       </section>`;
     bindEvents();
-    bindWindowResizeHandles(document);
+    bindWindowResizeHandles(document, "recurring-editor");
     call("RefreshWindowHitArea", "recurring-editor").catch(() => {});
     if (options.preserveScroll) {
         requestAnimationFrame(() => {

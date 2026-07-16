@@ -106,7 +106,7 @@ function render(options = {}) {
     </section>
   `;
     bindEvents();
-    bindWindowResizeHandles();
+    bindWindowResizeHandles(document, "editor");
     call("RefreshWindowHitArea", "editor").catch(() => {
     });
     if (options.preserveScroll) {

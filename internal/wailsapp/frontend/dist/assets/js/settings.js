@@ -64,7 +64,7 @@ function render(options = {}) {
     </section>
   `;
     bindEvents();
-    bindWindowResizeHandles();
+    bindWindowResizeHandles(document, "settings");
     if (options.preserveScroll) {
         const nextScroll = document.querySelector(".settings-tab-panel");
         if (nextScroll) nextScroll.scrollTop = scrollTop;

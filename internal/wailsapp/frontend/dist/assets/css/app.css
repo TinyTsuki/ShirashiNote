@@ -11,35 +11,80 @@
 /* 便签与任务浮窗收起后，仅保留贴近屏幕边缘的呼出标签。 */
 .edge-peek-tab {
     align-items: center;
-    background: linear-gradient(145deg, color-mix(in srgb, var(--mint) 72%, white), color-mix(in srgb, var(--accent-soft) 76%, white));
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-    box-shadow: 0 5px 16px color-mix(in srgb, var(--accent) 24%, transparent);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--mint) 46%, white), color-mix(in srgb, var(--accent-soft) 58%, #fff6f8));
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, white);
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 1px rgba(255, 255, 255, .82);
     color: var(--accent);
     display: none;
     justify-content: center;
     overflow: visible;
+    padding: 0;
     position: absolute;
-    transition: filter .16s ease, transform .16s ease;
+    transition: filter .18s ease, transform .18s cubic-bezier(.2, .8, .2, 1);
     z-index: 10000;
     --wails-draggable: no-drag;
 }
 
 .edge-peek-tab:hover {
-    filter: brightness(1.04) saturate(1.08);
+    filter: brightness(1.035) saturate(1.1);
 }
 
-.edge-peek-leaf {
+.edge-peek-mascot {
     align-items: center;
     display: inline-flex;
-    filter: drop-shadow(0 1px 1px rgba(255,255,255,.72));
+    filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .8));
+    height: 18px;
+    justify-content: center;
+    width: 18px;
+}
+
+.edge-peek-mascot svg {
+    height: 18px;
+    overflow: visible;
+    width: 18px;
+}
+
+.edge-peek-leaf-back,
+.edge-peek-leaf-front {
+    fill: color-mix(in srgb, var(--mint) 86%, white);
+    stroke: color-mix(in srgb, var(--accent) 72%, var(--text));
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.15;
+}
+
+.edge-peek-leaf-front {
+    fill: color-mix(in srgb, var(--mint) 62%, #fff8d8);
+}
+
+.edge-peek-stem,
+.edge-peek-face {
+    fill: none;
+    stroke: color-mix(in srgb, var(--accent) 70%, var(--text));
+    stroke-linecap: round;
+    stroke-width: 1.05;
+}
+
+.edge-peek-eye {
+    fill: color-mix(in srgb, var(--text) 82%, var(--accent));
+}
+
+.edge-peek-blush {
+    fill: color-mix(in srgb, var(--urgent) 54%, #ffdce5);
 }
 
 .edge-peek-sparkle {
-    color: color-mix(in srgb, var(--urgent) 62%, var(--accent));
+    color: color-mix(in srgb, var(--urgent) 58%, #f7b955);
     display: inline-flex;
     position: absolute;
-    right: 4px;
-    top: 8px;
+    right: 2px;
+    top: 7px;
+}
+
+.edge-peek-sparkle svg {
+    fill: currentColor;
+    height: 7px;
+    width: 7px;
 }
 
 html.edge-peek-active,
@@ -65,36 +110,52 @@ html.edge-peek-active .edge-peek-tab {
 
 html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab,
 html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab {
-    height: 68px;
-    top: calc(50% - 34px);
-    width: 34px;
+    height: 52px;
+    top: calc(50% - 26px);
+    width: 24px;
 }
 
 html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab {
-    border-radius: 0 17px 17px 0;
+    border-radius: 0 12px 12px 0;
     right: 0;
 }
 
+html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab:hover {
+    transform: translateX(2px);
+}
+
 html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab {
-    border-radius: 17px 0 0 17px;
+    border-radius: 12px 0 0 12px;
     left: 0;
+}
+
+html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab:hover {
+    transform: translateX(-2px);
 }
 
 html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab,
 html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab {
-    height: 34px;
-    left: calc(50% - 34px);
-    width: 68px;
+    height: 24px;
+    left: calc(50% - 26px);
+    width: 52px;
 }
 
 html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab {
-    border-radius: 0 0 17px 17px;
+    border-radius: 0 0 12px 12px;
     bottom: 0;
 }
 
+html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab:hover {
+    transform: translateY(2px);
+}
+
 html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab {
-    border-radius: 17px 17px 0 0;
+    border-radius: 12px 12px 0 0;
     top: 0;
+}
+
+html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab:hover {
+    transform: translateY(-2px);
 }
 
 :root {

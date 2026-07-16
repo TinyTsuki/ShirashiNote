@@ -74,7 +74,7 @@ function render() {
     document.querySelectorAll("[data-sticky-action]").forEach((button) => {
         button.addEventListener("click", handleAction);
     });
-    bindWindowResizeHandles(document);
+    bindWindowResizeHandles(document, `sticky-${todoID}`);
 }
 
 async function refresh() {

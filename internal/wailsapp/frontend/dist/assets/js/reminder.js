@@ -1,4 +1,4 @@
-import {call, installFirstClickBridge, windowAction} from "./api.js";
+import {bindWindowSurface, call, installFirstClickBridge, windowAction} from "./api.js";
 import {icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {renderMarkdownInline} from "./markdown.mjs";
@@ -51,6 +51,7 @@ function render() {
     const card = document.querySelector(".reminder-card");
     card?.addEventListener("pointerenter", pauseCountdown);
     card?.addEventListener("pointerleave", resumeCountdown);
+    bindWindowSurface("reminder");
     updateCountdown();
 }
 
