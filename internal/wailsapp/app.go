@@ -793,6 +793,7 @@ func (a *App) openTaskDockSync() {
 		}
 		win.Show()
 		a.registerWindowAssist("taskdock", win)
+		a.RefreshWindowHitArea("taskdock")
 		a.notifyTrayMenuUI()
 	}
 }
@@ -1531,7 +1532,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		win.Show()
 		if name != "taskdock" {
 			win.Focus()
-			platform.SyncFramelessWindowDecorations(hwnd)
+			applySimulatedWindowFrame(win, true)
 			platform.InstallClickActivateSubclass(hwnd)
 		}
 		return win
@@ -1571,14 +1572,10 @@ func openSingletonWindow(name, title, url string, width, height int) application
 	})
 	rememberSingletonWindowURL(name, url)
 	if name != "taskdock" {
-		if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-			platform.SyncFramelessWindowDecorations(hwnd)
-		}
+		bindSimulatedWindowFrame(win, true)
 		platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
 		win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
-			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
-				platform.SyncFramelessWindowDecorations(hwnd)
-			}
+			syncSimulatedWindowDecorations(win)
 		})
 	} else if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
 		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
@@ -1588,6 +1585,7 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		placeOwnedWindow(app, win, placementCenter)
 		win.Show()
 		win.Focus()
+		applySimulatedWindowFrame(win, true)
 	}
 	return win
 }
@@ -1708,8 +1706,7 @@ func (a *App) ConfirmReady(id int64) error {
 			win.Show()
 			win.Focus()
 			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
-				platform.ClearWindowRegion(hwnd)
-				platform.SyncFramelessWindowDecorations(hwnd)
+				applySimulatedWindowFrame(win, false)
 				platform.InstallClickActivateSubclass(hwnd)
 			}
 		}
@@ -1788,10 +1785,7 @@ func (a *App) openConfirmWindow(slot *confirmSlot) {
 	win.RegisterHook(events.Common.WindowClosing, func(_ *application.WindowEvent) {
 		_, _ = a.resolveConfirm(slot.id, false)
 	})
-	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-		platform.ClearWindowRegion(hwnd)
-		platform.SyncFramelessWindowDecorations(hwnd)
-	}
+	bindSimulatedWindowFrame(win, false)
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
 	a.placeConfirmWindow(app, win, slot.id)
 }

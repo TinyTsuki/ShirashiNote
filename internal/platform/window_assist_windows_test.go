@@ -61,14 +61,18 @@ func TestPreserveNonZeroInsetsKeepsFrameAtScreenEdge(t *testing.T) {
 	}
 }
 
-func TestFloatingPopupStyleRemovesCaptionConstraintAndKeepsResize(t *testing.T) {
+func TestSimulatedPopupStyleRemovesCaptionConstraintAndKeepsRequestedResize(t *testing.T) {
 	input := uintptr(wsCaption | wsSysMenu | wsMinimizeBox | wsMaximizeBox | wsThickFrame | wsVisible)
-	got := floatingPopupStyle(input)
+	got := simulatedPopupStyle(input, true)
 	if got&uintptr(wsPopup) == 0 || got&uintptr(wsThickFrame) == 0 || got&uintptr(wsVisible) == 0 {
 		t.Fatalf("required popup styles missing: %#x", got)
 	}
 	if got&uintptr(wsCaption|wsSysMenu|wsMinimizeBox|wsMaximizeBox) != 0 {
 		t.Fatalf("caption styles still present: %#x", got)
+	}
+	fixed := simulatedPopupStyle(input, false)
+	if fixed&uintptr(wsPopup) == 0 || fixed&uintptr(wsThickFrame) != 0 {
+		t.Fatalf("fixed popup styles incorrect: %#x", fixed)
 	}
 }
 

@@ -85,3 +85,31 @@ test("simulated window surfaces report their real shadow-free insets", async () 
         assert.ok(source.includes(binding), file);
     }
 });
+
+test("all simulated windows replace the native top constraint after showing", async () => {
+    const frame = await readFile(new URL("../../window_frame.go", import.meta.url), "utf8");
+    const run = await readFile(new URL("../../run.go", import.meta.url), "utf8");
+    const app = await readFile(new URL("../../app.go", import.meta.url), "utf8");
+    const sticky = await readFile(new URL("../../sticky.go", import.meta.url), "utf8");
+    const reminder = await readFile(new URL("../../notifier.go", import.meta.url), "utf8");
+    const trayMenu = await readFile(new URL("../../tray_menu.go", import.meta.url), "utf8");
+    const dockMenu = await readFile(new URL("../../dock_menu.go", import.meta.url), "utf8");
+    const assist = await readFile(new URL("../../window_assist.go", import.meta.url), "utf8");
+    const platform = await readFile(new URL("../../../platform/win_win.go", import.meta.url), "utf8");
+    const platformAssist = await readFile(new URL("../../../platform/window_assist_windows.go", import.meta.url), "utf8");
+
+    assert.match(frame, /ApplySimulatedWindowFrame\(hwnd, resizable\)/);
+    assert.match(frame, /InstallWindowTopConstraint\(hwnd\)/);
+    assert.match(frame, /events\.Common\.WindowShow[\s\S]*?applySimulatedWindowFrame\(win, resizable\)/);
+    assert.match(run, /bindSimulatedWindowFrame\(mainWindow, true\)/);
+    assert.match(app, /bindSimulatedWindowFrame\(win, true\)/);
+    assert.match(app, /bindSimulatedWindowFrame\(win, false\)/);
+    assert.match(sticky, /win\.Show\(\)\s*applySimulatedWindowFrame\(win, true\)/);
+    assert.match(reminder, /bindSimulatedWindowFrame\(win, false\)/);
+    assert.match(app, /win\.Show\(\)\s*a\.registerWindowAssist\("taskdock", win\)\s*a\.RefreshWindowHitArea\("taskdock"\)/);
+    assert.match(trayMenu, /win\.Show\(\)[\s\S]*?ApplyDockBorderlessTransparent\(hwnd, nil\)/);
+    assert.match(dockMenu, /menuWin\.Show\(\)[\s\S]*?ApplyDockBorderlessTransparent\(hwnd, nil\)/);
+    assert.match(assist, /platform\.InstallWindowTopConstraint\(hwnd\)\s*platform\.UpdateWindowTitleSafeTop\(hwnd, top\)/);
+    assert.match(platform, /style \|= uintptr\(wsPopup\)/);
+    assert.match(platformAssist, /state\.SetSurfaceInsets\(insets\)/);
+});

@@ -61,6 +61,7 @@ type monitorInfoAssist struct {
 
 type WindowMoveSnapState struct {
 	enabled      atomic.Bool
+	constrainTop atomic.Bool
 	moving       atomic.Bool
 	positionMove atomic.Bool
 	left         atomic.Int32
@@ -96,6 +97,13 @@ func (s *WindowMoveSnapState) SetEnabled(enabled bool) {
 		return
 	}
 	s.enabled.Store(enabled)
+}
+
+func (s *WindowMoveSnapState) SetTopConstraint(enabled bool) {
+	if s == nil {
+		return
+	}
+	s.constrainTop.Store(enabled)
 }
 
 func (s *WindowMoveSnapState) IsMoving() bool {
@@ -263,7 +271,26 @@ func UpdateWindowSnapSurface(hwnd uintptr, insets windowplace.Insets) {
 	windowSurfaceMu.Lock()
 	windowSurfaces[hwnd] = insets
 	windowSurfaceMu.Unlock()
+	windowMoveSnapMu.RLock()
+	state := windowMoveSnapStates[hwnd]
+	windowMoveSnapMu.RUnlock()
+	if state != nil {
+		state.SetSurfaceInsets(insets)
+	}
 	ensureWindowSurfaceCleanup(hwnd)
+}
+
+func UpdateWindowTitleSafeTop(hwnd uintptr, top int) {
+	hwnd = RootWindowHandle(hwnd)
+	if hwnd == 0 {
+		return
+	}
+	windowMoveSnapMu.RLock()
+	state := windowMoveSnapStates[hwnd]
+	windowMoveSnapMu.RUnlock()
+	if state != nil {
+		state.SetTitleSafeTop(top)
+	}
 }
 
 func ensureWindowSurfaceCleanup(hwnd uintptr) {
@@ -449,6 +476,10 @@ func InstallWindowMoveSnap(hwnd uintptr, state *WindowMoveSnapState) (uninstall 
 		return func() {}, false
 	}
 	windowMoveSnapMu.Lock()
+	if previous := windowMoveSnapStates[hwnd]; previous != nil && previous != state {
+		state.SetTopConstraint(previous.constrainTop.Load())
+		state.SetTitleSafeTop(int(previous.titleSafeTop.Load()))
+	}
 	windowMoveSnapStates[hwnd] = state
 	windowMoveSnapMu.Unlock()
 	callback := windowMoveSnapCallback()
@@ -473,6 +504,25 @@ func InstallWindowMoveSnap(hwnd uintptr, state *WindowMoveSnapState) (uninstall 
 	}, true
 }
 
+// InstallWindowTopConstraint 以模拟窗口可见边缘替代 Windows 原生标题栏的顶部约束。
+func InstallWindowTopConstraint(hwnd uintptr) bool {
+	hwnd = RootWindowHandle(hwnd)
+	if hwnd == 0 {
+		return false
+	}
+	windowMoveSnapMu.RLock()
+	state := windowMoveSnapStates[hwnd]
+	windowMoveSnapMu.RUnlock()
+	if state != nil {
+		state.SetTopConstraint(true)
+		return true
+	}
+	state = &WindowMoveSnapState{}
+	state.SetTopConstraint(true)
+	_, installed := InstallWindowMoveSnap(hwnd, state)
+	return installed
+}
+
 func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr {
 	if msg != wmMovingAssist && msg != wmEnterSizeMoveAssist && msg != wmExitSizeMoveAssist && msg != wmNCDestroyAssist {
 		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
@@ -488,7 +538,7 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 	}
 	if msg == wmMovingAssist && lparam != 0 && state != nil {
 		state.positionMove.Store(true)
-		if state.enabled.Load() {
+		if state.enabled.Load() || state.constrainTop.Load() {
 			state.snapMovingRect(hwnd, lparam)
 		}
 	}
@@ -555,8 +605,12 @@ func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) {
 	}
 	threshold := max(1, int(8*dpi/96))
 	titleSafeTop := scaleInsets(windowplace.Insets{Top: int(s.titleSafeTop.Load())}, dpi).Top
-	result := windowplace.SnapMoveWithTopInset(surface, nativeRectToPlacement(info.Work), s.dragTargets, threshold, titleSafeTop)
-	next := windowplace.PositionOuterRect(nativeRectToPlacement(raw), insets, result.Rect)
+	work := nativeRectToPlacement(info.Work)
+	resultRect := windowplace.ClampTopWithInset(surface, work, titleSafeTop)
+	if s.enabled.Load() {
+		resultRect = windowplace.SnapMoveWithTopInset(surface, work, s.dragTargets, threshold, titleSafeTop).Rect
+	}
+	next := windowplace.PositionOuterRect(nativeRectToPlacement(raw), insets, resultRect)
 	proposed.Left = int32(next.X)
 	proposed.Top = int32(next.Y)
 	proposed.Right = int32(next.X + next.Width)

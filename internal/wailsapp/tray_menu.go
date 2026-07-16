@@ -81,6 +81,10 @@ func (a *App) showTrayMenuPopup() {
 		platform.ClearWindowRegion(hwnd)
 	}
 	win.Show()
+	if hwnd := windowNativeRootHandle(win); hwnd != 0 {
+		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
+		platform.ClearWindowRegion(hwnd)
+	}
 	win.Focus()
 	payload, err := json.Marshal(a.trayMenuLabels())
 	if err != nil {

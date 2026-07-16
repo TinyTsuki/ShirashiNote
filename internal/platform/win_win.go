@@ -241,23 +241,26 @@ func ApplyDockBorderlessTransparent(hwnd uintptr, hit *OverlayHitState) error {
 	return applyDockBorderless(hwnd, hit, false)
 }
 
-// ApplyFloatingPopupWindow 解除普通窗口的标题栏可见性约束，同时保留前端触发原生缩放所需的 WS_THICKFRAME。
-func ApplyFloatingPopupWindow(hwnd uintptr) error {
+// ApplySimulatedWindowFrame 将原生窗口改为 popup，由 WebView 模拟标题栏和边缘。
+func ApplySimulatedWindowFrame(hwnd uintptr, resizable bool) error {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return errZeroHWND
 	}
 	style, _, _ := procGetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)))
-	style = floatingPopupStyle(style)
+	style = simulatedPopupStyle(style, resizable)
 	procSetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)), style)
 	flags := uintptr(swpFrameChanged | swpNoMove | swpNoSize | swpNoZOrder | swpNoActivate)
 	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, flags)
 	return nil
 }
 
-func floatingPopupStyle(style uintptr) uintptr {
-	style &^= uintptr(wsCaption | wsMinimizeBox | wsMaximizeBox | wsSysMenu)
-	style |= uintptr(wsPopup | wsThickFrame)
+func simulatedPopupStyle(style uintptr, resizable bool) uintptr {
+	style &^= uintptr(wsCaption | wsThickFrame | wsMinimizeBox | wsMaximizeBox | wsSysMenu)
+	style |= uintptr(wsPopup)
+	if resizable {
+		style |= uintptr(wsThickFrame)
+	}
 	return style
 }
 
@@ -269,8 +272,9 @@ func applyDockBorderless(hwnd uintptr, hit *OverlayHitState, roundedRegion bool)
 	r, _, _ := procGetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)))
 	style := r
 	style &^= uintptr(wsCaption | wsThickFrame | wsMinimizeBox | wsMaximizeBox | wsSysMenu)
+	style |= uintptr(wsPopup)
 	if hit != nil {
-		style |= uintptr(wsPopup | wsVisible)
+		style |= uintptr(wsVisible)
 	}
 	procSetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)), style)
 	if hit != nil {

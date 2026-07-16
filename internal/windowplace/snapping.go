@@ -44,6 +44,15 @@ func SnapMoveWithTopInset(current, work Rect, targets []Rect, threshold, topInse
 	return snapMove(current, work, targets, threshold, max(0, topInset), true)
 }
 
+// ClampTopWithInset 允许标题栏之前的模拟区域越过顶部，但确保可拖动标题区域仍留在工作区内。
+func ClampTopWithInset(current, work Rect, topInset int) Rect {
+	topBoundary := work.Y - max(0, topInset)
+	if current.Y < topBoundary {
+		current.Y = topBoundary
+	}
+	return current
+}
+
 func snapMove(current, work Rect, targets []Rect, threshold, topInset int, clampTop bool) SnapResult {
 	result := SnapResult{Rect: current}
 	if threshold <= 0 || current.Width <= 0 || current.Height <= 0 || work.Width <= 0 || work.Height <= 0 {

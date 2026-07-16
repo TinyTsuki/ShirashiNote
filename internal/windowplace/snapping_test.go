@@ -52,6 +52,18 @@ func TestSnapMoveWithTopInsetPlacesTitleAtWorkAreaAndClampsIt(t *testing.T) {
 	}
 }
 
+func TestClampTopWithInsetUsesSimulatedTitleBoundary(t *testing.T) {
+	work := Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	got := ClampTopWithInset(Rect{X: 120, Y: 12, Width: 360, Height: 280}, work, 10)
+	if got.Y != 30 {
+		t.Fatalf("clamped top = %d, want 30", got.Y)
+	}
+	inside := Rect{X: 120, Y: 80, Width: 360, Height: 280}
+	if got := ClampTopWithInset(inside, work, 10); got != inside {
+		t.Fatalf("inside rect changed: %+v", got)
+	}
+}
+
 func TestSnapEdgePrimaryPrefersHorizontalRevealTabs(t *testing.T) {
 	edge := SnapEdgeLeft | SnapEdgeTop
 	if got := edge.Primary(); got != SnapEdgeLeft {

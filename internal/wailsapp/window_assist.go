@@ -88,6 +88,7 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 		state.nativeSnap = &platform.WindowMoveSnapState{}
 	}
 	state.nativeSnap.SetEnabled(a.windowSnapEnabled)
+	state.nativeSnap.SetTopConstraint(true)
 	state.nativeSnap.SetSurfaceInsets(state.insets)
 	state.nativeSnap.SetTitleSafeTop(state.titleSafeTop)
 	state.nativeSnap.SetMoveFinished(func() {
@@ -106,11 +107,21 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 // UpdateWindowTitleSafeTop 接收模拟标题栏相对可见窗口顶部的实际偏移，允许阴影越界但不允许标题区域越界。
 func (a *App) UpdateWindowTitleSafeTop(name string, top int) {
 	name = strings.TrimSpace(name)
-	if !validAssistedWindowName(name) {
+	if name == "" {
 		return
 	}
 	top = max(0, min(96, top))
 	invokeWindowAsync("UpdateWindowTitleSafeTop", func() {
+		win, ok := application.Get().Window.GetByName(name)
+		if !ok {
+			return
+		}
+		hwnd := windowNativeRootHandle(win)
+		platform.InstallWindowTopConstraint(hwnd)
+		platform.UpdateWindowTitleSafeTop(hwnd, top)
+		if !validAssistedWindowName(name) {
+			return
+		}
 		a.assistMu.Lock()
 		if a.assistWindows == nil {
 			a.assistWindows = make(map[string]*windowAssistState)
@@ -175,6 +186,7 @@ func (a *App) UpdateWindowSurfaceInsets(name string, left, top, right, bottom in
 		bounds := win.Bounds()
 		insets := normalizeWindowSurfaceInsets(windowplace.Insets{Left: left, Top: top, Right: right, Bottom: bottom}, bounds)
 		hwnd := windowNativeRootHandle(win)
+		platform.InstallWindowTopConstraint(hwnd)
 		platform.UpdateWindowSnapSurface(hwnd, insets)
 		var hiddenBounds application.Rect
 		var hiddenEdge windowplace.SnapEdge

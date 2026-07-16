@@ -62,8 +62,7 @@ func openReminderWindow(pageURL string) {
 		placeOwnedWindow(app, win, placementBottomRight)
 		win.Show()
 		win.Focus()
-		platform.ClearWindowRegion(hwnd)
-		platform.SyncFramelessWindowDecorations(hwnd)
+		applySimulatedWindowFrame(win, false)
 		platform.InstallClickActivateSubclass(hwnd)
 		return
 	}
@@ -99,14 +98,12 @@ func openReminderWindow(pageURL string) {
 		win.Hide()
 		e.Cancel()
 	})
-	if hwnd := platform.RootWindowHandle(uintptr(win.NativeWindow())); hwnd != 0 {
-		platform.ClearWindowRegion(hwnd)
-		platform.SyncFramelessWindowDecorations(hwnd)
-	}
+	bindSimulatedWindowFrame(win, false)
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(win.NativeWindow())))
 	placeOwnedWindow(app, win, placementBottomRight)
 	win.Show()
 	win.Focus()
+	applySimulatedWindowFrame(win, false)
 }
 
 // SendNotification 保留给旧调用路径；新提醒投递使用 Notify。

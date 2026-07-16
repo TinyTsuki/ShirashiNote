@@ -38,7 +38,7 @@ func DisableDockShadow(_ uintptr) {}
 
 func ApplyDockBorderlessTransparent(_ uintptr, _ *OverlayHitState) error { return nil }
 
-func ApplyFloatingPopupWindow(_ uintptr) error { return nil }
+func ApplySimulatedWindowFrame(_ uintptr, _ bool) error { return nil }
 
 func SyncFramelessWindowDecorations(_ uintptr) {}
 

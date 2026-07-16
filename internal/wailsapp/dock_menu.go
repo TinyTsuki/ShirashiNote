@@ -95,6 +95,10 @@ func (a *App) ShowDockContextMenu(clientX, clientY int) {
 			platform.ClearWindowRegion(hwnd)
 		}
 		menuWin.Show()
+		if hwnd := windowNativeRootHandle(menuWin); hwnd != 0 {
+			_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
+			platform.ClearWindowRegion(hwnd)
+		}
 		menuWin.Focus()
 		a.pushDockMenuLabels(menuWin, st)
 	})

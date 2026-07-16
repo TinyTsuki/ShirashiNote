@@ -126,17 +126,14 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 				BackdropType:                      application.None,
 			},
 		})
-		if hwnd := windowNativeRootHandle(win); hwnd != 0 {
-			platform.InstallClickActivateSubclass(hwnd)
-		}
+		bindSimulatedWindowFrame(win, true)
+		platform.InstallClickActivateSubclass(windowNativeRootHandle(win))
 		win.OnWindowEvent(events.Common.WindowDidMove, func(_ *application.WindowEvent) {
 			a.handleWindowAssistMove(name)
 			a.markTodoStickyGeometryDirty(todoID)
 		})
 		win.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
-			if hwnd := windowNativeRootHandle(win); hwnd != 0 {
-				platform.SyncFramelessWindowDecorations(hwnd)
-			}
+			syncSimulatedWindowDecorations(win)
 			a.handleWindowAssistMove(name)
 			a.markTodoStickyGeometryDirty(todoID)
 		})
@@ -144,12 +141,10 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 		win.SetTitle(stickyWindowTitle(todo.Title))
 		win.ExecJS(`window.dispatchEvent(new Event('shirashi-todos-change'))`)
 	}
-	if hwnd := windowNativeRootHandle(win); hwnd != 0 {
-		_ = platform.ApplyFloatingPopupWindow(hwnd)
-		platform.SyncFramelessWindowDecorations(hwnd)
-	}
+	applySimulatedWindowFrame(win, true)
 	win.SetBounds(bounds)
 	win.Show()
+	applySimulatedWindowFrame(win, true)
 	a.registerWindowAssist(name, win)
 	if focus {
 		win.Focus()

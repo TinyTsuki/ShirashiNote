@@ -78,14 +78,10 @@ func Run() error {
 			BackdropType:                      application.None,
 		},
 	})
-	if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
-		platform.SyncFramelessWindowDecorations(hwnd)
-	}
+	bindSimulatedWindowFrame(mainWindow, true)
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())))
 	mainWindow.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {
-		if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
-			platform.SyncFramelessWindowDecorations(hwnd)
-		}
+		syncSimulatedWindowDecorations(mainWindow)
 		syncMainWindowState(mainWindow)
 		service.RefreshWindowHitArea("main")
 	})
@@ -94,9 +90,7 @@ func Run() error {
 	})
 	mainWindow.OnWindowEvent(events.Common.WindowUnMaximise, func(_ *application.WindowEvent) {
 		syncMainWindowState(mainWindow)
-		if hwnd := platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())); hwnd != 0 {
-			platform.SyncFramelessWindowDecorations(hwnd)
-		}
+		syncSimulatedWindowDecorations(mainWindow)
 	})
 	setupTray(app, service)
 	setupDockMenu(app)
