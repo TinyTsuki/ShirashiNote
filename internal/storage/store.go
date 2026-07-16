@@ -386,6 +386,9 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	out := model.DefaultSettings()
 	quietHoursKeySeen := false
 	overlayListLimitSeen := false
+	dockEdgeAutoHideSeen := false
+	stickyEdgeAutoHideSeen := false
+	legacyEdgeAutoHide := false
 	rows, err := s.db.QueryContext(ctx, `SELECT k, v FROM settings`)
 	if err != nil {
 		return out, err
@@ -476,7 +479,13 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 		case "window_snap_enabled":
 			out.WindowSnapEnabled = v == "1" || v == "true"
 		case "edge_auto_hide_enabled":
-			out.EdgeAutoHideEnabled = v == "1" || v == "true"
+			legacyEdgeAutoHide = v == "1" || v == "true"
+		case "dock_edge_auto_hide_enabled":
+			dockEdgeAutoHideSeen = true
+			out.DockEdgeAutoHideEnabled = v == "1" || v == "true"
+		case "sticky_edge_auto_hide_enabled":
+			stickyEdgeAutoHideSeen = true
+			out.StickyEdgeAutoHideEnabled = v == "1" || v == "true"
 		case "overlay_open":
 			out.OverlayOpen = v == "1" || v == "true"
 		case "overlay_has_geom":
@@ -520,11 +529,20 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	if !quietHoursKeySeen {
 		out.QuietHoursEnabled = strings.TrimSpace(out.QuietStart) != "" && strings.TrimSpace(out.QuietEnd) != ""
 	}
+	if legacyEdgeAutoHide {
+		if !dockEdgeAutoHideSeen {
+			out.DockEdgeAutoHideEnabled = true
+		}
+		if !stickyEdgeAutoHideSeen {
+			out.StickyEdgeAutoHideEnabled = true
+		}
+	}
 	return out, rows.Err()
 }
 
 // SaveSettings 在单事务中用 upsert 写入全部设置键并最终固定 schema_version。
 func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
+	st = model.NormalizeEdgeAutoHide(st)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -690,11 +708,12 @@ func (s *Store) SaveSettings(ctx context.Context, st model.Settings) error {
 	if err := upsert("window_snap_enabled", wse); err != nil {
 		return err
 	}
-	eahe := "false"
-	if st.EdgeAutoHideEnabled {
-		eahe = "true"
+	dockAutoHide := strconv.FormatBool(st.DockEdgeAutoHideEnabled)
+	if err := upsert("dock_edge_auto_hide_enabled", dockAutoHide); err != nil {
+		return err
 	}
-	if err := upsert("edge_auto_hide_enabled", eahe); err != nil {
+	stickyAutoHide := strconv.FormatBool(st.StickyEdgeAutoHideEnabled)
+	if err := upsert("sticky_edge_auto_hide_enabled", stickyAutoHide); err != nil {
 		return err
 	}
 	oo := "false"
@@ -1205,6 +1224,7 @@ func (s *Store) MarkReminderRuleFired(ctx context.Context, td model.Todo, rule m
 }
 
 func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []model.Todo, recurringTasks []model.RecurringTask, calendarSubscriptions map[string]bool, holidayReminderSettings []model.HolidayReminderSetting) error {
+	st = model.NormalizeEdgeAutoHide(st)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1397,11 +1417,12 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 	if err := upsert("window_snap_enabled", wse); err != nil {
 		return err
 	}
-	eahe := "false"
-	if st.EdgeAutoHideEnabled {
-		eahe = "true"
+	dockAutoHide := strconv.FormatBool(st.DockEdgeAutoHideEnabled)
+	if err := upsert("dock_edge_auto_hide_enabled", dockAutoHide); err != nil {
+		return err
 	}
-	if err := upsert("edge_auto_hide_enabled", eahe); err != nil {
+	stickyAutoHide := strconv.FormatBool(st.StickyEdgeAutoHideEnabled)
+	if err := upsert("sticky_edge_auto_hide_enabled", stickyAutoHide); err != nil {
 		return err
 	}
 	oo := "false"

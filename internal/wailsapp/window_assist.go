@@ -44,14 +44,14 @@ type EdgeWindowState struct {
 func (a *App) configureWindowAssist(settings model.Settings) {
 	a.assistMu.Lock()
 	a.windowSnapEnabled = settings.WindowSnapEnabled
-	a.edgeAutoHideEnabled = settings.EdgeAutoHideEnabled
-	shouldReveal := !a.windowSnapEnabled || !a.edgeAutoHideEnabled
+	a.dockEdgeAutoHide = settings.DockEdgeAutoHideEnabled
+	a.stickyEdgeAutoHide = settings.StickyEdgeAutoHideEnabled
 	names := make([]string, 0, len(a.assistWindows))
 	for name, state := range a.assistWindows {
 		if state.nativeSnap != nil {
 			state.nativeSnap.SetEnabled(a.windowSnapEnabled)
 		}
-		if shouldReveal && state.hidden {
+		if (!a.windowSnapEnabled || !a.edgeAutoHideEnabledLocked(name)) && state.hidden {
 			names = append(names, name)
 		}
 	}
@@ -60,6 +60,13 @@ func (a *App) configureWindowAssist(settings model.Settings) {
 		name := name
 		invokeWindowAsync("RevealDisabledEdgeWindow", func() { a.revealEdgeWindow(name) })
 	}
+}
+
+func (a *App) edgeAutoHideEnabledLocked(name string) bool {
+	if name == "taskdock" {
+		return a.dockEdgeAutoHide
+	}
+	return strings.HasPrefix(name, "sticky-") && a.stickyEdgeAutoHide
 }
 
 func (a *App) registerWindowAssist(name string, win application.Window) {
@@ -284,7 +291,7 @@ func (a *App) scheduleEdgeWindowHide(name string, delay time.Duration) {
 	a.mu.Unlock()
 	a.assistMu.Lock()
 	state := a.assistWindows[name]
-	if state == nil || state.hidden || state.edge == windowplace.SnapEdgeNone || !a.windowSnapEnabled || !a.edgeAutoHideEnabled || !platform.SupportsEdgeWindowAssist() || dockClickThrough {
+	if state == nil || state.hidden || state.edge == windowplace.SnapEdgeNone || !a.windowSnapEnabled || !a.edgeAutoHideEnabledLocked(name) || !platform.SupportsEdgeWindowAssist() || dockClickThrough {
 		a.assistMu.Unlock()
 		return
 	}
@@ -308,7 +315,7 @@ func (a *App) tryHideEdgeWindow(name string) {
 	a.mu.Unlock()
 	a.assistMu.Lock()
 	state := a.assistWindows[name]
-	if state == nil || state.hidden || state.edge == windowplace.SnapEdgeNone || !a.windowSnapEnabled || !a.edgeAutoHideEnabled || !platform.SupportsEdgeWindowAssist() || dockClickThrough {
+	if state == nil || state.hidden || state.edge == windowplace.SnapEdgeNone || !a.windowSnapEnabled || !a.edgeAutoHideEnabledLocked(name) || !platform.SupportsEdgeWindowAssist() || dockClickThrough {
 		a.assistMu.Unlock()
 		return
 	}

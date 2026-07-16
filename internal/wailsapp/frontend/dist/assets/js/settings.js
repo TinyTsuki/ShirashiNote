@@ -30,9 +30,11 @@ installFirstClickBridge("settings");
 
 const tabs = [
     ["general", "⚙️", "常规设置"],
-    ["overlay", "🪟", "浮窗设置"],
-    ["accessibility", "♿", "辅助功能"],
-    ["system", "🔌", "日志调试"],
+    ["windows", "🪟", "窗口行为"],
+    ["appearance", "🎨", "外观设置"],
+    ["notifications", "🔔", "通知提醒"],
+    ["accessibility", "♿", "显示辅助"],
+    ["system", "🔌", "日志诊断"],
 ];
 
 function render(options = {}) {
@@ -74,7 +76,9 @@ function render(options = {}) {
 }
 
 function tabContent() {
-    if (activeTab === "overlay") return overlayTab();
+    if (activeTab === "windows") return windowsTab();
+    if (activeTab === "appearance") return appearanceTab();
+    if (activeTab === "notifications") return notificationsTab();
     if (activeTab === "accessibility") return accessibilityTab();
     if (activeTab === "system") return systemTab();
     return generalTab();
@@ -84,16 +88,11 @@ function generalTab() {
     const uiLanguage = settingValue(settings, "UILanguage", "ui_language", "auto");
     const closeAction = settingValue(settings, "CloseAction", "close_action", "ask");
     const autostart = Boolean(settingValue(settings, "Autostart", "autostart", false));
-    const notifyDesktop = settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false;
     const showDailyQuote = settingValue(settings, "ShowDailyQuote", "show_daily_quote", true) !== false;
     return `<div class="settings-list">
       <section class="setting-card"><header><strong>${t("settings.general_interface", "界面与启动")}</strong><span>${t("settings.general_interface_hint", "调整语言以及应用如何随系统启动。")}</span></header>
       <div class="setting-line"><span>${t("settings.ui_lang", "默认语言 (Language)")}</span><select id="uiLanguage">${langOptions(uiLanguage)}</select></div>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="autostart" ${autostart ? "checked" : ""}/><span><strong>${t("settings.autostart", "Launch at login")}</strong><small>${t("settings.autostart_hint", "登录系统后自动启动白芷笺")}</small></span></label></section>
-      <section class="setting-card"><header><strong>${t("settings.notification_group", "通知")}</strong><span>${t("settings.notification_group_hint", "控制系统通知并验证当前 Windows 通知通道。")}</span></header>
-      <label class="setting-toggle"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><span><strong>${t("settings.notify_desktop", "System notifications")}</strong><small>${t("settings.notify_desktop_hint", "待办或节日到点后发送系统通知")}</small></span></label>
-      <div data-system-notification-status>${systemNotificationStatusMarkup()}</div>
-      <div class="setting-line notification-test-line"><div><strong>${t("settings.notification_test", "Test system notification")}</strong><span>${t("settings.notification_test_hint", "Send a test notification to check the Windows notification path.")}</span></div><div class="notification-test-actions"><button class="settings-secondary-btn" data-settings-action="test-notification" type="button">${t("settings.notification_test_button", "发送测试通知")}</button><span class="notification-test-status" aria-live="polite"></span></div></div></section>
       <section class="setting-card"><header><strong>${t("settings.behavior_group", "窗口行为")}</strong><span>${t("settings.behavior_group_hint", "设置主窗口关闭按钮的默认动作。")}</span></header><div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
         <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
         <option value="tray" ${closeAction === "tray" ? "selected" : ""}>${t("close.default_tray", "Minimise to tray")}</option>
@@ -103,26 +102,17 @@ function generalTab() {
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="showDailyQuote" ${showDailyQuote ? "checked" : ""}/><span><strong>${t("settings.show_daily_quote", "显示每日一言")}</strong></span></label></section>
       <div class="setting-line settings-reset-line">
         <button class="settings-reset-btn" data-settings-action="reset" type="button">${icon("reset", 14)} ${t("settings.reset", "Reset")}</button>
-        <div class="muted-title" style="font-size:11px;margin-top:8px">${t("settings.reset_hint", "恢复语言、自启、通知、每日一言与关闭行为等常规设置为默认值。")}</div>
+        <div class="muted-title" style="font-size:11px;margin-top:8px">${t("settings.reset_hint", "恢复语言、自启、每日一言与关闭行为等常规设置为默认值。")}</div>
       </div>
     </div>`;
 }
 
-function overlayTab() {
+function appearanceTab() {
     const overlayAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayAlpha", "overlay_alpha", 86));
     const textAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayTextAlpha", "overlay_text_alpha", 100));
     const buttonBgAlpha = normalizeOpacityPercent(settingValue(settings, "OverlayButtonBgAlpha", "overlay_button_bg_alpha", 72));
     const blurStrength = normalizeBlurStrength(settingValue(settings, "OverlayBlurStrength", "overlay_blur_strength", 14));
     const backdropMode = settingValue(settings, "OverlayBackdropMode", "overlay_backdrop_mode", "normal");
-    const windowMode = settingValue(settings, "WindowMode", "window_mode", "normal");
-    const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
-    const windowSnapEnabled = Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
-    const edgeAutoHideEnabled = Boolean(settingValue(settings, "EdgeAutoHideEnabled", "edge_auto_hide_enabled", false));
-    const overlayListLimitVal = (() => {
-        const v = Math.floor(Number(settings.OverlayListLimit ?? settings.overlay_list_limit ?? 0));
-        if (!Number.isFinite(v) || v < 0) return 0;
-        return Math.min(500, v);
-    })();
     return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.overlay_appearance", "浮窗外观")}</strong><span>${t("settings.overlay_appearance_hint", "调整待办浮窗的透明度与模糊效果。")}</span></header>
       <div class="setting-line range-line"><span>${t("settings.overlay_alpha", "Overlay opacity")}</span><input id="overlayAlpha" type="range" min="1" max="100" value="${overlayAlpha}"/><strong>${overlayAlpha}%</strong></div>
       <div class="setting-line"><span>${t("settings.overlay_backdrop_mode", "Translucent mode")}</span><select id="overlayBackdropMode">
@@ -133,7 +123,21 @@ function overlayTab() {
       <div class="setting-line range-line"><span>${t("settings.overlay_blur_strength", "Blur strength")}</span><input id="overlayBlurStrength" type="range" min="4" max="32" value="${blurStrength}"/><strong>${blurStrength}px</strong></div>
       <div class="setting-line range-line"><span>${t("settings.overlay_button_bg_alpha", "Button background opacity")}</span><input id="overlayButtonBgAlpha" type="range" min="1" max="100" value="${buttonBgAlpha}"/><strong>${buttonBgAlpha}%</strong></div>
       <div class="setting-line range-line"><span>${t("settings.overlay_text_alpha", "Text opacity")}</span><input id="overlayTextAlpha" type="range" min="1" max="100" value="${textAlpha}"/><strong>${textAlpha}%</strong></div>
-      </section><section class="setting-card"><header><strong>${t("settings.overlay_behavior", "浮窗行为")}</strong><span>${t("settings.overlay_behavior_hint", "控制窗口层级、条目数量和点击穿透入口。")}</span></header><div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
+      </section></div>`;
+}
+
+function windowsTab() {
+    const windowMode = settingValue(settings, "WindowMode", "window_mode", "normal");
+    const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
+    const windowSnapEnabled = Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
+    const dockEdgeAutoHideEnabled = Boolean(settingValue(settings, "DockEdgeAutoHideEnabled", "dock_edge_auto_hide_enabled", false));
+    const stickyEdgeAutoHideEnabled = Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", false));
+    const overlayListLimitVal = (() => {
+        const v = Math.floor(Number(settings.OverlayListLimit ?? settings.overlay_list_limit ?? 0));
+        if (!Number.isFinite(v) || v < 0) return 0;
+        return Math.min(500, v);
+    })();
+    return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.overlay_behavior", "浮窗行为")}</strong><span>${t("settings.overlay_behavior_hint", "控制窗口层级、条目数量和点击穿透入口。")}</span></header><div class="setting-line"><span>${t("settings.overlay_mode", "Overlay layer")}</span><select id="windowMode">
         <option value="topmost" ${windowMode === "topmost" ? "selected" : ""}>${t("settings.mode.top", "Always on top")}</option>
         <option value="normal" ${windowMode === "normal" ? "selected" : ""}>${t("settings.mode.normal", "Normal")}</option>
         <option value="desktop" ${windowMode === "desktop" ? "selected" : ""}>${t("settings.mode.desktop", "Desktop")}</option>
@@ -141,8 +145,19 @@ function overlayTab() {
       <div class="setting-line"><span>${t("settings.overlay_limit", "Overlay item limit")}</span><input id="overlayListLimit" type="number" min="0" max="500" step="1" value="${overlayListLimitVal}"/></div>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="overlayThroughButtonEnabled" ${overlayThroughButtonEnabled ? "checked" : ""}/><span><strong>${t("settings.overlay_through_button", "Show click-through toggle button in overlay title bar")}</strong></span></label>
       <div class="setting-line muted-title" style="font-size:11px;padding-top:0"><span>${t("settings.overlay_limit_hint", "0 = all open tasks.")}</span></div>
+      </section><section class="setting-card"><header><strong>${t("settings.window_assist_group", "贴边与自动隐藏")}</strong><span>${t("settings.window_assist_group_hint", "分别控制浮窗和便签贴到屏幕边缘后的行为。")}</span></header>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="windowSnapEnabled" ${windowSnapEnabled ? "checked" : ""}/><span><strong>${t("settings.window_snap", "窗口自动贴边")}</strong><small>${t("settings.window_snap_hint", "便签与浮窗可吸附屏幕边缘、中心线和其他窗口边缘。")}</small></span></label>
-      <label class="setting-toggle"><input class="check-input" type="checkbox" id="edgeAutoHideEnabled" ${edgeAutoHideEnabled ? "checked" : ""} ${windowSnapEnabled ? "" : "disabled"}/><span><strong>${t("settings.edge_auto_hide", "贴边后自动隐藏")}</strong><small>${t("settings.edge_auto_hide_hint", "仅在屏幕最外沿收起，鼠标靠近可爱标签时自动呼出。")}</small></span></label>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="dockEdgeAutoHideEnabled" ${dockEdgeAutoHideEnabled ? "checked" : ""} ${windowSnapEnabled ? "" : "disabled"}/><span><strong>${t("settings.dock_edge_auto_hide", "浮窗贴边后自动隐藏")}</strong><small>${t("settings.dock_edge_auto_hide_hint", "浮窗仅在贴到屏幕最外沿时收起。")}</small></span></label>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="stickyEdgeAutoHideEnabled" ${stickyEdgeAutoHideEnabled ? "checked" : ""} ${windowSnapEnabled ? "" : "disabled"}/><span><strong>${t("settings.sticky_edge_auto_hide", "便签贴边后自动隐藏")}</strong><small>${t("settings.sticky_edge_auto_hide_hint", "便签仅在贴到屏幕最外沿时收起。")}</small></span></label>
+    </section></div>`;
+}
+
+function notificationsTab() {
+    const notifyDesktop = settingValue(settings, "NotifyDesktop", "notify_desktop", true) !== false;
+    return `<div class="settings-list"><section class="setting-card"><header><strong>${t("settings.notification_group", "系统通知")}</strong><span>${t("settings.notification_group_hint", "控制系统通知并验证当前 Windows 通知通道。")}</span></header>
+      <label class="setting-toggle"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><span><strong>${t("settings.notify_desktop", "系统通知")}</strong><small>${t("settings.notify_desktop_hint", "待办或节日到点后发送系统通知")}</small></span></label>
+      <div data-system-notification-status>${systemNotificationStatusMarkup()}</div>
+      <div class="setting-line notification-test-line"><div><strong>${t("settings.notification_test", "测试系统通知")}</strong><span>${t("settings.notification_test_hint", "发送一条测试通知，用于检查 Windows 通知链路。")}</span></div><div class="notification-test-actions"><button class="settings-secondary-btn" data-settings-action="test-notification" type="button">${t("settings.notification_test_button", "发送测试通知")}</button><span class="notification-test-status" aria-live="polite"></span></div></div>
     </section></div>`;
 }
 
@@ -191,11 +206,13 @@ function bindEvents() {
     document.querySelector("#overlayListLimit")?.addEventListener("change", persistFromForm);
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
     document.querySelector("#windowSnapEnabled")?.addEventListener("change", (event) => {
-        const autoHide = document.querySelector("#edgeAutoHideEnabled");
-        if (autoHide) autoHide.disabled = !event.currentTarget.checked;
+        document.querySelectorAll("#dockEdgeAutoHideEnabled, #stickyEdgeAutoHideEnabled").forEach((autoHide) => {
+            autoHide.disabled = !event.currentTarget.checked;
+        });
         persistFromForm();
     });
-    document.querySelector("#edgeAutoHideEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelector("#dockEdgeAutoHideEnabled")?.addEventListener("change", persistFromForm);
+    document.querySelector("#stickyEdgeAutoHideEnabled")?.addEventListener("change", persistFromForm);
     document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
     document.querySelector("[data-settings-action='open-log-directory']")?.addEventListener("click", openLogDirectory);
@@ -328,7 +345,6 @@ function settingValue(source, pascalKey, snakeKey, fallback) {
 function visibleSettingsDefaults() {
     return {
         Autostart: false,
-        NotifyDesktop: true,
         UILanguage: "auto",
         ui_language: "auto",
         CloseAction: "ask",
@@ -372,9 +388,12 @@ function collectFormSettings() {
     const windowSnapEnabled = document.querySelector("#windowSnapEnabled")
         ? Boolean(document.querySelector("#windowSnapEnabled").checked)
         : Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
-    const edgeAutoHideEnabled = document.querySelector("#edgeAutoHideEnabled")
-        ? Boolean(document.querySelector("#edgeAutoHideEnabled").checked)
-        : Boolean(settingValue(settings, "EdgeAutoHideEnabled", "edge_auto_hide_enabled", false));
+    const dockEdgeAutoHideEnabled = document.querySelector("#dockEdgeAutoHideEnabled")
+        ? Boolean(document.querySelector("#dockEdgeAutoHideEnabled").checked)
+        : Boolean(settingValue(settings, "DockEdgeAutoHideEnabled", "dock_edge_auto_hide_enabled", false));
+    const stickyEdgeAutoHideEnabled = document.querySelector("#stickyEdgeAutoHideEnabled")
+        ? Boolean(document.querySelector("#stickyEdgeAutoHideEnabled").checked)
+        : Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", false));
     return {
         ...settings,
         Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settingValue(settings, "Autostart", "autostart", false)),
@@ -415,8 +434,12 @@ function collectFormSettings() {
         overlay_through_button_enabled: overlayThroughButtonEnabled,
         WindowSnapEnabled: windowSnapEnabled,
         window_snap_enabled: windowSnapEnabled,
-        EdgeAutoHideEnabled: edgeAutoHideEnabled,
-        edge_auto_hide_enabled: edgeAutoHideEnabled,
+        DockEdgeAutoHideEnabled: dockEdgeAutoHideEnabled,
+        dock_edge_auto_hide_enabled: dockEdgeAutoHideEnabled,
+        StickyEdgeAutoHideEnabled: stickyEdgeAutoHideEnabled,
+        sticky_edge_auto_hide_enabled: stickyEdgeAutoHideEnabled,
+        EdgeAutoHideEnabled: false,
+        edge_auto_hide_enabled: false,
     };
 }
 
@@ -499,7 +522,7 @@ watchThemeChanges((_themeID, reason) => {
     if (shouldRebuildSettingsForAppearanceChange(reason)) render({preserveScroll: true});
 });
 window.addEventListener("focus", () => {
-    if (activeTab === "general") refreshSystemNotificationStatus();
+    if (activeTab === "notifications") refreshSystemNotificationStatus();
 });
 render();
 callWithTimeout("SettingsViewState", 5000).then((state) => {

@@ -7,8 +7,12 @@ func TestAccessibilitySettingsDefaultsAndNormalization(t *testing.T) {
 	if defaults.UIScale != 100 || defaults.UIFontSize != 13 || !defaults.ShowDailyQuote {
 		t.Fatalf("accessibility defaults = scale %d font %d quote %v", defaults.UIScale, defaults.UIFontSize, defaults.ShowDailyQuote)
 	}
-	if !defaults.WindowSnapEnabled || defaults.EdgeAutoHideEnabled {
-		t.Fatalf("window assist defaults = snap %v auto-hide %v", defaults.WindowSnapEnabled, defaults.EdgeAutoHideEnabled)
+	if !defaults.WindowSnapEnabled || defaults.DockEdgeAutoHideEnabled || defaults.StickyEdgeAutoHideEnabled {
+		t.Fatalf("window assist defaults = snap %v dock %v sticky %v", defaults.WindowSnapEnabled, defaults.DockEdgeAutoHideEnabled, defaults.StickyEdgeAutoHideEnabled)
+	}
+	legacy := NormalizeEdgeAutoHide(Settings{EdgeAutoHideEnabled: true})
+	if !legacy.DockEdgeAutoHideEnabled || !legacy.StickyEdgeAutoHideEnabled || legacy.EdgeAutoHideEnabled {
+		t.Fatalf("legacy auto-hide migration = %+v", legacy)
 	}
 	if defaults.LogLevel != LogLevelInfo {
 		t.Fatalf("default log level = %q, want %q", defaults.LogLevel, LogLevelInfo)

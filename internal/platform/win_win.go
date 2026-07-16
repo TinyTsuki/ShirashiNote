@@ -31,6 +31,7 @@ var (
 	procSetWindowCompositionAttr     = user32OV.NewProc("SetWindowCompositionAttribute")
 	procSetCurrentProcessAppUserID   = windows.NewLazySystemDLL("shell32.dll").NewProc("SetCurrentProcessExplicitAppUserModelID")
 	procCreateRoundRectRgn           = gdi32OV.NewProc("CreateRoundRectRgn")
+	procCreateRectRgn                = gdi32OV.NewProc("CreateRectRgn")
 	procDwmSetWindowAttribute        = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	procDwmExtendFrameIntoClientArea = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmExtendFrameIntoClientArea")
 )

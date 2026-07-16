@@ -86,7 +86,8 @@ type App struct {
 	assistMu             sync.Mutex
 	assistWindows        map[string]*windowAssistState
 	windowSnapEnabled    bool
-	edgeAutoHideEnabled  bool
+	dockEdgeAutoHide     bool
+	stickyEdgeAutoHide   bool
 
 	confirmMu          sync.Mutex
 	confirmSlots       map[int64]*confirmSlot

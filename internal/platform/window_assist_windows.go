@@ -46,6 +46,7 @@ const (
 	dwmwaCloaked             = 14
 	monitorDefaultToNearest  = 2
 	wmMovingAssist           = 0x0216
+	wmEnterSizeMoveAssist    = 0x0231
 	wmNCDestroyAssist        = 0x0082
 	windowMoveSubclassID     = 0x534E4150
 	windowSurfaceSubclassID  = 0x53555246
@@ -64,8 +65,7 @@ type WindowMoveSnapState struct {
 	top      atomic.Int32
 	right    atomic.Int32
 	bottom   atomic.Int32
-	lockMu   sync.Mutex
-	lock     windowplace.SnapLock
+	targetMu sync.Mutex
 	targetAt time.Time
 	targets  []windowplace.Rect
 }
@@ -86,27 +86,16 @@ func (s *WindowMoveSnapState) SetEnabled(enabled bool) {
 		return
 	}
 	s.enabled.Store(enabled)
-	if !enabled {
-		s.lockMu.Lock()
-		s.lock = windowplace.SnapLock{}
-		s.lockMu.Unlock()
-	}
 }
 
 func (s *WindowMoveSnapState) SetSurfaceInsets(insets windowplace.Insets) {
 	if s == nil {
 		return
 	}
-	changed := s.surfaceInsets() != insets
 	s.left.Store(int32(insets.Left))
 	s.top.Store(int32(insets.Top))
 	s.right.Store(int32(insets.Right))
 	s.bottom.Store(int32(insets.Bottom))
-	if changed {
-		s.lockMu.Lock()
-		s.lock = windowplace.SnapLock{}
-		s.lockMu.Unlock()
-	}
 }
 
 func (s *WindowMoveSnapState) surfaceInsets() windowplace.Insets {
@@ -265,7 +254,6 @@ func ApplyEdgePeekRegion(hwnd uintptr, edge string, insets windowplace.Insets) {
 	}
 	peek := int32(26 * dpi / 96)
 	length := int32(54 * dpi / 96)
-	radius := int32(12 * dpi / 96)
 	physicalInsets := scaleInsets(insets, dpi)
 	surfaceLeft := int32(physicalInsets.Left)
 	surfaceTop := int32(physicalInsets.Top)
@@ -297,7 +285,8 @@ func ApplyEdgePeekRegion(hwnd uintptr, edge string, insets windowplace.Insets) {
 		ClearWindowRegion(hwnd)
 		return
 	}
-	hrgn, _, _ := procCreateRoundRectRgn.Call(uintptr(left), uintptr(top), uintptr(right), uintptr(bottom), uintptr(radius*2), uintptr(radius*2))
+	// GDI 圆角区域没有抗锯齿；只裁出紧凑透明矩形，让 WebView 内的 SVG/CSS 绘制平滑胶囊。
+	hrgn, _, _ := procCreateRectRgn.Call(uintptr(left), uintptr(top), uintptr(right), uintptr(bottom))
 	if hrgn != 0 {
 		procSetWindowRgn.Call(hwnd, hrgn, 1)
 	}
@@ -339,6 +328,12 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 		state.snapMovingRect(hwnd, &moving)
 		procRtlMoveMemoryAssist.Call(lparam, uintptr(unsafe.Pointer(&moving)), unsafe.Sizeof(moving))
 	}
+	if msg == wmEnterSizeMoveAssist && state != nil {
+		state.targetMu.Lock()
+		state.targetAt = time.Time{}
+		state.targets = nil
+		state.targetMu.Unlock()
+	}
 	if msg == wmNCDestroyAssist {
 		windowMoveSnapMu.Lock()
 		delete(windowMoveSnapStates, hwnd)
@@ -372,27 +367,25 @@ func (s *WindowMoveSnapState) snapMovingRect(hwnd uintptr, moving *NativeWindowR
 		return
 	}
 	work := nativeRectToPlacement(info.Work)
-	acquire := max(1, int(10*dpi/96))
-	release := max(acquire, int(22*dpi/96))
+	threshold := max(1, int(10*dpi/96))
 	now := time.Now()
-	s.lockMu.Lock()
+	s.targetMu.Lock()
 	refreshTargets := now.Sub(s.targetAt) >= 90*time.Millisecond
-	s.lockMu.Unlock()
+	s.targetMu.Unlock()
 	if refreshTargets {
 		targetRects := VisibleTopLevelWindowRects(hwnd)
 		targets := make([]windowplace.Rect, 0, len(targetRects))
 		for _, target := range targetRects {
 			targets = append(targets, nativeRectToPlacement(target))
 		}
-		s.lockMu.Lock()
+		s.targetMu.Lock()
 		s.targets = targets
 		s.targetAt = now
-		s.lockMu.Unlock()
+		s.targetMu.Unlock()
 	}
-	s.lockMu.Lock()
-	result, nextLock := windowplace.SnapMoveStable(surface, work, s.targets, acquire, release, s.lock)
-	s.lock = nextLock
-	s.lockMu.Unlock()
+	s.targetMu.Lock()
+	result := windowplace.SnapMove(surface, work, s.targets, threshold)
+	s.targetMu.Unlock()
 	next := windowplace.PositionOuterRect(outer, insets, result.Rect)
 	moving.Left = int32(next.X)
 	moving.Top = int32(next.Y)

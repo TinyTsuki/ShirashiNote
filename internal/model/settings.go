@@ -83,9 +83,11 @@ type Settings struct {
 	// OverlayThroughButtonEnabled：是否在浮窗标题栏显示穿透切换按钮；关闭时仅可从托盘切换
 	OverlayThroughButtonEnabled bool `json:"overlay_through_button_enabled"`
 	// WindowSnapEnabled：便签与任务浮窗是否吸附屏幕、中心线及其他可见窗口。
-	WindowSnapEnabled bool `json:"window_snap_enabled"`
-	// EdgeAutoHideEnabled：贴到屏幕外沿后是否自动收起为可悬停呼出的边缘标签。
-	EdgeAutoHideEnabled bool `json:"edge_auto_hide_enabled"`
+	WindowSnapEnabled         bool `json:"window_snap_enabled"`
+	DockEdgeAutoHideEnabled   bool `json:"dock_edge_auto_hide_enabled"`
+	StickyEdgeAutoHideEnabled bool `json:"sticky_edge_auto_hide_enabled"`
+	// EdgeAutoHideEnabled 仅用于读取旧备份，保存时会迁移到两个独立开关。
+	EdgeAutoHideEnabled bool `json:"edge_auto_hide_enabled,omitempty"`
 	// QuietHoursEnabled：若关闭则忽略 QuietStart/QuietEnd，不再用“留空”表示关闭
 	QuietHoursEnabled bool `json:"quiet_hours_enabled,omitempty"`
 	QuietStart        string
@@ -128,7 +130,8 @@ func DefaultSettings() Settings {
 		OverlayShowDetail:           true,
 		OverlayThroughButtonEnabled: true,
 		WindowSnapEnabled:           true,
-		EdgeAutoHideEnabled:         false,
+		DockEdgeAutoHideEnabled:     false,
+		StickyEdgeAutoHideEnabled:   false,
 		NotifyDesktop:               true,
 		NotifyDialog:                false,
 		LogLevel:                    LogLevelInfo,
@@ -137,6 +140,16 @@ func DefaultSettings() Settings {
 		CloseAction:                 CloseActionAsk,
 		CloseRemember:               false,
 	}
+}
+
+// NormalizeEdgeAutoHide 将旧版单开关迁移为浮窗与便签两个独立开关。
+func NormalizeEdgeAutoHide(settings Settings) Settings {
+	if settings.EdgeAutoHideEnabled && !settings.DockEdgeAutoHideEnabled && !settings.StickyEdgeAutoHideEnabled {
+		settings.DockEdgeAutoHideEnabled = true
+		settings.StickyEdgeAutoHideEnabled = true
+	}
+	settings.EdgeAutoHideEnabled = false
+	return settings
 }
 
 func NormalizeUIScale(n int) int {

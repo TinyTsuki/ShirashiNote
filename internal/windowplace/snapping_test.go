@@ -47,24 +47,6 @@ func TestSnapEdgePrimaryPrefersHorizontalRevealTabs(t *testing.T) {
 	}
 }
 
-func TestSnapMoveStableKeepsLockUntilReleaseThreshold(t *testing.T) {
-	work := Rect{X: 0, Y: 0, Width: 1920, Height: 1040}
-	first, lock := SnapMoveStable(Rect{X: 7, Y: 200, Width: 320, Height: 260}, work, nil, 10, 22, SnapLock{})
-	if first.Rect.X != 0 || !lock.X.Active || lock.X.Edge != SnapEdgeLeft {
-		t.Fatalf("first snap = %+v, lock = %+v", first, lock)
-	}
-
-	held, lock := SnapMoveStable(Rect{X: 18, Y: 200, Width: 320, Height: 260}, work, nil, 10, 22, lock)
-	if held.Rect.X != 0 || !lock.X.Active {
-		t.Fatalf("held snap = %+v, lock = %+v", held, lock)
-	}
-
-	released, lock := SnapMoveStable(Rect{X: 24, Y: 200, Width: 320, Height: 260}, work, nil, 10, 22, lock)
-	if released.SnappedX || lock.X.Active || released.Rect.X != 24 {
-		t.Fatalf("released snap = %+v, lock = %+v", released, lock)
-	}
-}
-
 func TestSurfaceInsetsRoundTrip(t *testing.T) {
 	outer := Rect{X: 88, Y: 38, Width: 344, Height: 284}
 	insets := Insets{Left: 12, Top: 12, Right: 12, Bottom: 12}

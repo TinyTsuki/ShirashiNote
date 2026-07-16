@@ -4,16 +4,30 @@ import test from "node:test";
 
 const distURL = new URL("../dist/", import.meta.url);
 
-test("overlay settings expose snapping and opt-in edge auto-hide", async () => {
+test("window settings expose snapping and independent edge auto-hide switches", async () => {
     const settings = await readFile(new URL("assets/js/settings.js", distURL), "utf8");
     const api = await readFile(new URL("assets/js/api.js", distURL), "utf8");
     assert.match(settings, /id="windowSnapEnabled"/);
-    assert.match(settings, /id="edgeAutoHideEnabled"/);
+    assert.match(settings, /id="dockEdgeAutoHideEnabled"/);
+    assert.match(settings, /id="stickyEdgeAutoHideEnabled"/);
     assert.match(settings, /WindowSnapEnabled:\s*windowSnapEnabled/);
-    assert.match(settings, /EdgeAutoHideEnabled:\s*edgeAutoHideEnabled/);
+    assert.match(settings, /DockEdgeAutoHideEnabled:\s*dockEdgeAutoHideEnabled/);
+    assert.match(settings, /StickyEdgeAutoHideEnabled:\s*stickyEdgeAutoHideEnabled/);
     assert.match(settings, /autoHide\.disabled\s*=\s*!event\.currentTarget\.checked/);
     assert.match(api, /WindowSnapEnabled:\s*true/);
-    assert.match(api, /EdgeAutoHideEnabled:\s*false/);
+    assert.match(api, /DockEdgeAutoHideEnabled:\s*false/);
+    assert.match(api, /StickyEdgeAutoHideEnabled:\s*false/);
+    assert.doesNotMatch(settings, /鼠标靠近叶子标签时/);
+});
+
+test("settings navigation separates window behavior, appearance, notifications, and display aids", async () => {
+    const settings = await readFile(new URL("assets/js/settings.js", distURL), "utf8");
+    for (const tab of ["general", "windows", "appearance", "notifications", "accessibility", "system"]) {
+        assert.match(settings, new RegExp(`\\["${tab}"`));
+    }
+    assert.match(settings, /function windowsTab\(\)/);
+    assert.match(settings, /function appearanceTab\(\)/);
+    assert.match(settings, /function notificationsTab\(\)/);
 });
 
 test("dock and sticky windows share the edge-peek controller", async () => {
