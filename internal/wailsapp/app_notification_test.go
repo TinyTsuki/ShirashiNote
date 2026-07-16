@@ -32,3 +32,38 @@ func TestSendTestNotificationReturnsSenderError(t *testing.T) {
 		t.Fatalf("sendTestNotification() error = %v, want %v", err, want)
 	}
 }
+
+func TestNormalizeWindowsNotificationState(t *testing.T) {
+	tests := map[string]string{
+		"Enabled\r\n":            notificationStateEnabled,
+		"DisabledForApplication": notificationStateDisabledForApplication,
+		"DisabledForUser":        notificationStateDisabledForUser,
+		"DisabledByGroupPolicy":  notificationStateDisabledByGroupPolicy,
+		"DisabledByManifest":     notificationStateDisabledByManifest,
+	}
+	for raw, want := range tests {
+		got, err := normalizeWindowsNotificationState(raw)
+		if err != nil {
+			t.Fatalf("normalizeWindowsNotificationState(%q) error = %v", raw, err)
+		}
+		if got.State != want {
+			t.Fatalf("normalizeWindowsNotificationState(%q) = %q, want %q", raw, got.State, want)
+		}
+	}
+}
+
+func TestNormalizeWindowsNotificationStateRejectsUnknownValue(t *testing.T) {
+	status, err := normalizeWindowsNotificationState("surprise")
+	if err == nil || status.State != notificationStateUnknown {
+		t.Fatalf("normalizeWindowsNotificationState() = %+v, %v", status, err)
+	}
+}
+
+func TestSystemNotificationBlocked(t *testing.T) {
+	if systemNotificationBlocked(SystemNotificationStatus{State: notificationStateEnabled}) {
+		t.Fatal("enabled notifications must not be blocked")
+	}
+	if !systemNotificationBlocked(SystemNotificationStatus{State: notificationStateDisabledForUser}) {
+		t.Fatal("user-disabled notifications must be blocked")
+	}
+}

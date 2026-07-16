@@ -11,6 +11,11 @@ import {applyI18n, langOptions, t} from "./i18n.js";
 import {normalizeAccessibility, shouldRebuildSettingsForAppearanceChange, syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
+import {
+    isSystemNotificationBlocked,
+    normalizeSystemNotificationStatus,
+    systemNotificationMessage,
+} from "./notification_status.mjs";
 
 let settings = {};
 let i18n = {};
@@ -19,6 +24,7 @@ let saving = false;
 let saveQueued = false;
 let saveState = "saved";
 let rangeSaveTimer = 0;
+let systemNotificationStatus = {state: "checking"};
 installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
@@ -52,7 +58,6 @@ function render(options = {}) {
         <div class="settings-tab-panel">${tabContent()}</div>
       </div>
       <footer class="settings-footer">
-        <span>${t("settings.footer_local", "所有设置自动保存，并仅保存在本机")}</span>
         <span class="settings-save-state" data-save-state="${saveState}">${saveStateText()}</span>
       </footer>
       ${windowResizeHandlesMarkup()}
@@ -86,6 +91,7 @@ function generalTab() {
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="autostart" ${autostart ? "checked" : ""}/><span><strong>${t("settings.autostart", "Launch at login")}</strong><small>${t("settings.autostart_hint", "登录系统后自动启动白芷笺")}</small></span></label></section>
       <section class="setting-card"><header><strong>${t("settings.notification_group", "通知")}</strong><span>${t("settings.notification_group_hint", "控制系统通知并验证当前 Windows 通知通道。")}</span></header>
       <label class="setting-toggle"><input class="check-input" type="checkbox" id="notify" ${notifyDesktop ? "checked" : ""}/><span><strong>${t("settings.notify_desktop", "System notifications")}</strong><small>${t("settings.notify_desktop_hint", "待办或节日到点后发送系统通知")}</small></span></label>
+      <div data-system-notification-status>${systemNotificationStatusMarkup()}</div>
       <div class="setting-line notification-test-line"><div><strong>${t("settings.notification_test", "Test system notification")}</strong><span>${t("settings.notification_test_hint", "Send a test notification to check the Windows notification path.")}</span></div><div class="notification-test-actions"><button class="settings-secondary-btn" data-settings-action="test-notification" type="button">${t("settings.notification_test_button", "发送测试通知")}</button><span class="notification-test-status" aria-live="polite"></span></div></div></section>
       <section class="setting-card"><header><strong>${t("settings.behavior_group", "窗口行为")}</strong><span>${t("settings.behavior_group_hint", "设置主窗口关闭按钮的默认动作。")}</span></header><div class="setting-line"><span>${t("close.behavior", "Close button behavior")}</span><select id="closeAction">
         <option value="ask" ${closeAction === "ask" ? "selected" : ""}>${t("close.ask_each_time", "Ask every time")}</option>
@@ -183,6 +189,7 @@ function bindEvents() {
     document.querySelector("#overlayThroughButtonEnabled")?.addEventListener("change", persistFromForm);
     document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
+    bindSystemNotificationStatusAction();
     document.querySelector("[data-settings-action='reset']")?.addEventListener("click", resetGeneralSettings);
     document.querySelector("[data-settings-action='reset-accessibility']")?.addEventListener("click", resetAccessibilitySettings);
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("input", (event) => {
@@ -224,13 +231,65 @@ async function testSystemNotification(event) {
     const button = event.currentTarget;
     const status = document.querySelector(".notification-test-status");
     button.disabled = true;
-    if (status) status.textContent = t("settings.notification_testing", "Sending…");
+    if (status) status.textContent = t("settings.notification_checking", "正在检查系统设置…");
     try {
+        const current = await refreshSystemNotificationStatus();
+        if (isSystemNotificationBlocked(current)) {
+            if (status) status.textContent = t("settings.notification_test_blocked", "Windows 当前已阻止系统通知");
+            return;
+        }
+        if (status) status.textContent = t("settings.notification_testing", "Sending…");
         await callWithTimeout("TestNotification", 5000);
         if (status) status.textContent = t("settings.notification_test_sent", "Test notification submitted");
     } catch (error) {
         if (status) status.textContent = t("settings.notification_test_failed", "Failed; check the logs");
         console.error("test system notification failed", error);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function systemNotificationStatusMarkup() {
+    const message = systemNotificationMessage(systemNotificationStatus, t);
+    if (!message) return "";
+    return `<div class="notification-system-status" role="status">
+      <span class="notification-system-status-icon">${icon("warn", 16)}</span>
+      <span class="notification-system-status-copy"><strong>${message.title}</strong><small>${message.detail}</small></span>
+      <button class="settings-secondary-btn" data-settings-action="open-notification-settings" type="button">${icon("settings", 13)} ${t("settings.notification_open_settings", "打开通知设置")}</button>
+    </div>`;
+}
+
+function updateSystemNotificationStatus() {
+    const container = document.querySelector("[data-system-notification-status]");
+    if (!container) return;
+    container.innerHTML = systemNotificationStatusMarkup();
+    bindSystemNotificationStatusAction();
+}
+
+function bindSystemNotificationStatusAction() {
+    document.querySelector("[data-settings-action='open-notification-settings']")?.addEventListener("click", openSystemNotificationSettings, {once: true});
+}
+
+async function refreshSystemNotificationStatus() {
+    try {
+        systemNotificationStatus = normalizeSystemNotificationStatus(await callWithTimeout("GetSystemNotificationStatus", 5000));
+    } catch (error) {
+        systemNotificationStatus = {state: "unknown"};
+        console.error("check system notification status failed", error);
+    }
+    updateSystemNotificationStatus();
+    return systemNotificationStatus;
+}
+
+async function openSystemNotificationSettings(event) {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+        await callWithTimeout("OpenSystemNotificationSettings", 5000);
+    } catch (error) {
+        const status = document.querySelector(".notification-test-status");
+        if (status) status.textContent = t("settings.notification_open_failed", "无法打开 Windows 通知设置");
+        console.error("open system notification settings failed", error);
     } finally {
         button.disabled = false;
     }
@@ -402,10 +461,17 @@ document.addEventListener("contextmenu", (event) => event.preventDefault());
 watchThemeChanges((_themeID, reason) => {
     if (shouldRebuildSettingsForAppearanceChange(reason)) render({preserveScroll: true});
 });
+window.addEventListener("focus", () => {
+    if (activeTab === "general") refreshSystemNotificationStatus();
+});
 render();
 callWithTimeout("SettingsViewState", 5000).then((state) => {
     settings = state.Settings || {};
     syncAccessibilityFromSettings(settings);
     i18n = state.I18N || state.i18n || {};
     render();
-}).catch(() => render());
+    refreshSystemNotificationStatus();
+}).catch(() => {
+    render();
+    refreshSystemNotificationStatus();
+});
