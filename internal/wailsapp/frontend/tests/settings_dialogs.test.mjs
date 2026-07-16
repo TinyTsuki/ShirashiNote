@@ -46,3 +46,26 @@ test("custom theme and independent confirm windows use themed controls", async (
     assert.doesNotMatch(backend, /confirmQueue|promoteConfirmLocked/);
     assert.match(backend, /func \(a \*App\) ConfirmReady\([^)]*\)[\s\S]*?win\.Show\(\)/);
 });
+
+test("settings tabs keep their scroll position and accept horizontal wheel navigation", async () => {
+    const source = await readFile(new URL("assets/js/settings.js", distURL), "utf8");
+    const clickHandler = source.slice(source.indexOf('document.querySelectorAll("[data-settings-tab]")'), source.indexOf('document.querySelector("#autostart")'));
+    assert.match(source, /let tabScrollPosition = \{left: 0, top: 0\}/);
+    assert.match(source, /function bindTabScroller\(\)[\s\S]*?addEventListener\("wheel"[\s\S]*?tabs\.scrollLeft \+= delta[\s\S]*?passive: false/);
+    assert.match(clickHandler, /rememberTabScrollPosition\(\)[\s\S]*?render\(\{preserveScroll: false\}\)/);
+    assert.match(source, /bindWindowResizeHandles\(document, "settings"\);\s*restoreTabScrollPosition\(\)/);
+});
+
+test("main close choice reuses the confirm card styling and keeps decoration away from the corner", async () => {
+    const main = await readFile(new URL("assets/js/main.js", distURL), "utf8");
+    const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
+    const closeChoice = main.slice(main.indexOf("function showCloseChoice"), main.indexOf("async function handleAction"));
+    assert.match(closeChoice, /class="confirm-dialog confirm-window-card close-dialog"/);
+    assert.match(closeChoice, /class="confirm-dialog-head"/);
+    assert.match(closeChoice, /class="confirm-action secondary"/);
+    assert.match(closeChoice, /class="confirm-action danger"/);
+    assert.doesNotMatch(closeChoice, /class="(?:cancel|outline|danger)-btn"/);
+    assert.match(css, /\.confirm-window-page \.confirm-dialog\.confirm-window-card,\s*\.close-choice \.confirm-dialog\.confirm-window-card/);
+    assert.match(css, /radial-gradient\(circle at calc\(100% - 78px\) 48px/);
+    assert.doesNotMatch(css, /radial-gradient\(circle at calc\(100% - 28px\) 26px/);
+});

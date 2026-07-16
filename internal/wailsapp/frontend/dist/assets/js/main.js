@@ -1259,16 +1259,19 @@ function showCloseChoice() {
     const layer = document.createElement("div");
     layer.className = "close-choice";
     layer.innerHTML = `
-    <div class="close-dialog">
-      <strong>${t("close.title", "Close Shirashi?")}</strong>
-      <p>${t("close.message", "Exit the app, or minimise it to the tray and keep receiving reminders.")}</p>
-      <label class="remember-choice"><input class="check-input" type="checkbox" id="rememberCloseChoice"/>${t("close.remember", "Remember my choice")}</label>
-      <div class="close-dialog-actions">
-        <button class="cancel-btn" data-close-choice="cancel" type="button">${t("settings.cancel", "Cancel")}</button>
-        <button class="outline-btn" data-close-choice="tray" data-skip-activate="true" type="button">${t("close.tray", "Minimise to tray")}</button>
-        <button class="danger-btn" data-close-choice="quit" data-skip-activate="true" type="button">${t("close.quit", "Exit app")}</button>
-      </div>
-    </div>
+    <article class="confirm-dialog confirm-window-card close-dialog" role="dialog" aria-modal="true" aria-labelledby="closeChoiceTitle" aria-describedby="closeChoiceMessage">
+      <header class="confirm-dialog-head">
+        <span class="confirm-dialog-icon">${icon("warn", 19)}</span>
+        <strong id="closeChoiceTitle">${t("close.title", "Close Shirashi?")}</strong>
+      </header>
+      <p id="closeChoiceMessage">${t("close.message", "Exit the app, or minimise it to the tray and keep receiving reminders.")}</p>
+      <label class="remember-choice confirm-remember-choice"><input class="check-input" type="checkbox" id="rememberCloseChoice"/>${t("close.remember", "Remember my choice")}</label>
+      <footer class="confirm-dialog-actions close-dialog-actions">
+        <button class="confirm-action secondary" data-close-choice="cancel" type="button">${t("settings.cancel", "Cancel")}</button>
+        <button class="confirm-action secondary" data-close-choice="tray" data-skip-activate="true" type="button">${icon("minimize", 13)} ${t("close.tray", "Minimise to tray")}</button>
+        <button class="confirm-action danger" data-close-choice="quit" data-skip-activate="true" type="button">${icon("close", 13)} ${t("close.quit", "Exit app")}</button>
+      </footer>
+    </article>
   `;
     (document.querySelector(".main-window") || document.body).appendChild(layer);
     const choose = async (nextAction) => {
@@ -1287,6 +1290,7 @@ function showCloseChoice() {
     layer.addEventListener("click", (event) => {
         if (event.target === layer) layer.remove();
     });
+    layer.querySelector("[data-close-choice='cancel']")?.focus();
 }
 
 async function handleAction(event) {

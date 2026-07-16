@@ -25,6 +25,7 @@ let saveQueued = false;
 let saveState = "saved";
 let rangeSaveTimer = 0;
 let systemNotificationStatus = {state: "checking"};
+let tabScrollPosition = {left: 0, top: 0};
 installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
@@ -40,6 +41,7 @@ const tabs = [
 function render(options = {}) {
     const scroll = document.querySelector(".settings-tab-panel");
     const scrollTop = options.preserveScroll ? (scroll?.scrollTop || 0) : 0;
+    rememberTabScrollPosition();
     applyStoredTheme();
     applyI18n(i18n);
     document.querySelector("#settingsApp").innerHTML = `
@@ -67,6 +69,7 @@ function render(options = {}) {
   `;
     bindEvents();
     bindWindowResizeHandles(document, "settings");
+    restoreTabScrollPosition();
     if (options.preserveScroll) {
         const nextScroll = document.querySelector(".settings-tab-panel");
         if (nextScroll) nextScroll.scrollTop = scrollTop;
@@ -192,9 +195,11 @@ function systemTab() {
 function bindEvents() {
     document.querySelectorAll("[data-window]").forEach((btn) => btn.addEventListener("click", () => call("HideAuxWindow", "settings")));
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => btn.addEventListener("click", () => {
+        rememberTabScrollPosition();
         activeTab = btn.dataset.settingsTab;
         render({preserveScroll: false});
     }));
+    bindTabScroller();
     document.querySelector("#autostart")?.addEventListener("change", persistFromForm);
     document.querySelector("#notify")?.addEventListener("change", persistFromForm);
     document.querySelector("#uiLanguage")?.addEventListener("change", persistFromForm);
@@ -227,6 +232,34 @@ function bindEvents() {
         scheduleRangeSave();
     }));
     document.querySelectorAll(".range-line input").forEach((input) => input.addEventListener("change", flushRangeSave));
+}
+
+function rememberTabScrollPosition() {
+    const tabs = document.querySelector(".settings-tabs");
+    if (!tabs) return;
+    tabScrollPosition = {left: tabs.scrollLeft, top: tabs.scrollTop};
+}
+
+function restoreTabScrollPosition() {
+    const tabs = document.querySelector(".settings-tabs");
+    if (!tabs) return;
+    tabs.scrollLeft = tabScrollPosition.left;
+    tabs.scrollTop = tabScrollPosition.top;
+}
+
+function bindTabScroller() {
+    const tabs = document.querySelector(".settings-tabs");
+    if (!tabs) return;
+    tabs.addEventListener("scroll", rememberTabScrollPosition, {passive: true});
+    tabs.addEventListener("wheel", (event) => {
+        if (tabs.scrollWidth <= tabs.clientWidth + 1) return;
+        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        if (!delta) return;
+        const previous = tabs.scrollLeft;
+        tabs.scrollLeft += delta;
+        rememberTabScrollPosition();
+        if (tabs.scrollLeft !== previous) event.preventDefault();
+    }, {passive: false});
 }
 
 async function openLogDirectory(event) {
