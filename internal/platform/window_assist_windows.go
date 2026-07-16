@@ -36,12 +36,15 @@ var (
 	procDefSubclassProc       = comctl32Assist.NewProc("DefSubclassProc")
 	procMonitorFromRectAssist = user32Assist.NewProc("MonitorFromRect")
 	procGetMonitorInfoAssist  = user32Assist.NewProc("GetMonitorInfoW")
+	ntdllAssist               = windows.NewLazySystemDLL("ntdll.dll")
+	procRtlMoveMemoryAssist   = ntdllAssist.NewProc("RtlMoveMemory")
 )
 
 const (
 	dwmwaExtendedFrameBounds = 9
 	dwmwaCloaked             = 14
 	monitorDefaultToNearest  = 2
+	wmMovingAssist           = 0x0216
 	wmEnterSizeMoveAssist    = 0x0231
 	wmExitSizeMoveAssist     = 0x0232
 	wmNCDestroyAssist        = 0x0082
@@ -59,19 +62,28 @@ type monitorInfoAssist struct {
 type WindowMoveSnapState struct {
 	enabled      atomic.Bool
 	moving       atomic.Bool
+	positionMove atomic.Bool
 	left         atomic.Int32
 	top          atomic.Int32
 	right        atomic.Int32
 	bottom       atomic.Int32
 	callbackMu   sync.RWMutex
 	moveFinished func()
+	dragMu       sync.RWMutex
+	dragActive   bool
+	dragStart    NativeWindowRect
+	dragCursorX  int32
+	dragCursorY  int32
+	dragFrame    windowplace.Insets
+	dragTargets  []windowplace.Rect
 }
 
 var (
-	windowMoveSnapMu     sync.Mutex
+	windowMoveSnapMu     sync.RWMutex
 	windowMoveSnapStates = map[uintptr]*WindowMoveSnapState{}
 	windowSurfaceMu      sync.RWMutex
 	windowSurfaces       = map[uintptr]windowplace.Insets{}
+	windowNativeFrames   = map[uintptr]windowplace.Insets{}
 	windowSurfaceHooks   = map[uintptr]struct{}{}
 )
 
@@ -124,14 +136,90 @@ func (s *WindowMoveSnapState) surfaceInsets() windowplace.Insets {
 	}
 }
 
+func (s *WindowMoveSnapState) beginMove(hwnd uintptr) {
+	s.moving.Store(true)
+	s.positionMove.Store(false)
+	var outer NativeWindowRect
+	if ok, _, _ := procGetWindowRectAssist.Call(hwnd, uintptr(unsafe.Pointer(&outer))); ok == 0 {
+		return
+	}
+	cursorX, cursorY, ok := CursorScreenPoint()
+	if !ok {
+		return
+	}
+	frame := mergePhysicalFrameInsets(windowplace.Insets{}, stableVisibleFrameInsets(hwnd), windowDPI(hwnd))
+	var targets []windowplace.Rect
+	if s.enabled.Load() {
+		targetRects := VisibleTopLevelWindowRects(hwnd)
+		targets = make([]windowplace.Rect, 0, len(targetRects))
+		for _, target := range targetRects {
+			targets = append(targets, nativeRectToPlacement(target))
+		}
+	}
+	s.dragMu.Lock()
+	s.dragActive = true
+	s.dragStart = outer
+	s.dragCursorX = cursorX
+	s.dragCursorY = cursorY
+	s.dragFrame = frame
+	s.dragTargets = targets
+	s.dragMu.Unlock()
+}
+
+func (s *WindowMoveSnapState) endMove() {
+	s.positionMove.Store(false)
+	s.dragMu.Lock()
+	s.dragActive = false
+	s.dragTargets = nil
+	s.dragMu.Unlock()
+}
+
+func addInsets(left, right windowplace.Insets) windowplace.Insets {
+	return windowplace.Insets{
+		Left: left.Left + right.Left, Top: left.Top + right.Top,
+		Right: left.Right + right.Right, Bottom: left.Bottom + right.Bottom,
+	}
+}
+
+func cursorAnchoredMovingRect(start NativeWindowRect, startX, startY, cursorX, cursorY int32, width, height int) NativeWindowRect {
+	left := start.Left + cursorX - startX
+	top := start.Top + cursorY - startY
+	return NativeWindowRect{Left: left, Top: top, Right: left + int32(width), Bottom: top + int32(height)}
+}
+
 // ExpandWindowSurfaceInsets 合并 WebView 模拟阴影与 Windows 原生透明边框。
 func ExpandWindowSurfaceInsets(hwnd uintptr, insets windowplace.Insets) windowplace.Insets {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {
 		return insets
 	}
-	frame := visibleFrameInsets(hwnd)
+	frame := stableVisibleFrameInsets(hwnd)
 	return mergePhysicalFrameInsets(insets, frame, windowDPI(hwnd))
+}
+
+func stableVisibleFrameInsets(hwnd uintptr) windowplace.Insets {
+	current := visibleFrameInsets(hwnd)
+	windowSurfaceMu.Lock()
+	current = preserveNonZeroInsets(current, windowNativeFrames[hwnd])
+	windowNativeFrames[hwnd] = current
+	windowSurfaceMu.Unlock()
+	return current
+}
+
+func preserveNonZeroInsets(current, previous windowplace.Insets) windowplace.Insets {
+	if current.Left == 0 {
+		current.Left = previous.Left
+	}
+	if current.Top == 0 {
+		current.Top = previous.Top
+	}
+	if current.Right == 0 {
+		current.Right = previous.Right
+	}
+	if current.Bottom == 0 {
+		current.Bottom = previous.Bottom
+	}
+	return current
 }
 
 func mergePhysicalFrameInsets(insets, frame windowplace.Insets, dpi uintptr) windowplace.Insets {
@@ -189,6 +277,7 @@ func windowSurfaceCleanupProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) u
 	if msg == wmNCDestroyAssist {
 		windowSurfaceMu.Lock()
 		delete(windowSurfaces, hwnd)
+		delete(windowNativeFrames, hwnd)
 		delete(windowSurfaceHooks, hwnd)
 		windowSurfaceMu.Unlock()
 	}
@@ -363,6 +452,7 @@ func InstallWindowMoveSnap(hwnd uintptr, state *WindowMoveSnapState) (uninstall 
 	}
 	return func() {
 		state.moving.Store(false)
+		state.endMove()
 		state.SetMoveFinished(nil)
 		procRemoveWindowSubclass.Call(hwnd, callback, windowMoveSubclassID)
 		windowMoveSnapMu.Lock()
@@ -370,33 +460,44 @@ func InstallWindowMoveSnap(hwnd uintptr, state *WindowMoveSnapState) (uninstall 
 		windowMoveSnapMu.Unlock()
 		windowSurfaceMu.Lock()
 		delete(windowSurfaces, hwnd)
+		delete(windowNativeFrames, hwnd)
 		windowSurfaceMu.Unlock()
 	}, true
 }
 
 func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr {
-	if msg != wmEnterSizeMoveAssist && msg != wmExitSizeMoveAssist && msg != wmNCDestroyAssist {
+	if msg != wmMovingAssist && msg != wmEnterSizeMoveAssist && msg != wmExitSizeMoveAssist && msg != wmNCDestroyAssist {
 		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
 		return result
 	}
-	windowMoveSnapMu.Lock()
+	windowMoveSnapMu.RLock()
 	state := windowMoveSnapStates[hwnd]
-	windowMoveSnapMu.Unlock()
+	windowMoveSnapMu.RUnlock()
 	if msg == wmEnterSizeMoveAssist && state != nil {
-		state.moving.Store(true)
+		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
+		state.beginMove(hwnd)
+		return result
+	}
+	if msg == wmMovingAssist && lparam != 0 && state != nil {
+		state.positionMove.Store(true)
+		if state.enabled.Load() {
+			state.snapMovingRect(hwnd, lparam)
+		}
 	}
 	if msg == wmExitSizeMoveAssist && state != nil {
 		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
 		state.moving.Store(false)
-		if state.enabled.Load() {
+		if state.enabled.Load() && state.positionMove.Load() {
 			state.snapReleasedWindow(hwnd)
 		}
+		state.endMove()
 		state.notifyMoveFinished()
 		return result
 	}
 	if msg == wmNCDestroyAssist {
 		if state != nil {
 			state.moving.Store(false)
+			state.endMove()
 			state.SetMoveFinished(nil)
 		}
 		windowMoveSnapMu.Lock()
@@ -404,6 +505,7 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 		windowMoveSnapMu.Unlock()
 		windowSurfaceMu.Lock()
 		delete(windowSurfaces, hwnd)
+		delete(windowNativeFrames, hwnd)
 		windowSurfaceMu.Unlock()
 	}
 	result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
@@ -414,13 +516,60 @@ var windowMoveSnapCallback = sync.OnceValue(func() uintptr {
 	return syscall.NewCallback(windowMoveSnapProc)
 })
 
+func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) {
+	var proposed NativeWindowRect
+	procRtlMoveMemoryAssist.Call(uintptr(unsafe.Pointer(&proposed)), lparam, unsafe.Sizeof(proposed))
+	width := int(proposed.Right - proposed.Left)
+	height := int(proposed.Bottom - proposed.Top)
+	if width <= 0 || height <= 0 {
+		return
+	}
+	cursorX, cursorY, ok := CursorScreenPoint()
+	if !ok {
+		return
+	}
+	s.dragMu.RLock()
+	defer s.dragMu.RUnlock()
+	if !s.dragActive {
+		return
+	}
+	raw := cursorAnchoredMovingRect(s.dragStart, s.dragCursorX, s.dragCursorY, cursorX, cursorY, width, height)
+	dpi := windowDPI(hwnd)
+	insets := scaleInsets(addInsets(s.surfaceInsets(), s.dragFrame), dpi)
+	surface := windowplace.InsetRect(nativeRectToPlacement(raw), insets)
+	monitor, _, _ := procMonitorFromRectAssist.Call(uintptr(unsafe.Pointer(&raw)), monitorDefaultToNearest)
+	if monitor == 0 {
+		return
+	}
+	info := monitorInfoAssist{Size: uint32(unsafe.Sizeof(monitorInfoAssist{}))}
+	if ok, _, _ := procGetMonitorInfoAssist.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return
+	}
+	threshold := max(1, int(8*dpi/96))
+	result := windowplace.SnapMove(surface, nativeRectToPlacement(info.Work), s.dragTargets, threshold)
+	next := windowplace.PositionOuterRect(nativeRectToPlacement(raw), insets, result.Rect)
+	proposed.Left = int32(next.X)
+	proposed.Top = int32(next.Y)
+	proposed.Right = int32(next.X + next.Width)
+	proposed.Bottom = int32(next.Y + next.Height)
+	procRtlMoveMemoryAssist.Call(lparam, uintptr(unsafe.Pointer(&proposed)), unsafe.Sizeof(proposed))
+}
+
 func (s *WindowMoveSnapState) snapReleasedWindow(hwnd uintptr) {
 	var moving NativeWindowRect
 	if ok, _, _ := procGetWindowRectAssist.Call(hwnd, uintptr(unsafe.Pointer(&moving))); ok == 0 || moving.Right <= moving.Left || moving.Bottom <= moving.Top {
 		return
 	}
 	dpi := windowDPI(hwnd)
-	insets := scaleInsets(ExpandWindowSurfaceInsets(hwnd, s.surfaceInsets()), dpi)
+	s.dragMu.RLock()
+	dragActive := s.dragActive
+	dragFrame := s.dragFrame
+	s.dragMu.RUnlock()
+	insetsDIP := ExpandWindowSurfaceInsets(hwnd, s.surfaceInsets())
+	if dragActive {
+		insetsDIP = addInsets(s.surfaceInsets(), dragFrame)
+	}
+	insets := scaleInsets(insetsDIP, dpi)
 	outer := nativeRectToPlacement(moving)
 	surface := windowplace.InsetRect(outer, insets)
 	monitor, _, _ := procMonitorFromRectAssist.Call(uintptr(unsafe.Pointer(&moving)), monitorDefaultToNearest)
