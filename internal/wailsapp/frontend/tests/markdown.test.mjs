@@ -14,9 +14,10 @@ test("renders supported inline markdown", () => {
 });
 
 test("escapes raw html and rejects unsafe links without consuming following links", () => {
-    const html = renderMarkdownInline('<img src=x onerror=alert(1)> [bad](javascript:alert(1)) [safe](https://example.com)');
+    const html = renderMarkdownInline('<img src=x onerror=alert(1)> <kbd onclick="alert(1)">X</kbd> [bad](javascript:alert(1)) [safe](https://example.com)');
     assert.doesNotMatch(html, /<img/i);
     assert.match(html, /&lt;img/);
+    assert.doesNotMatch(html, /<kbd[^>]+onclick=/i);
     assert.doesNotMatch(html, /javascript:/i);
     assert.match(html, /bad/);
     assert.match(html, /href="https:\/\/example\.com"/);
@@ -29,10 +30,44 @@ test("renders supported block markdown", () => {
     assert.match(html, /type="checkbox"[^>]*checked/);
     assert.match(html, /type="checkbox"/);
     assert.match(html, /<table>/);
+    assert.match(html, /class="markdown-table-wrap"/);
     assert.match(html, /<th>A<\/th>/);
     assert.match(html, /<td>1<\/td>/);
     assert.match(html, /<blockquote>\s*<p>quote<\/p>\s*<\/blockquote>/);
     assert.match(html, /<pre><code class="language-go">fmt\.Println\(&quot;ok&quot;\)\n<\/code><\/pre>/);
+});
+
+test("renders safe disclosure and common inline html without enabling arbitrary html", () => {
+    const html = renderMarkdownBlock(`<details open>
+<summary>**Matrix details**</summary>
+
+Press <kbd>Ctrl</kbd> and H<sub>2</sub>O.
+
+</details>
+
+<script>alert(1)</script>`);
+    assert.match(html, /<details class="markdown-details" open="">/);
+    assert.match(html, /<summary><strong>Matrix details<\/strong><\/summary>/);
+    assert.match(html, /<kbd>Ctrl<\/kbd>/);
+    assert.match(html, /H<sub>2<\/sub>O/);
+    assert.doesNotMatch(html, /<script>/i);
+    assert.match(html, /&lt;script&gt;/i);
+});
+
+test("renders inline and display math through bundled KaTeX", () => {
+    const html = renderMarkdownBlock(`Inline $a^2+b^2=c^2$.
+
+$$
+\\begin{pmatrix}
+a & b \\\\
+c & d
+\\end{pmatrix}
+$$`);
+    assert.match(html, /class="markdown-math-inline"/);
+    assert.match(html, /class="katex"/);
+    assert.match(html, /class="markdown-math-block"/);
+    assert.match(html, /class="katex-display"/);
+    assert.match(html, /<mtable/);
 });
 
 test("renders paragraphs and soft line breaks", () => {

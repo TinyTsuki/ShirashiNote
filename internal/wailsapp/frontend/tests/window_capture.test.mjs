@@ -49,3 +49,30 @@ test("section capture targets keep a layout-neutral inner hit area", async () =>
         assert.match(css, new RegExp(`section\\.window-capture-target > \\.resize-edge-${edge}[^{]*\\{[^}]*${edge}:\\s*var\\(--window-capture-inset\\)`, "s"));
     }
 });
+
+test("sticky uses the shared standalone simulated-window surface", async () => {
+    const html = await readFile(new URL("sticky.html", distURL), "utf8");
+    const source = await readFile(new URL("assets/js/sticky.js", distURL), "utf8");
+    const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
+    assert.match(html, /<body class="standalone-page sticky-page">/);
+    assert.match(source, /class="window sticky-window window-capture-target/);
+    assert.match(css, /\.sticky-page \.sticky-window\s*\{[^}]*border-radius:\s*12px[^}]*box-shadow:/s);
+});
+
+test("compact settings keep range values beside their sliders", async () => {
+    const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
+    assert.match(css, /@media \(max-width: 560px\)[\s\S]*?\.range-line\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 46px/s);
+    assert.match(css, /@media \(max-width: 560px\)[\s\S]*?\.range-line strong\s*\{[^}]*grid-column:\s*2[^}]*position:\s*static/s);
+});
+
+test("bundles KaTeX runtime, styles, fonts and license", async () => {
+    for (const file of [
+        "assets/vendor/katex/katex.min.js",
+        "assets/vendor/katex/katex.min.css",
+        "assets/vendor/katex/fonts/KaTeX_Main-Regular.woff2",
+        "assets/vendor/katex/LICENSE",
+    ]) {
+        const content = await readFile(new URL(file, distURL));
+        assert.ok(content.length > 0, file);
+    }
+});

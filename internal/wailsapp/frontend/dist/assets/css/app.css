@@ -1,3 +1,5 @@
+@import url("../vendor/katex/katex.min.css");
+
 @font-face {
     font-display: swap;
     font-family: "Shirashi Color Emoji";
@@ -2868,6 +2870,7 @@ section.window-capture-target {
 .markdown-block blockquote,
 .markdown-block pre,
 .markdown-block table,
+.markdown-block .markdown-table-wrap,
 .markdown-block hr {
     margin: 0 0 9px;
 }
@@ -2902,23 +2905,125 @@ section.window-capture-target {
     border-top: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
 }
 
-.markdown-block table {
-    border-collapse: collapse;
-    display: block;
+.markdown-table-wrap {
+    background: color-mix(in srgb, var(--card, var(--bg)) 94%, var(--accent) 6%);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--card-border, var(--line)));
+    border-radius: var(--radius-sm);
     max-width: 100%;
     overflow-x: auto;
+    scrollbar-gutter: stable;
+}
+
+.markdown-block table {
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 0;
+    min-width: 100%;
+    width: max-content;
 }
 
 .markdown-block th,
 .markdown-block td {
-    border: 1px solid var(--line);
-    padding: 5px 8px;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 16%, var(--card-border, var(--line)));
+    border-right: 1px solid color-mix(in srgb, var(--accent) 16%, var(--card-border, var(--line)));
+    line-height: 1.45;
+    padding: 7px 10px;
     text-align: left;
+    vertical-align: top;
 }
 
 .markdown-block th {
-    background: var(--surface-soft);
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel));
     color: var(--text);
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.markdown-block th:last-child,
+.markdown-block td:last-child {
+    border-right: 0;
+}
+
+.markdown-block tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.markdown-block tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--accent) 3%, transparent);
+}
+
+.markdown-block tbody tr:hover td {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.markdown-details {
+    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--card-border, var(--line)));
+    border-radius: var(--radius-sm);
+    margin: 0 0 9px;
+    overflow: hidden;
+    padding: 0 10px 9px;
+}
+
+.markdown-details > summary {
+    align-items: center;
+    cursor: pointer;
+    display: flex;
+    font-weight: 800;
+    gap: 6px;
+    margin: 0 -10px 8px;
+    padding: 9px 10px;
+    transition: background-color .16s ease, color .16s ease;
+}
+
+.markdown-details > summary:hover {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    color: var(--accent);
+}
+
+.markdown-details:not([open]) > summary {
+    margin-bottom: -9px;
+}
+
+.markdown-details > :last-child {
+    margin-bottom: 0;
+}
+
+.markdown-inline kbd,
+.markdown-block kbd {
+    background: color-mix(in srgb, var(--text) 7%, var(--panel));
+    border: 1px solid var(--card-border, var(--line));
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: .88em;
+    padding: 1px 5px;
+}
+
+.markdown-math-inline {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.markdown-math-block {
+    background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--card-border, var(--line)));
+    border-radius: var(--radius-sm);
+    margin: 0 0 9px;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 10px 12px;
+}
+
+.markdown-math-block .katex-display {
+    margin: .25em 0;
+    min-width: max-content;
+}
+
+.markdown-math-source {
+    white-space: pre-wrap;
 }
 
 .markdown-block .task-list-item {
@@ -2994,15 +3099,19 @@ html.sticky-root body,
     width: 100%;
 }
 
-.sticky-window {
+.sticky-page .sticky-window {
     background: color-mix(in srgb, var(--bg) 94%, var(--accent) 6%);
     border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--card-border));
-    border-radius: 10px;
-    box-shadow: 0 14px 38px color-mix(in srgb, var(--text) 18%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 3px 8px rgba(24, 24, 27, 0.09);
     display: flex;
     flex-direction: column;
     height: 100%;
+    margin: 0;
+    max-height: none;
+    max-width: none;
     min-height: 0;
+    min-width: 0;
     overflow: hidden;
     position: relative;
     width: 100%;
@@ -7022,15 +7131,27 @@ input::-webkit-calendar-picker-indicator {
     }
 
     .setting-line,
-    .range-line,
     .notification-test-line {
         align-items: stretch;
         grid-template-columns: 1fr;
     }
 
+    .range-line {
+        align-items: center;
+        grid-template-columns: minmax(0, 1fr) 46px;
+    }
+
+    .range-line > span {
+        grid-column: 1 / -1;
+    }
+
+    .range-line input {
+        grid-column: 1;
+    }
+
     .range-line strong {
-        position: absolute;
-        right: 30px;
+        grid-column: 2;
+        position: static;
     }
 
     .notification-test-actions {

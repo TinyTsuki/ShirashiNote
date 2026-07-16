@@ -42,7 +42,7 @@ function render() {
     const holidayDate = String(value(todo, "SourceHolidayDate", "source_holiday_date", ""));
     const holidayName = value(todo, "SourceHolidayName", "source_holiday_name", t("holiday.source", "节日订阅"));
     document.querySelector("#stickyApp").innerHTML = `
-      <section class="sticky-window window-capture-target ${isDone() ? "done" : ""}" data-window-capture-target>
+      <section class="window sticky-window window-capture-target ${isDone() ? "done" : ""}" data-window-capture-target>
         <header class="sticky-titlebar" title="${t("sticky.drag_hint", "可拖动标题栏移动便签")}">
           <span class="sticky-brand">${icon("pin", 13)} <span class="sticky-caption markdown-inline">${renderMarkdownInline(content.title)}</span></span>
           <div class="sticky-controls">
