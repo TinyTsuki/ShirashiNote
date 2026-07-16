@@ -30,6 +30,7 @@ type windowAssistState struct {
 	adjusting           bool
 	hideTimer           *time.Timer
 	insets              windowplace.Insets
+	titleSafeTop        int
 	nativeSnap          *platform.WindowMoveSnapState
 	snapUninstall       func()
 	nativeSnapInstalled bool
@@ -88,6 +89,7 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 	}
 	state.nativeSnap.SetEnabled(a.windowSnapEnabled)
 	state.nativeSnap.SetSurfaceInsets(state.insets)
+	state.nativeSnap.SetTitleSafeTop(state.titleSafeTop)
 	state.nativeSnap.SetMoveFinished(func() {
 		invokeWindowAsync("FinishWindowMoveSnap", func() { a.handleWindowAssistMove(name) })
 	})
@@ -99,6 +101,32 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 	}
 	a.assistMu.Unlock()
 	a.handleWindowAssistMove(name)
+}
+
+// UpdateWindowTitleSafeTop 接收模拟标题栏相对可见窗口顶部的实际偏移，允许阴影越界但不允许标题区域越界。
+func (a *App) UpdateWindowTitleSafeTop(name string, top int) {
+	name = strings.TrimSpace(name)
+	if !validAssistedWindowName(name) {
+		return
+	}
+	top = max(0, min(96, top))
+	invokeWindowAsync("UpdateWindowTitleSafeTop", func() {
+		a.assistMu.Lock()
+		if a.assistWindows == nil {
+			a.assistWindows = make(map[string]*windowAssistState)
+		}
+		state := a.assistWindows[name]
+		if state == nil {
+			state = &windowAssistState{nativeSnap: &platform.WindowMoveSnapState{}}
+			a.assistWindows[name] = state
+		}
+		state.titleSafeTop = top
+		if state.nativeSnap != nil {
+			state.nativeSnap.SetTitleSafeTop(top)
+		}
+		a.assistMu.Unlock()
+		a.handleWindowAssistMove(name)
+	})
 }
 
 func (a *App) removeWindowAssist(name string) {
@@ -233,6 +261,7 @@ func (a *App) handleWindowAssistMove(name string) {
 	forceSurfaceSnap := state.forceSurfaceSnap
 	nativeSnapInstalled := state.nativeSnapInstalled
 	nativeMoving := state.nativeSnap != nil && state.nativeSnap.IsMoving()
+	titleSafeTop := state.titleSafeTop
 	state.forceSurfaceSnap = false
 	a.assistMu.Unlock()
 	if nativeMoving {
@@ -258,7 +287,7 @@ func (a *App) handleWindowAssistMove(name string) {
 	if platform.SupportsNativeWindowMoveSnap() && nativeSnapInstalled && !forceSurfaceSnap {
 		threshold = 1
 	}
-	result := windowplace.SnapMove(currentSurface, work, targets, threshold)
+	result := windowplace.SnapMoveWithTopInset(currentSurface, work, targets, threshold, titleSafeTop)
 	hideEdge := hideableSnapEdge(result.ScreenEdge, result.Rect, screen, application.Get().Screen.GetAll())
 	nextRect := windowplace.PositionOuterRect(currentOuter, insets, result.Rect)
 	next := application.Rect{X: nextRect.X, Y: nextRect.Y, Width: nextRect.Width, Height: nextRect.Height}

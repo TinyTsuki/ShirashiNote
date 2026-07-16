@@ -22,6 +22,7 @@ type WindowMoveSnapState struct{}
 
 func (s *WindowMoveSnapState) SetEnabled(_ bool)                     {}
 func (s *WindowMoveSnapState) SetSurfaceInsets(_ windowplace.Insets) {}
+func (s *WindowMoveSnapState) SetTitleSafeTop(_ int)                 {}
 func (s *WindowMoveSnapState) IsMoving() bool                        { return false }
 func (s *WindowMoveSnapState) SetMoveFinished(_ func())              {}
 

@@ -67,6 +67,7 @@ type WindowMoveSnapState struct {
 	top          atomic.Int32
 	right        atomic.Int32
 	bottom       atomic.Int32
+	titleSafeTop atomic.Int32
 	callbackMu   sync.RWMutex
 	moveFinished func()
 	dragMu       sync.RWMutex
@@ -127,6 +128,13 @@ func (s *WindowMoveSnapState) SetSurfaceInsets(insets windowplace.Insets) {
 	s.top.Store(int32(insets.Top))
 	s.right.Store(int32(insets.Right))
 	s.bottom.Store(int32(insets.Bottom))
+}
+
+func (s *WindowMoveSnapState) SetTitleSafeTop(top int) {
+	if s == nil {
+		return
+	}
+	s.titleSafeTop.Store(int32(max(0, top)))
 }
 
 func (s *WindowMoveSnapState) surfaceInsets() windowplace.Insets {
@@ -546,7 +554,8 @@ func (s *WindowMoveSnapState) snapMovingRect(hwnd, lparam uintptr) {
 		return
 	}
 	threshold := max(1, int(8*dpi/96))
-	result := windowplace.SnapMove(surface, nativeRectToPlacement(info.Work), s.dragTargets, threshold)
+	titleSafeTop := scaleInsets(windowplace.Insets{Top: int(s.titleSafeTop.Load())}, dpi).Top
+	result := windowplace.SnapMoveWithTopInset(surface, nativeRectToPlacement(info.Work), s.dragTargets, threshold, titleSafeTop)
 	next := windowplace.PositionOuterRect(nativeRectToPlacement(raw), insets, result.Rect)
 	proposed.Left = int32(next.X)
 	proposed.Top = int32(next.Y)
@@ -587,7 +596,8 @@ func (s *WindowMoveSnapState) snapReleasedWindow(hwnd uintptr) {
 	for _, target := range targetRects {
 		targets = append(targets, nativeRectToPlacement(target))
 	}
-	result := windowplace.SnapMove(surface, work, targets, threshold)
+	titleSafeTop := scaleInsets(windowplace.Insets{Top: int(s.titleSafeTop.Load())}, dpi).Top
+	result := windowplace.SnapMoveWithTopInset(surface, work, targets, threshold, titleSafeTop)
 	next := windowplace.PositionOuterRect(outer, insets, result.Rect)
 	if next.X == outer.X && next.Y == outer.Y {
 		return

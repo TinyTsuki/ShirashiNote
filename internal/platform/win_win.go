@@ -241,6 +241,26 @@ func ApplyDockBorderlessTransparent(hwnd uintptr, hit *OverlayHitState) error {
 	return applyDockBorderless(hwnd, hit, false)
 }
 
+// ApplyFloatingPopupWindow 解除普通窗口的标题栏可见性约束，同时保留前端触发原生缩放所需的 WS_THICKFRAME。
+func ApplyFloatingPopupWindow(hwnd uintptr) error {
+	hwnd = RootWindowHandle(hwnd)
+	if hwnd == 0 {
+		return errZeroHWND
+	}
+	style, _, _ := procGetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)))
+	style = floatingPopupStyle(style)
+	procSetWindowLongPtr.Call(hwnd, uintptr(int64(gwlStyleIdx)), style)
+	flags := uintptr(swpFrameChanged | swpNoMove | swpNoSize | swpNoZOrder | swpNoActivate)
+	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, flags)
+	return nil
+}
+
+func floatingPopupStyle(style uintptr) uintptr {
+	style &^= uintptr(wsCaption | wsMinimizeBox | wsMaximizeBox | wsSysMenu)
+	style |= uintptr(wsPopup | wsThickFrame)
+	return style
+}
+
 func applyDockBorderless(hwnd uintptr, hit *OverlayHitState, roundedRegion bool) error {
 	hwnd = RootWindowHandle(hwnd)
 	if hwnd == 0 {

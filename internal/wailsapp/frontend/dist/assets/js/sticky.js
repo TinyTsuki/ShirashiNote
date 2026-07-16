@@ -45,7 +45,7 @@ function render() {
     const holidayName = value(todo, "SourceHolidayName", "source_holiday_name", t("holiday.source", "节日订阅"));
     document.querySelector("#stickyApp").innerHTML = `
       <section class="window sticky-window window-capture-target ${isDone() ? "done" : ""}" data-window-capture-target>
-        <header class="sticky-titlebar" title="${t("sticky.drag_hint", "可拖动标题栏移动便签")}">
+        <header class="sticky-titlebar" data-window-drag-safe title="${t("sticky.drag_hint", "可拖动标题栏移动便签")}">
           <span class="sticky-brand">${icon("pin", 13)} <span class="sticky-caption markdown-inline">${renderMarkdownInline(content.title)}</span></span>
           <div class="sticky-controls">
             <button class="control-btn" data-sticky-action="edit" type="button" title="${t("todo.edit", "编辑")}">${icon("edit", 13)}</button>

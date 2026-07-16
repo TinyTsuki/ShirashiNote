@@ -65,6 +65,11 @@ test("simulated window surfaces report their real shadow-free insets", async () 
     assert.match(api, /window\.innerWidth - rect\.right/);
     assert.match(api, /window\.innerHeight - rect\.bottom/);
     assert.match(api, /call\("UpdateWindowSurfaceInsets", name, left, top, right, bottom\)/);
+    assert.match(api, /dragSafe\.getBoundingClientRect\(\)\.top - rect\.top/);
+    assert.match(api, /call\("UpdateWindowTitleSafeTop", name, titleSafeTop\)/);
+
+    const sticky = await readFile(new URL("assets/js/sticky.js", distURL), "utf8");
+    assert.match(sticky, /class="sticky-titlebar" data-window-drag-safe/);
 
     const windows = [
         ["assets/js/main.js", 'bindWindowResizeHandles(document, "main")'],

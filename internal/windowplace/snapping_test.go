@@ -40,6 +40,18 @@ func TestSnapMoveIgnoresDistantOrNonOverlappingWindows(t *testing.T) {
 	}
 }
 
+func TestSnapMoveWithTopInsetPlacesTitleAtWorkAreaAndClampsIt(t *testing.T) {
+	work := Rect{X: 0, Y: 0, Width: 1920, Height: 1040}
+	near := SnapMoveWithTopInset(Rect{X: 400, Y: 2, Width: 320, Height: 260}, work, nil, 12, 6)
+	if near.Rect.Y != -6 || near.ScreenEdge&SnapEdgeTop == 0 {
+		t.Fatalf("top inset snap = %+v", near)
+	}
+	over := SnapMoveWithTopInset(Rect{X: 400, Y: -40, Width: 320, Height: 260}, work, nil, 12, 6)
+	if over.Rect.Y != -6 || over.ScreenEdge&SnapEdgeTop == 0 {
+		t.Fatalf("top inset clamp = %+v", over)
+	}
+}
+
 func TestSnapEdgePrimaryPrefersHorizontalRevealTabs(t *testing.T) {
 	edge := SnapEdgeLeft | SnapEdgeTop
 	if got := edge.Primary(); got != SnapEdgeLeft {

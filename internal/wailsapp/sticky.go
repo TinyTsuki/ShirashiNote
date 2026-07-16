@@ -127,7 +127,6 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 			},
 		})
 		if hwnd := windowNativeRootHandle(win); hwnd != 0 {
-			platform.SyncFramelessWindowDecorations(hwnd)
 			platform.InstallClickActivateSubclass(hwnd)
 		}
 		win.OnWindowEvent(events.Common.WindowDidMove, func(_ *application.WindowEvent) {
@@ -144,6 +143,10 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 	} else {
 		win.SetTitle(stickyWindowTitle(todo.Title))
 		win.ExecJS(`window.dispatchEvent(new Event('shirashi-todos-change'))`)
+	}
+	if hwnd := windowNativeRootHandle(win); hwnd != 0 {
+		_ = platform.ApplyFloatingPopupWindow(hwnd)
+		platform.SyncFramelessWindowDecorations(hwnd)
 	}
 	win.SetBounds(bounds)
 	win.Show()

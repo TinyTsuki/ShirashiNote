@@ -36,6 +36,15 @@ func (edge SnapEdge) Primary() SnapEdge {
 
 // SnapMove 吸附窗口位置，不改变窗口大小。屏幕边缘和中心线优先参与，其他窗口只在垂直或水平范围相交时参与。
 func SnapMove(current, work Rect, targets []Rect, threshold int) SnapResult {
+	return snapMove(current, work, targets, threshold, 0, false)
+}
+
+// SnapMoveWithTopInset 允许模拟标题栏之前的透明区域越过屏幕顶部，并确保标题栏本身不会越界。
+func SnapMoveWithTopInset(current, work Rect, targets []Rect, threshold, topInset int) SnapResult {
+	return snapMove(current, work, targets, threshold, max(0, topInset), true)
+}
+
+func snapMove(current, work Rect, targets []Rect, threshold, topInset int, clampTop bool) SnapResult {
 	result := SnapResult{Rect: current}
 	if threshold <= 0 || current.Width <= 0 || current.Height <= 0 || work.Width <= 0 || work.Height <= 0 {
 		return result
@@ -53,8 +62,10 @@ func SnapMove(current, work Rect, targets []Rect, threshold int) SnapResult {
 		result.ScreenEdge &^= SnapEdgeLeft | SnapEdgeRight
 		result.ScreenEdge |= edge
 	}
+	topBoundary := work.Y - topInset
+	verticalAvailable := work.Height + topInset
 	considerY := func(position, distance int, edge SnapEdge) {
-		if distance > threshold || distance >= bestY || !fitsAxis(position, current.Height, work.Y, work.Height) {
+		if distance > threshold || distance >= bestY || !fitsAxis(position, current.Height, topBoundary, verticalAvailable) {
 			return
 		}
 		bestY = distance
@@ -70,7 +81,7 @@ func SnapMove(current, work Rect, targets []Rect, threshold int) SnapResult {
 	considerX(workRight-current.Width, abs(current.X+current.Width-workRight), SnapEdgeRight)
 	centerX := work.X + (work.Width-current.Width)/2
 	considerX(centerX, abs(current.X-centerX), SnapEdgeNone)
-	considerY(work.Y, abs(current.Y-work.Y), SnapEdgeTop)
+	considerY(topBoundary, abs(current.Y-topBoundary), SnapEdgeTop)
 	considerY(workBottom-current.Height, abs(current.Y+current.Height-workBottom), SnapEdgeBottom)
 	centerY := work.Y + (work.Height-current.Height)/2
 	considerY(centerY, abs(current.Y-centerY), SnapEdgeNone)
@@ -91,6 +102,12 @@ func SnapMove(current, work Rect, targets []Rect, threshold int) SnapResult {
 				considerY(position, abs(current.Y-position), SnapEdgeNone)
 			}
 		}
+	}
+	if clampTop && result.Rect.Y < topBoundary {
+		result.Rect.Y = topBoundary
+		result.SnappedY = true
+		result.ScreenEdge &^= SnapEdgeBottom
+		result.ScreenEdge |= SnapEdgeTop
 	}
 
 	return result
