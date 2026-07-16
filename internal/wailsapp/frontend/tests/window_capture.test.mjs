@@ -59,6 +59,16 @@ test("sticky uses the shared standalone simulated-window surface", async () => {
     assert.match(css, /\.sticky-page \.sticky-window\s*\{[^}]*border-radius:\s*12px[^}]*box-shadow:/s);
 });
 
+test("confirm uses the shared standalone simulated-window surface and shadow", async () => {
+    const html = await readFile(new URL("confirm.html", distURL), "utf8");
+    const source = await readFile(new URL("assets/js/confirm.js", distURL), "utf8");
+    const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
+    assert.match(html, /<body class="standalone-page confirm-window-page">/);
+    assert.match(source, /class="window editor-window confirm-dialog confirm-window-card window-capture-target/);
+    assert.match(css, /\.confirm-window-page\s*\{[^}]*padding:\s*12px/s);
+    assert.match(css, /\.confirm-window-page \.confirm-dialog\.confirm-window-card,[\s\S]*?border-radius:\s*12px;[\s\S]*?box-shadow:\s*0 1px 2px rgba\(24, 24, 27, 0\.05\), 0 3px 8px rgba\(24, 24, 27, 0\.09\)/s);
+});
+
 test("compact settings keep range values beside their sliders", async () => {
     const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
     assert.match(css, /@media \(max-width: 560px\)[\s\S]*?\.range-line\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 46px/s);

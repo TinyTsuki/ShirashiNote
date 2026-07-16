@@ -7,6 +7,10 @@
     "vendor": "node scripts/vendor-markdown-it.mjs"
   },
   "dependencies": {
+    "highlight.js": "11.11.1",
     "markdown-it": "14.3.0"
+  },
+  "devDependencies": {
+    "@highlightjs/cdn-assets": "11.11.1"
   }
 }

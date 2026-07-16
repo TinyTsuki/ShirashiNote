@@ -123,6 +123,19 @@ func invokeWindowAsync(label string, fn func()) {
 	})
 }
 
+// revealWindow 始终先走 Wails 的显示路径，再补充原生显示/激活。
+// NativeWindow 在 Win10 的 WebView 刚创建或恢复时可能短暂不可用，不能因此跳过 Show。
+func revealWindow(show, focus func(), nativeHandle func() uintptr, activate bool) {
+	show()
+	if hwnd := nativeHandle(); hwnd != 0 {
+		platform.ShowWindow(hwnd)
+		if activate {
+			platform.ActivateWindow(hwnd)
+		}
+	}
+	focus()
+}
+
 // TodoInput 是前端传入的待办表单（时间字段为浏览器侧字符串，经解析后写入 model.Todo）。
 type TodoInput struct {
 	ID                 int64
@@ -689,7 +702,7 @@ func (a *App) OpenSettings() {
 		invokeWindowAsync("OpenSettings", func() {
 			a.traceWindowOp("OpenSettingsDirect", func() {
 				a.traceLogf("OpenSettings", "stage=direct entered")
-				openSingletonWindow("settings", "设置", "/settings.html", 520, 520)
+				openSingletonWindow("settings", loc.T("settings.title"), "/settings.html", 520, 520)
 				a.traceLogf("OpenSettings", "stage=direct done")
 			})
 		})
@@ -1153,15 +1166,10 @@ func (a *App) OpenMain() {
 			a.traceWindowOp("OpenMainInvoke", func() {
 				a.traceLogf("OpenMain", "stage=invoke entered")
 				if win, ok := application.Get().Window.GetByName("main"); ok {
-					hwnd := windowNativeRootHandle(win)
-					if hwnd == 0 {
-						a.traceLogf("OpenMain", "stage=window not ready")
-						return
-					}
-					win.SetIgnoreMouseEvents(false)
-					win.Show()
-					platform.ShowWindow(hwnd)
-					win.Focus()
+					revealWindow(func() {
+						win.SetIgnoreMouseEvents(false)
+						win.Show()
+					}, win.Focus, func() uintptr { return windowNativeRootHandle(win) }, true)
 				}
 				a.traceLogf("OpenMain", "stage=invoke done")
 			})
@@ -1176,16 +1184,10 @@ func (a *App) OpenMainTodo(id int64) {
 			a.traceWindowOp("OpenMainTodoInvoke", func() {
 				a.traceLogf("OpenMainTodo", "stage=invoke entered id=%d", id)
 				if win, ok := application.Get().Window.GetByName("main"); ok {
-					hwnd := windowNativeRootHandle(win)
-					if hwnd == 0 {
-						a.traceLogf("OpenMainTodo", "stage=window not ready id=%d", id)
-						return
-					}
-					win.SetIgnoreMouseEvents(false)
-					win.Show()
-					platform.ShowWindow(hwnd)
-					platform.ActivateWindow(hwnd)
-					win.Focus()
+					revealWindow(func() {
+						win.SetIgnoreMouseEvents(false)
+						win.Show()
+					}, win.Focus, func() uintptr { return windowNativeRootHandle(win) }, true)
 					if id > 0 {
 						win.ExecJS(fmt.Sprintf(`window.dispatchEvent(new CustomEvent('shirashi-focus-todo',{detail:{id:%d}}))`, id))
 					}
@@ -1203,15 +1205,10 @@ func (a *App) ActivateWindow(name string) {
 			a.traceWindowOp("ActivateWindowInvoke", func() {
 				a.traceLogf("ActivateWindow", "stage=invoke entered name=%q", name)
 				if win, ok := application.Get().Window.GetByName(name); ok {
-					hwnd := windowNativeRootHandle(win)
-					if hwnd == 0 {
-						a.traceLogf("ActivateWindow", "stage=window not ready name=%q", name)
-						return
-					}
-					win.SetIgnoreMouseEvents(false)
-					win.Show()
-					win.Focus()
-					platform.ActivateWindow(hwnd)
+					revealWindow(func() {
+						win.SetIgnoreMouseEvents(false)
+						win.Show()
+					}, win.Focus, func() uintptr { return windowNativeRootHandle(win) }, true)
 				}
 				a.traceLogf("ActivateWindow", "stage=invoke done name=%q", name)
 			})
@@ -1510,33 +1507,51 @@ func (a *App) installDockSubclass(win application.Window) {
 // openSingletonWindow 按窗口名创建或复用子窗口（taskdock 特殊：不重置 URL，仅刷新 Win32 chrome）。
 func openSingletonWindow(name, title, url string, width, height int) application.Window {
 	app := application.Get()
-	if win, ok := app.Window.GetByName(name); ok {
-		hwnd := windowNativeRootHandle(win)
-		if hwnd == 0 {
-			return win
-		}
+	win, ok := app.Window.GetByName(name)
+	if !ok {
+		win = createSingletonWindow(app, name, title, url, width, height)
+	} else {
 		if name != "taskdock" {
 			if singletonWindowURL(name) != url {
 				win.SetURL(url)
 				rememberSingletonWindowURL(name, url)
+			} else if name == "settings" {
+				win.ExecJS(`window.dispatchEvent(new Event('shirashi-reload-settings'))`)
 			} else if name == "editor" || name == "recurring-editor" {
 				win.ExecJS(`window.dispatchEvent(new Event('shirashi-reload-editor'))`)
 			}
 		}
-		if name == "taskdock" {
+	}
+	hwnd := windowNativeRootHandle(win)
+	if name == "taskdock" {
+		if hwnd != 0 {
 			_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
 			platform.ClearWindowRegion(hwnd)
-		} else {
-			placeOwnedWindow(app, win, placementCenter)
-		}
-		win.Show()
-		if name != "taskdock" {
-			win.Focus()
-			applySimulatedWindowFrame(win, true)
-			platform.InstallClickActivateSubclass(hwnd)
 		}
 		return win
 	}
+	placeOwnedWindow(app, win, placementCenter)
+	revealWindow(func() { win.Show() }, win.Focus, func() uintptr { return windowNativeRootHandle(win) }, true)
+	applySimulatedWindowFrame(win, true)
+	if hwnd = windowNativeRootHandle(win); hwnd != 0 {
+		platform.InstallClickActivateSubclass(hwnd)
+	}
+	return win
+}
+
+// prewarmSingletonWindow 只创建隐藏 WebView，不改变窗口可见性。
+// Win10 上 WebView2 首次创建成本明显高于复用，预热可让编辑器和设置首次点击直接显示。
+func prewarmSingletonWindow(app *application.App, name, title, url string, width, height int) {
+	if app == nil {
+		return
+	}
+	if _, ok := app.Window.GetByName(name); ok {
+		return
+	}
+	createSingletonWindow(app, name, title, url, width, height)
+}
+
+func createSingletonWindow(app *application.App, name, title, url string, width, height int) application.Window {
 	minWidth := width
 	minHeight := 420
 	if name == "taskdock" {
@@ -1581,12 +1596,6 @@ func openSingletonWindow(name, title, url string, width, height int) application
 		_ = platform.ApplyDockBorderlessTransparent(hwnd, nil)
 		platform.ClearWindowRegion(hwnd)
 	}
-	if name != "taskdock" {
-		placeOwnedWindow(app, win, placementCenter)
-		win.Show()
-		win.Focus()
-		applySimulatedWindowFrame(win, true)
-	}
 	return win
 }
 
@@ -1612,7 +1621,11 @@ func (a *App) ShowConfirm(p ConfirmParams) (bool, error) {
 	id := a.confirmSeq.Add(1)
 	slot := &confirmSlot{id: id, payload: p, ch: make(chan bool, 1)}
 	a.registerConfirm(slot)
-	a.openConfirmWindow(slot)
+	invokeWindowAsync("openConfirmWindow", func() {
+		if a.confirmIsActive(slot.id) {
+			a.openConfirmWindow(slot)
+		}
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()

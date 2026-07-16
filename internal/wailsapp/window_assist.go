@@ -374,7 +374,7 @@ func hiddenEdgeBounds(full application.Rect, work windowplace.Rect, edge windowp
 	return hidden
 }
 
-// RevealEdgeWindow 供边缘标签主动呼出窗口；后台也会通过光标轮询自动触发。
+// RevealEdgeWindow 供边缘标签点击后主动呼出窗口。
 func (a *App) RevealEdgeWindow(name string) {
 	if !validAssistedWindowName(name) {
 		return
@@ -433,33 +433,9 @@ func (a *App) dispatchWindowAssistState(win application.Window, hidden bool, edg
 }
 
 func (a *App) runWindowAssistHoverLoop(ctx context.Context) {
-	ticker := time.NewTicker(120 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			a.assistMu.Lock()
-			names := make([]string, 0, len(a.assistWindows))
-			for name, state := range a.assistWindows {
-				if state.hidden {
-					names = append(names, name)
-				}
-			}
-			a.assistMu.Unlock()
-			if len(names) == 0 {
-				continue
-			}
-			invokeWindowAsync("EdgeWindowHover", func() {
-				for _, name := range names {
-					if win, ok := application.Get().Window.GetByName(name); ok && platform.CursorInsideNativeWindow(windowNativeRootHandle(win)) {
-						a.revealEdgeWindow(name)
-					}
-				}
-			})
-		}
-	}
+	// 收起后的原生窗口仍是一条窄矩形，不能用整条矩形的 hover 作为呼出条件。
+	// 胶囊自身的探头反馈由 CSS :hover 完成，只有点击胶囊才由前端调用 RevealEdgeWindow。
+	<-ctx.Done()
 }
 
 func (a *App) assistedWindowBounds(name string, actual application.Rect) application.Rect {

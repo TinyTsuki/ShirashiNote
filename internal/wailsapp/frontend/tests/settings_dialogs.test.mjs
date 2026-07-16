@@ -69,3 +69,13 @@ test("main close choice reuses the confirm card styling and keeps decoration awa
     assert.match(css, /radial-gradient\(circle at calc\(100% - 78px\) 48px/);
     assert.doesNotMatch(css, /radial-gradient\(circle at calc\(100% - 28px\) 26px/);
 });
+
+test("prewarmed settings reload their persisted state before reuse", async () => {
+    const [app, settings] = await Promise.all([
+        readFile(new URL("../../app.go", import.meta.url), "utf8"),
+        readFile(new URL("../dist/assets/js/settings.js", import.meta.url), "utf8"),
+    ]);
+    assert.match(app, /name == "settings"[\s\S]*?shirashi-reload-settings/);
+    assert.match(settings, /addEventListener\("shirashi-reload-settings"[\s\S]*?reloadSettingsViewState/);
+    assert.match(settings, /async function reloadSettingsViewState[\s\S]*?callWithTimeout\("SettingsViewState", 5000\)/);
+});

@@ -9,4 +9,6 @@ await mkdir(target, {recursive: true});
 await Promise.all([
     copyFile(resolve(root, "node_modules/markdown-it/dist/markdown-it.min.js"), resolve(target, "markdown-it.min.js")),
     copyFile(resolve(root, "node_modules/markdown-it/LICENSE"), resolve(target, "markdown-it.LICENSE.txt")),
+    copyFile(resolve(root, "node_modules/@highlightjs/cdn-assets/highlight.min.js"), resolve(target, "highlight.min.js")),
+    copyFile(resolve(root, "node_modules/@highlightjs/cdn-assets/LICENSE"), resolve(target, "highlight.LICENSE.txt")),
 ]);

@@ -76,3 +76,20 @@ test("dock title fill follows the inset window corners", async () => {
     assert.match(css, /\.dock-window:not\(\.folded\) > \.dock-title\s*\{[^}]*border-radius:\s*var\(--dock-inner-radius\) var\(--dock-inner-radius\) 0 0/s);
     assert.match(css, /\.dock-root\.dock-folded \.dock-window\.folded \.dock-title\s*\{[^}]*border-radius:\s*var\(--dock-inner-radius, 6px\)/s);
 });
+
+test("dock card content backgrounds follow overlay opacity", async () => {
+    const [css, dock] = await Promise.all([readFile(cssURL, "utf8"), readFile(dockURL, "utf8")]);
+    assert.match(dock, /--dock-content-fill-pct:\$\{contentFillPct\}/);
+    assert.match(dock, /--dock-content-strong-fill-pct:\$\{contentStrongFillPct\}/);
+    assert.match(css, /\.dock-window \.markdown-block pre,[\s\S]*?var\(--dock-content-fill-pct/s);
+    assert.match(css, /\.dock-window \.todo-badge\.repeat\s*\{[^}]*var\(--dock-content-fill-pct/s);
+    assert.match(css, /\.dock-window \.markdown-inline mark,[\s\S]*?var\(--dock-content-strong-fill-pct/s);
+    assert.match(css, /\.dock-window \.markdown-block pre code\s*\{[^}]*background:\s*transparent/s);
+});
+
+test("main cards keep full-card drag behavior without showing a full-card grab cursor", async () => {
+    const [css, main] = await Promise.all([readFile(cssURL, "utf8"), readFile(mainURL, "utf8")]);
+    assert.match(main, /class="todo-card todo-parent[^"]*"[^>]*draggable="true"/);
+    assert.match(css, /\.main-window \.todo-card\[draggable="true"\]\s*\{[^}]*cursor:\s*default/s);
+    assert.match(css, /\.main-window \.todo-card\[draggable="true"\] \.todo-title,[\s\S]*?cursor:\s*grab/s);
+});

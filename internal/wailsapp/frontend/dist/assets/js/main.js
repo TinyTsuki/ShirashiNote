@@ -1726,7 +1726,7 @@ function showTodoDetail(id) {
     <article class="todo-detail-dialog">
       <header>
         <span class="priority-tag ${priority.cls}">${emojiIcon(priority.emoji, 15)} ${priority.label}</span>
-        <button class="icon-only" data-detail-close type="button">${icon("close", 14)}</button>
+        <button class="control-btn close" data-detail-close type="button" title="${t("window.close", "Close")}" aria-label="${t("window.close", "Close")}">${icon("close", 12)}</button>
       </header>
       <h2 class="markdown-inline">${renderMarkdownInline(todo.Title ?? todo.title ?? "")}</h2>
       <div class="todo-detail-dialog-meta">

@@ -1,8 +1,13 @@
 let MarkdownIt = globalThis.markdownit;
 let KaTeX = globalThis.katex;
+let Highlighter = globalThis.hljs;
 
 if (!MarkdownIt && typeof process !== "undefined" && process.versions?.node) {
     MarkdownIt = (await import("markdown-it")).default;
+}
+
+if (!Highlighter && typeof process !== "undefined" && process.versions?.node) {
+    Highlighter = (await import("highlight.js")).default;
 }
 
 if (!MarkdownIt) {
@@ -196,6 +201,19 @@ const renderer = new MarkdownIt({
     html: false,
     linkify: true,
     typographer: false,
+    highlight(source, language) {
+        const requestedLanguage = String(language ?? "").trim().split(/\s+/)[0].toLowerCase();
+        if (!requestedLanguage || !Highlighter?.getLanguage?.(requestedLanguage)) return "";
+        try {
+            const highlighted = Highlighter.highlight(source, {
+                language: requestedLanguage,
+                ignoreIllegals: true,
+            }).value;
+            return `<span class="hljs">${highlighted}</span>`;
+        } catch {
+            return "";
+        }
+    },
 });
 
 renderer.use(markPlugin).use(taskListPlugin).use(safeHtmlPlugin).use(mathPlugin);

@@ -34,7 +34,20 @@ test("renders supported block markdown", () => {
     assert.match(html, /<th>A<\/th>/);
     assert.match(html, /<td>1<\/td>/);
     assert.match(html, /<blockquote>\s*<p>quote<\/p>\s*<\/blockquote>/);
-    assert.match(html, /<pre><code class="language-go">fmt\.Println\(&quot;ok&quot;\)\n<\/code><\/pre>/);
+    assert.match(html, /<pre><code class="language-go"><span class="hljs">/);
+    assert.match(html, /<span class="hljs-string">&quot;ok&quot;<\/span>/);
+});
+
+test("highlights known fenced languages and safely escapes unknown ones", () => {
+    const highlighted = renderMarkdownBlock("```java\npublic class Note { String value = \"ok\"; }\n```");
+    assert.match(highlighted, /class="language-java"/);
+    assert.match(highlighted, /class="hljs"/);
+    assert.match(highlighted, /class="hljs-keyword">public<\/span>/);
+
+    const fallback = renderMarkdownBlock("```unknown-language\n<script>alert(1)<\/script>\n```");
+    assert.match(fallback, /class="language-unknown-language"/);
+    assert.doesNotMatch(fallback, /<script>/i);
+    assert.match(fallback, /&lt;script&gt;/i);
 });
 
 test("renders safe disclosure and common inline html without enabling arbitrary html", () => {

@@ -37,7 +37,7 @@ function render(payload) {
     const okLabel = payload.OkLabel ?? payload.ok_label ?? "OK";
     const cancelLabel = payload.CancelLabel ?? payload.cancel_label ?? "Cancel";
     document.querySelector("#confirmApp").innerHTML = `
-      <article class="confirm-dialog confirm-window-card window-capture-target ${dangerous ? "danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" data-window-capture-target>
+      <section class="window editor-window confirm-dialog confirm-window-card window-capture-target ${dangerous ? "danger" : ""}" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" data-window-capture-target>
         <header class="confirm-dialog-head">
           <span class="confirm-dialog-icon">${icon(dangerous ? "warn" : "checkCircle", 19)}</span>
           <strong id="confirmTitle">${escapeHtml(title)}</strong>
@@ -47,7 +47,7 @@ function render(payload) {
           <button class="confirm-action secondary" data-choice="cancel" type="button">${escapeHtml(cancelLabel)}</button>
           <button class="confirm-action ${okClass}" data-choice="ok" type="button">${icon("check", 14)} ${escapeHtml(okLabel)}</button>
         </footer>
-      </article>
+      </section>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
     document.querySelector("[data-choice='ok']")?.addEventListener("click", () => finish(true));
@@ -63,11 +63,11 @@ function render(payload) {
 function renderError(message) {
     applyStoredTheme();
     document.querySelector("#confirmApp").innerHTML = `
-      <article class="confirm-dialog confirm-window-card window-capture-target" data-window-capture-target>
+      <section class="window editor-window confirm-dialog confirm-window-card window-capture-target" data-window-capture-target>
         <header class="confirm-dialog-head"><span class="confirm-dialog-icon">${icon("warn", 19)}</span><strong>Error</strong></header>
         <p>${escapeHtml(message)}</p>
         <footer class="confirm-dialog-actions"><button class="confirm-action secondary" data-choice="cancel" type="button">OK</button></footer>
-      </article>
+      </section>
   `;
     document.querySelector("[data-choice='cancel']")?.addEventListener("click", () => finish(false));
     bindWindowSurface(`confirm-${confirmId}`);

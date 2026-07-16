@@ -92,13 +92,29 @@ func Run() error {
 		syncMainWindowState(mainWindow)
 		syncSimulatedWindowDecorations(mainWindow)
 	})
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
+		// 透明无边框首窗在部分 Win10/WebView2 组合下不会可靠地执行隐式 Show。
+		// 普通启动明确显示；自动启动仍保持托盘静默。
+		if !autostartLaunch {
+			revealWindow(func() {
+				mainWindow.SetIgnoreMouseEvents(false)
+				mainWindow.Show()
+			}, mainWindow.Focus, func() uintptr { return windowNativeRootHandle(mainWindow) }, false)
+		}
+		// WebView2 的首次建窗成本留在启动空闲阶段，避免首次点击设置/新增待办时等待。
+		time.AfterFunc(120*time.Millisecond, func() {
+			invokeWindowAsync("PrewarmAuxWindows", func() {
+				prewarmSingletonWindow(app, "editor", loc.T("editor.window_title"), "/editor.html", 560, 620)
+				prewarmSingletonWindow(app, "settings", loc.T("settings.title"), "/settings.html", 520, 520)
+			})
+		})
+		time.AfterFunc(350*time.Millisecond, func() {
+			service.RestoreFloatingIfNeeded()
+			service.RestoreTodoStickies()
+		})
+	})
 	setupTray(app, service)
 	setupDockMenu(app)
-	go func() {
-		time.Sleep(350 * time.Millisecond)
-		service.RestoreFloatingIfNeeded()
-		service.RestoreTodoStickies()
-	}()
 	return app.Run()
 }
 

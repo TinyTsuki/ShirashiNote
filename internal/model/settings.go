@@ -131,7 +131,7 @@ func DefaultSettings() Settings {
 		OverlayThroughButtonEnabled: true,
 		WindowSnapEnabled:           true,
 		DockEdgeAutoHideEnabled:     false,
-		StickyEdgeAutoHideEnabled:   false,
+		StickyEdgeAutoHideEnabled:   true,
 		NotifyDesktop:               true,
 		NotifyDialog:                false,
 		LogLevel:                    LogLevelInfo,

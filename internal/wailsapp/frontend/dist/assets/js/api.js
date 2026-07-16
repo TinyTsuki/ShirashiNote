@@ -782,7 +782,7 @@ const mockSettings = {
     OverlayThroughButtonEnabled: true,
     WindowSnapEnabled: true,
     DockEdgeAutoHideEnabled: false,
-    StickyEdgeAutoHideEnabled: false,
+    StickyEdgeAutoHideEnabled: true,
     CloseAction: "ask",
     CloseRemember: false,
 };

@@ -84,12 +84,14 @@ function render() {
     const titleFillPct = `${Math.max(8, Math.min(42, Math.round(alphaPercent * 0.42)))}%`;
     const cardFillPct = `${Math.max(3, Math.min(16, Math.round(alphaPercent * 0.16)))}%`;
     const subFillPct = `${Math.max(0, Math.min(7, Math.round(alphaPercent * 0.07)))}%`;
+    const contentFillPct = `${Math.max(1, Math.min(18, Math.round(alphaPercent * 0.18)))}%`;
+    const contentStrongFillPct = `${Math.max(2, Math.min(36, Math.round(alphaPercent * 0.36)))}%`;
     const lightTranslucent = document.documentElement.dataset.themeMode !== "dark" && alpha < 0.72;
     const readableText = lightTranslucent ? "#f8fafc" : "var(--text)";
     const readableMuted = lightTranslucent ? "rgba(248,250,252,.78)" : "var(--muted)";
     const readableShadow = lightTranslucent && textAlpha > 0.08 ? "0 1px 2px rgba(0,0,0,.55)" : "none";
     document.querySelector("#dockApp").innerHTML = `
-    <section class="dock-window window-capture-target backdrop-${backdropMode} ${folded ? "folded" : ""}" data-window-capture-target style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-button-icon-alpha-pct:${buttonIconAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
+    <section class="dock-window window-capture-target backdrop-${backdropMode} ${folded ? "folded" : ""}" data-window-capture-target style="--dock-alpha:${alpha};--dock-alpha-pct:${alphaPct};--dock-title-fill-pct:${titleFillPct};--dock-card-fill-pct:${cardFillPct};--dock-sub-fill-pct:${subFillPct};--dock-content-fill-pct:${contentFillPct};--dock-content-strong-fill-pct:${contentStrongFillPct};--dock-text-alpha:${textAlpha};--dock-text-alpha-pct:${textAlphaPct};--dock-button-bg-alpha-pct:${buttonBgAlphaPct};--dock-button-icon-alpha-pct:${buttonIconAlphaPct};--dock-blur-px:${blurStrength}px;--dock-readable-text:${readableText};--dock-readable-muted:${readableMuted};--dock-text-shadow:${readableShadow};">
       <header class="dock-title" title="${t("dock.brand", "白芷笺")}">
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>

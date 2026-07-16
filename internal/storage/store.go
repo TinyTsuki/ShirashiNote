@@ -388,6 +388,7 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	overlayListLimitSeen := false
 	dockEdgeAutoHideSeen := false
 	stickyEdgeAutoHideSeen := false
+	legacyEdgeAutoHideSeen := false
 	legacyEdgeAutoHide := false
 	rows, err := s.db.QueryContext(ctx, `SELECT k, v FROM settings`)
 	if err != nil {
@@ -479,6 +480,7 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 		case "window_snap_enabled":
 			out.WindowSnapEnabled = v == "1" || v == "true"
 		case "edge_auto_hide_enabled":
+			legacyEdgeAutoHideSeen = true
 			legacyEdgeAutoHide = v == "1" || v == "true"
 		case "dock_edge_auto_hide_enabled":
 			dockEdgeAutoHideSeen = true
@@ -529,12 +531,12 @@ func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	if !quietHoursKeySeen {
 		out.QuietHoursEnabled = strings.TrimSpace(out.QuietStart) != "" && strings.TrimSpace(out.QuietEnd) != ""
 	}
-	if legacyEdgeAutoHide {
+	if legacyEdgeAutoHideSeen {
 		if !dockEdgeAutoHideSeen {
-			out.DockEdgeAutoHideEnabled = true
+			out.DockEdgeAutoHideEnabled = legacyEdgeAutoHide
 		}
 		if !stickyEdgeAutoHideSeen {
-			out.StickyEdgeAutoHideEnabled = true
+			out.StickyEdgeAutoHideEnabled = legacyEdgeAutoHide
 		}
 	}
 	return out, rows.Err()

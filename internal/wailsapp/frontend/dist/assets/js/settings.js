@@ -26,6 +26,7 @@ let saveState = "saved";
 let rangeSaveTimer = 0;
 let systemNotificationStatus = {state: "checking"};
 let tabScrollPosition = {left: 0, top: 0};
+let settingsLoadSequence = 0;
 installWebErrorReporting("settings");
 installFirstClickBridge("settings");
 
@@ -134,7 +135,7 @@ function windowsTab() {
     const overlayThroughButtonEnabled = Boolean(settingValue(settings, "OverlayThroughButtonEnabled", "overlay_through_button_enabled", true));
     const windowSnapEnabled = Boolean(settingValue(settings, "WindowSnapEnabled", "window_snap_enabled", true));
     const dockEdgeAutoHideEnabled = Boolean(settingValue(settings, "DockEdgeAutoHideEnabled", "dock_edge_auto_hide_enabled", false));
-    const stickyEdgeAutoHideEnabled = Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", false));
+    const stickyEdgeAutoHideEnabled = Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", true));
     const overlayListLimitVal = (() => {
         const v = Math.floor(Number(settings.OverlayListLimit ?? settings.overlay_list_limit ?? 0));
         if (!Number.isFinite(v) || v < 0) return 0;
@@ -426,7 +427,7 @@ function collectFormSettings() {
         : Boolean(settingValue(settings, "DockEdgeAutoHideEnabled", "dock_edge_auto_hide_enabled", false));
     const stickyEdgeAutoHideEnabled = document.querySelector("#stickyEdgeAutoHideEnabled")
         ? Boolean(document.querySelector("#stickyEdgeAutoHideEnabled").checked)
-        : Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", false));
+        : Boolean(settingValue(settings, "StickyEdgeAutoHideEnabled", "sticky_edge_auto_hide_enabled", true));
     return {
         ...settings,
         Autostart: document.querySelector("#autostart") ? Boolean(document.querySelector("#autostart").checked) : Boolean(settingValue(settings, "Autostart", "autostart", false)),
@@ -550,6 +551,23 @@ function escapeHtml(value) {
     }[ch]));
 }
 
+async function reloadSettingsViewState({preserveScroll = false} = {}) {
+    const sequence = ++settingsLoadSequence;
+    try {
+        const state = await callWithTimeout("SettingsViewState", 5000);
+        if (sequence !== settingsLoadSequence) return;
+        settings = state.Settings || {};
+        syncAccessibilityFromSettings(settings);
+        i18n = state.I18N || state.i18n || {};
+        render({preserveScroll});
+        refreshSystemNotificationStatus();
+    } catch {
+        if (sequence !== settingsLoadSequence) return;
+        render({preserveScroll});
+        refreshSystemNotificationStatus();
+    }
+}
+
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 watchThemeChanges((_themeID, reason) => {
     if (shouldRebuildSettingsForAppearanceChange(reason)) render({preserveScroll: true});
@@ -557,14 +575,6 @@ watchThemeChanges((_themeID, reason) => {
 window.addEventListener("focus", () => {
     if (activeTab === "notifications") refreshSystemNotificationStatus();
 });
+window.addEventListener("shirashi-reload-settings", () => reloadSettingsViewState({preserveScroll: true}));
 render();
-callWithTimeout("SettingsViewState", 5000).then((state) => {
-    settings = state.Settings || {};
-    syncAccessibilityFromSettings(settings);
-    i18n = state.I18N || state.i18n || {};
-    render();
-    refreshSystemNotificationStatus();
-}).catch(() => {
-    render();
-    refreshSystemNotificationStatus();
-});
+reloadSettingsViewState();

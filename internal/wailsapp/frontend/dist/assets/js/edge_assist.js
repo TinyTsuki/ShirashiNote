@@ -27,11 +27,11 @@ export function installEdgeAssist(windowName) {
     if (!installed) {
         installed = true;
         window.addEventListener("shirashi-edge-peek", (event) => applyEdgeState(event.detail));
-        document.addEventListener("pointerenter", (event) => {
-            if (event.target.closest?.(".edge-peek-tab") && assistedWindowName) {
-                call("RevealEdgeWindow", assistedWindowName).catch(() => {});
-            }
-        }, true);
+        document.addEventListener("click", (event) => {
+            if (!event.target.closest?.(".edge-peek-tab") || !assistedWindowName) return;
+            event.preventDefault();
+            call("RevealEdgeWindow", assistedWindowName).catch(() => {});
+        });
     }
     call("WindowAssistState", assistedWindowName).then(applyEdgeState).catch(() => {});
 }

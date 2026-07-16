@@ -11,9 +11,11 @@
 /* 便签与任务浮窗收起后，仅保留贴近屏幕边缘的呼出标签。 */
 .edge-peek-tab {
     align-items: center;
-    background: linear-gradient(155deg, color-mix(in srgb, var(--mint) 46%, white), color-mix(in srgb, var(--accent-soft) 58%, #fff6f8));
-    border: 1px solid color-mix(in srgb, var(--accent) 22%, white);
-    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 1px rgba(255, 255, 255, .82);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--mint) 68%, transparent), color-mix(in srgb, #fff6f8 72%, transparent));
+    backdrop-filter: blur(5px) saturate(125%);
+    -webkit-backdrop-filter: blur(5px) saturate(125%);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 14%, transparent), inset 0 1px rgba(255, 255, 255, .54);
     color: var(--accent);
     display: none;
     justify-content: center;
@@ -98,6 +100,7 @@ html.edge-peek-active .window-capture-target {
     border-color: transparent !important;
     box-shadow: none !important;
     filter: none !important;
+    overflow: hidden !important;
 }
 
 html.edge-peek-active .window-capture-target > :not(.edge-peek-tab) {
@@ -112,50 +115,50 @@ html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab,
 html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab {
     height: 52px;
     top: calc(50% - 26px);
-    width: 24px;
+    width: 30px;
 }
 
 html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab {
     border-radius: 0 12px 12px 0;
-    right: 0;
+    right: 9px;
 }
 
 html.edge-peek-active[data-edge-peek="left"] .edge-peek-tab:hover {
-    transform: translateX(2px);
+    transform: translateX(7px);
 }
 
 html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab {
     border-radius: 12px 0 0 12px;
-    left: 0;
+    left: 9px;
 }
 
 html.edge-peek-active[data-edge-peek="right"] .edge-peek-tab:hover {
-    transform: translateX(-2px);
+    transform: translateX(-7px);
 }
 
 html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab,
 html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab {
-    height: 24px;
+    height: 30px;
     left: calc(50% - 26px);
     width: 52px;
 }
 
 html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab {
     border-radius: 0 0 12px 12px;
-    bottom: 0;
+    bottom: 9px;
 }
 
 html.edge-peek-active[data-edge-peek="top"] .edge-peek-tab:hover {
-    transform: translateY(2px);
+    transform: translateY(7px);
 }
 
 html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab {
     border-radius: 12px 12px 0 0;
-    top: 0;
+    top: 9px;
 }
 
 html.edge-peek-active[data-edge-peek="bottom"] .edge-peek-tab:hover {
-    transform: translateY(-2px);
+    transform: translateY(-7px);
 }
 
 :root {
@@ -1588,11 +1591,12 @@ section.window-capture-target {
     box-shadow: 0 20px 55px rgba(24, 24, 27, 0.22);
     box-sizing: border-box;
     color: var(--text);
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     max-height: min(520px, 86vh);
     max-width: 520px;
-    overflow: auto;
+    overflow: hidden;
     padding: 18px;
     width: min(520px, 100%);
 }
@@ -1601,16 +1605,18 @@ section.window-capture-target {
 .todo-detail-dialog footer {
     align-items: center;
     display: flex;
+    flex: 0 0 auto;
     justify-content: space-between;
 }
 
-.todo-detail-dialog .icon-only {
+.todo-detail-dialog .control-btn {
     flex: 0 0 auto;
-    height: 30px;
-    width: 30px;
+    height: 28px;
+    width: 28px;
 }
 
 .todo-detail-dialog h2 {
+    flex: 0 0 auto;
     font-size: calc(18px * var(--content-font-scale, 1));
     line-height: 1.35;
     margin: 0;
@@ -1629,6 +1635,7 @@ section.window-capture-target {
 .todo-detail-dialog-meta {
     color: var(--muted);
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     font-size: calc(12px * var(--content-font-scale, 1));
     gap: 6px;
@@ -2987,7 +2994,13 @@ section.window-capture-target {
     gap: 12px;
     min-height: 146px;
     min-width: 0;
+    overflow: hidden;
     padding: 16px;
+}
+
+.editor-markdown-preview > .markdown-block {
+    max-width: 100%;
+    min-width: 0;
 }
 
 .editor-markdown-preview > h2 {
@@ -2998,6 +3011,8 @@ section.window-capture-target {
 
 .markdown-inline,
 .markdown-block {
+    max-width: 100%;
+    min-width: 0;
     overflow-wrap: anywhere;
 }
 
@@ -3217,14 +3232,75 @@ section.window-capture-target {
     background: color-mix(in srgb, var(--text) 7%, var(--panel));
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
+    max-width: 100%;
     overflow-x: auto;
     padding: 10px;
     white-space: pre;
+    width: 100%;
 }
 
 .markdown-block pre code {
     background: transparent;
+    display: block;
+    min-width: max-content;
     padding: 0;
+}
+
+.markdown-block pre .hljs {
+    color: var(--text);
+}
+
+.markdown-block pre .hljs-comment,
+.markdown-block pre .hljs-quote {
+    color: color-mix(in srgb, var(--muted) 88%, var(--text));
+    font-style: italic;
+}
+
+.markdown-block pre .hljs-keyword,
+.markdown-block pre .hljs-selector-tag,
+.markdown-block pre .hljs-literal,
+.markdown-block pre .hljs-section,
+.markdown-block pre .hljs-link {
+    color: color-mix(in srgb, var(--urgent) 82%, var(--text));
+    font-weight: 700;
+}
+
+.markdown-block pre .hljs-string,
+.markdown-block pre .hljs-title,
+.markdown-block pre .hljs-name,
+.markdown-block pre .hljs-type,
+.markdown-block pre .hljs-attribute,
+.markdown-block pre .hljs-symbol,
+.markdown-block pre .hljs-bullet,
+.markdown-block pre .hljs-addition {
+    color: color-mix(in srgb, var(--accent) 82%, var(--text));
+}
+
+.markdown-block pre .hljs-number,
+.markdown-block pre .hljs-regexp,
+.markdown-block pre .hljs-variable,
+.markdown-block pre .hljs-template-variable,
+.markdown-block pre .hljs-selector-class,
+.markdown-block pre .hljs-selector-id {
+    color: color-mix(in srgb, #d97706 72%, var(--text));
+}
+
+.markdown-block pre .hljs-built_in,
+.markdown-block pre .hljs-meta,
+.markdown-block pre .hljs-doctag {
+    color: color-mix(in srgb, #8b5cf6 68%, var(--text));
+}
+
+.markdown-block pre .hljs-deletion {
+    color: var(--urgent);
+}
+
+.markdown-block pre .hljs-emphasis {
+    font-style: italic;
+}
+
+.markdown-block pre .hljs-strong {
+    font-weight: 800;
 }
 
 .markdown-compact p,
@@ -3241,7 +3317,11 @@ section.window-capture-target {
     margin-bottom: 3px;
 }
 
-.main-window .todo-card[draggable="true"],
+.main-window .todo-card[draggable="true"] {
+    cursor: default;
+}
+
+.main-window .todo-card[draggable="true"] .todo-title,
 .main-window .todo-sub-row[draggable="true"] {
     cursor: grab;
 }
@@ -3767,8 +3847,11 @@ html.sticky-root body,
 
 .todo-detail-preview {
     color: var(--text);
+    flex: 1 1 auto;
     font-size: calc(13px * var(--content-font-scale, 1));
     line-height: 1.7;
+    min-height: 0;
+    overflow: auto;
 }
 
 .quick-tools {
@@ -4930,7 +5013,11 @@ select {
 .editor-scroll,
 .sticky-content,
 .settings-tabs,
-.settings-tab-panel {
+.settings-tab-panel,
+.todo-detail-preview,
+.markdown-block pre,
+.markdown-table-wrap,
+.markdown-math-block {
     scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 20%, transparent) transparent;
     scrollbar-width: thin;
 }
@@ -4941,7 +5028,11 @@ select {
 .editor-scroll:hover,
 .sticky-content:hover,
 .settings-tabs:hover,
-.settings-tab-panel:hover {
+.settings-tab-panel:hover,
+.todo-detail-preview:hover,
+.markdown-block pre:hover,
+.markdown-table-wrap:hover,
+.markdown-math-block:hover {
     scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 70%, transparent) transparent;
 }
 
@@ -4951,7 +5042,11 @@ select {
 .editor-scroll::-webkit-scrollbar,
 .sticky-content::-webkit-scrollbar,
 .settings-tabs::-webkit-scrollbar,
-.settings-tab-panel::-webkit-scrollbar {
+.settings-tab-panel::-webkit-scrollbar,
+.todo-detail-preview::-webkit-scrollbar,
+.markdown-block pre::-webkit-scrollbar,
+.markdown-table-wrap::-webkit-scrollbar,
+.markdown-math-block::-webkit-scrollbar {
     height: 6px;
     width: 6px;
 }
@@ -4962,7 +5057,11 @@ select {
 .editor-scroll:hover::-webkit-scrollbar,
 .sticky-content:hover::-webkit-scrollbar,
 .settings-tabs:hover::-webkit-scrollbar,
-.settings-tab-panel:hover::-webkit-scrollbar {
+.settings-tab-panel:hover::-webkit-scrollbar,
+.todo-detail-preview:hover::-webkit-scrollbar,
+.markdown-block pre:hover::-webkit-scrollbar,
+.markdown-table-wrap:hover::-webkit-scrollbar,
+.markdown-math-block:hover::-webkit-scrollbar {
     height: 6px;
     width: 6px;
 }
@@ -4983,7 +5082,11 @@ select {
 .editor-scroll::-webkit-scrollbar-track,
 .sticky-content::-webkit-scrollbar-track,
 .settings-tabs::-webkit-scrollbar-track,
-.settings-tab-panel::-webkit-scrollbar-track {
+.settings-tab-panel::-webkit-scrollbar-track,
+.todo-detail-preview::-webkit-scrollbar-track,
+.markdown-block pre::-webkit-scrollbar-track,
+.markdown-table-wrap::-webkit-scrollbar-track,
+.markdown-math-block::-webkit-scrollbar-track {
     background: transparent;
 }
 
@@ -4993,7 +5096,11 @@ select {
 .editor-scroll::-webkit-scrollbar-thumb,
 .sticky-content::-webkit-scrollbar-thumb,
 .settings-tabs::-webkit-scrollbar-thumb,
-.settings-tab-panel::-webkit-scrollbar-thumb {
+.settings-tab-panel::-webkit-scrollbar-thumb,
+.todo-detail-preview::-webkit-scrollbar-thumb,
+.markdown-block pre::-webkit-scrollbar-thumb,
+.markdown-table-wrap::-webkit-scrollbar-thumb,
+.markdown-math-block::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--scroll, var(--accent)) 20%, transparent);
     background-clip: content-box;
     border: 2px solid transparent;
@@ -5006,7 +5113,11 @@ select {
 .editor-scroll:hover::-webkit-scrollbar-thumb,
 .sticky-content:hover::-webkit-scrollbar-thumb,
 .settings-tabs:hover::-webkit-scrollbar-thumb,
-.settings-tab-panel:hover::-webkit-scrollbar-thumb {
+.settings-tab-panel:hover::-webkit-scrollbar-thumb,
+.todo-detail-preview:hover::-webkit-scrollbar-thumb,
+.markdown-block pre:hover::-webkit-scrollbar-thumb,
+.markdown-table-wrap:hover::-webkit-scrollbar-thumb,
+.markdown-math-block:hover::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--scroll, var(--accent)) 70%, transparent);
     background-clip: content-box;
 }
@@ -5311,7 +5422,7 @@ html.reminder-root body.reminder-window-page {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 10px;
+    padding: 12px;
 }
 
 .confirm-window-page .confirm-dialog.confirm-window-card,
@@ -5320,8 +5431,8 @@ html.reminder-root body.reminder-window-page {
         radial-gradient(circle at calc(100% - 78px) 48px, color-mix(in srgb, var(--accent) 9%, transparent) 0 22px, transparent 23px),
         linear-gradient(145deg, color-mix(in srgb, var(--card, var(--bg)) 96%, var(--accent) 4%), var(--card, var(--bg)));
     border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--card-border, var(--line)));
-    border-radius: 16px;
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 8px 24px rgba(24, 24, 27, 0.12);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 3px 8px rgba(24, 24, 27, 0.09);
     box-sizing: border-box;
     display: flex;
     flex: 1;
@@ -6129,6 +6240,53 @@ button.deadline {
 .dock-list .todo-card {
     background: color-mix(in srgb, var(--card, #fff) var(--dock-card-fill-pct, 12%), transparent);
     border-color: color-mix(in srgb, var(--card-border, var(--line)) 88%, transparent);
+}
+
+/* 卡片内部的 Markdown 与标签也必须服从浮窗不透明度，避免低透明度时留下实色块。 */
+.dock-window .todo-pill,
+.dock-window .todo-badge,
+.dock-window .markdown-inline code,
+.dock-window .markdown-block code,
+.dock-window .markdown-details,
+.dock-window .markdown-math-block,
+.dock-window .markdown-block pre,
+.dock-window .markdown-table-wrap,
+.dock-window .markdown-inline kbd,
+.dock-window .markdown-block kbd {
+    background: color-mix(in srgb, var(--accent) var(--dock-content-fill-pct, 14%), transparent);
+    border-color: color-mix(in srgb, var(--accent) var(--dock-content-fill-pct, 14%), transparent);
+}
+
+.dock-window .todo-badge.repeat {
+    background: color-mix(in srgb, #6366f1 var(--dock-content-fill-pct, 14%), transparent);
+    border-color: color-mix(in srgb, #6366f1 var(--dock-content-fill-pct, 14%), transparent);
+}
+
+.dock-window .todo-badge.holiday {
+    background: color-mix(in srgb, #f59e0b var(--dock-content-fill-pct, 14%), transparent);
+    border-color: color-mix(in srgb, #f59e0b var(--dock-content-fill-pct, 14%), transparent);
+}
+
+.dock-window .todo-pill.done-pill {
+    background: color-mix(in srgb, var(--success, #22c55e) var(--dock-content-fill-pct, 14%), transparent);
+    border-color: color-mix(in srgb, var(--success, #22c55e) var(--dock-content-fill-pct, 14%), transparent);
+}
+
+.dock-window .markdown-inline mark,
+.dock-window .markdown-block mark {
+    background: color-mix(in srgb, #facc15 var(--dock-content-strong-fill-pct, 30%), transparent);
+}
+
+.dock-window .markdown-block th,
+.dock-window .markdown-block tbody tr:nth-child(even) td,
+.dock-window .markdown-block tbody tr:hover td,
+.dock-window .markdown-details > summary:hover {
+    background: color-mix(in srgb, var(--accent) var(--dock-content-fill-pct, 14%), transparent);
+}
+
+.dock-window .markdown-block pre code {
+    background: transparent;
+    border-color: transparent;
 }
 
 .dock-title,
