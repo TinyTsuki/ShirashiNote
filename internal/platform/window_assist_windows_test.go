@@ -44,20 +44,42 @@ func TestCursorAnchoredMovingRectReleasesMagnetWithoutFeedback(t *testing.T) {
 	}
 }
 
-func TestAddInsetsKeepsAsymmetricTopFrame(t *testing.T) {
-	css := windowplace.Insets{Left: 2, Top: 2, Right: 2, Bottom: 2}
-	frame := windowplace.Insets{Left: 8, Top: 7, Right: 8, Bottom: 8}
-	want := windowplace.Insets{Left: 10, Top: 9, Right: 10, Bottom: 10}
-	if got := addInsets(css, frame); got != want {
-		t.Fatalf("combined insets = %+v, want %+v", got, want)
-	}
-}
-
 func TestPreserveNonZeroInsetsKeepsFrameAtScreenEdge(t *testing.T) {
 	previous := windowplace.Insets{Left: 8, Top: 7, Right: 8, Bottom: 8}
 	current := windowplace.Insets{Left: 8, Top: 0, Right: 8, Bottom: 8}
 	if got := preserveNonZeroInsets(current, previous); got != previous {
 		t.Fatalf("stable frame = %+v, want %+v", got, previous)
+	}
+}
+
+func TestInsetNativeRectUsesReportedSurfaceInsetsOnce(t *testing.T) {
+	outer := NativeWindowRect{Left: 100, Top: 80, Right: 500, Bottom: 380}
+	got, ok := insetNativeRect(outer, windowplace.Insets{Left: 12, Top: 12, Right: 12, Bottom: 12})
+	want := NativeWindowRect{Left: 112, Top: 92, Right: 488, Bottom: 368}
+	if !ok || got != want {
+		t.Fatalf("surface rect = %+v, %v, want %+v, true", got, ok, want)
+	}
+}
+
+func TestShadowAreaFallsOutsideReportedSurface(t *testing.T) {
+	outer := NativeWindowRect{Left: 100, Top: 80, Right: 500, Bottom: 380}
+	insets := windowplace.Insets{Left: 12, Top: 12, Right: 12, Bottom: 12}
+	if !pointOutsideInsetSurface(outer, insets, 106, 140) {
+		t.Fatal("shadow point should pass through")
+	}
+	if pointOutsideInsetSurface(outer, insets, 112, 92) {
+		t.Fatal("visible surface point should remain interactive")
+	}
+}
+
+func TestCursorAtWorkTopPullsVisibleSurfaceToBoundary(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	surface := windowplace.Rect{X: 120, Y: 47, Width: 360, Height: 280}
+	if got := clampSurfaceToCursorTop(surface, work, 40); got.Y != 40 {
+		t.Fatalf("surface top = %d, want 40", got.Y)
+	}
+	if got := clampSurfaceToCursorTop(surface, work, 41); got != surface {
+		t.Fatalf("surface moved before cursor reached boundary: %+v", got)
 	}
 }
 

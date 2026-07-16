@@ -4963,8 +4963,8 @@ select {
 .sticky-content:hover::-webkit-scrollbar,
 .settings-tabs:hover::-webkit-scrollbar,
 .settings-tab-panel:hover::-webkit-scrollbar {
-    height: 11px;
-    width: 11px;
+    height: 6px;
+    width: 6px;
 }
 
 .dock-list::-webkit-scrollbar,
@@ -5031,6 +5031,10 @@ select {
     border-radius: 0;
     box-shadow: none;
     padding: 0;
+}
+
+.scroll-area {
+    scrollbar-gutter: stable;
 }
 
 .titlebar {

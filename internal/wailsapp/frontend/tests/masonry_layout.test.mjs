@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import test from "node:test";
 
 import {computeMasonryLayout, createFrameBatcher} from "../dist/assets/js/masonry_layout.mjs";
@@ -73,4 +74,13 @@ test("cancels a pending animation frame", () => {
 
     assert.deepEqual(cancelled, [17]);
     assert.deepEqual(calls, []);
+});
+
+test("scrollbar and resize layouts do not animate masonry geometry", async () => {
+    const masonry = await readFile(new URL("../dist/assets/js/masonry.js", import.meta.url), "utf8");
+    const css = await readFile(new URL("../dist/assets/css/app.css", import.meta.url), "utf8");
+    assert.match(masonry, /scheduleMasonry\(host, \{\.\.\.options, animate: false\}\)/);
+    assert.match(masonry, /options\.animate === false/);
+    assert.match(css, /\.scroll-area\s*\{[^}]*scrollbar-gutter:\s*stable/s);
+    assert.doesNotMatch(css, /:hover::\-webkit-scrollbar[^}]*width:\s*11px/s);
 });

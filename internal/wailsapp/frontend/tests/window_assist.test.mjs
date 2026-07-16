@@ -65,8 +65,7 @@ test("simulated window surfaces report their real shadow-free insets", async () 
     assert.match(api, /window\.innerWidth - rect\.right/);
     assert.match(api, /window\.innerHeight - rect\.bottom/);
     assert.match(api, /call\("UpdateWindowSurfaceInsets", name, left, top, right, bottom\)/);
-    assert.match(api, /dragSafe\.getBoundingClientRect\(\)\.top - rect\.top/);
-    assert.match(api, /call\("UpdateWindowTitleSafeTop", name, titleSafeTop\)/);
+    assert.doesNotMatch(api, /UpdateWindowTitleSafeTop|titleSafeTop/);
 
     const sticky = await readFile(new URL("assets/js/sticky.js", distURL), "utf8");
     assert.match(sticky, /class="sticky-titlebar" data-window-drag-safe/);
@@ -94,7 +93,6 @@ test("all simulated windows replace the native top constraint after showing", as
     const reminder = await readFile(new URL("../../notifier.go", import.meta.url), "utf8");
     const trayMenu = await readFile(new URL("../../tray_menu.go", import.meta.url), "utf8");
     const dockMenu = await readFile(new URL("../../dock_menu.go", import.meta.url), "utf8");
-    const assist = await readFile(new URL("../../window_assist.go", import.meta.url), "utf8");
     const platform = await readFile(new URL("../../../platform/win_win.go", import.meta.url), "utf8");
     const platformAssist = await readFile(new URL("../../../platform/window_assist_windows.go", import.meta.url), "utf8");
 
@@ -109,9 +107,11 @@ test("all simulated windows replace the native top constraint after showing", as
     assert.match(app, /win\.Show\(\)\s*a\.registerWindowAssist\("taskdock", win\)\s*a\.RefreshWindowHitArea\("taskdock"\)/);
     assert.match(trayMenu, /win\.Show\(\)[\s\S]*?ApplyDockBorderlessTransparent\(hwnd, nil\)/);
     assert.match(dockMenu, /menuWin\.Show\(\)[\s\S]*?ApplyDockBorderlessTransparent\(hwnd, nil\)/);
-    assert.match(assist, /platform\.InstallWindowTopConstraint\(hwnd\)\s*platform\.UpdateWindowTitleSafeTop\(hwnd, top\)/);
     assert.match(platform, /style \|= uintptr\(wsPopup\)/);
-    assert.match(platformAssist, /state\.SetSurfaceInsets\(insets\)/);
+    assert.match(platformAssist, /windowSurfaces\[hwnd\] = insets/);
+    assert.match(platformAssist, /reportedWindowSurfaceInsets\(hwnd\)/);
+    assert.match(platformAssist, /pointOutsideInsetSurface/);
+    assert.doesNotMatch(platformAssist, /titleSafeTop|SetTitleSafeTop/);
 });
 
 test("dock hit testing and click activation keep the magnetic move subclass installed", async () => {

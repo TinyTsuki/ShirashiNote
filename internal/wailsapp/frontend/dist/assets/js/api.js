@@ -135,11 +135,6 @@ function reportWindowSurface(name, root) {
     const right = Math.max(0, Math.round(window.innerWidth - rect.right));
     const bottom = Math.max(0, Math.round(window.innerHeight - rect.bottom));
     call("UpdateWindowSurfaceInsets", name, left, top, right, bottom).catch(() => {});
-    const dragSafe = target.querySelector?.("[data-window-drag-safe]");
-    const titleSafeTop = dragSafe
-        ? Math.max(0, Math.round(dragSafe.getBoundingClientRect().top - rect.top))
-        : 0;
-    call("UpdateWindowTitleSafeTop", name, titleSafeTop).catch(() => {});
 }
 
 function disableRuntimeOuterResize() {
@@ -867,7 +862,7 @@ async function mockCall(fullName, ...args) {
     if (name === "TrayMenuState") return {open: "Open main window", float: "Disable overlay", through: "Enable click-through", quit: "Exit", floatActive: true, throughActive: false};
     if (name === "DockMenuState") return {fold: "Collapse", pin: "Unpin", through: "Enable click-through", close: "Close overlay", showThrough: true, folded: false, pinned: true, throughOn: false};
     if (name === "WindowAssistState") return {Hidden: false, Edge: ""};
-    if (name === "RevealEdgeWindow" || name === "ScheduleEdgeWindowHide" || name === "UpdateWindowSurfaceInsets" || name === "UpdateWindowTitleSafeTop") return null;
+    if (name === "RevealEdgeWindow" || name === "ScheduleEdgeWindowHide" || name === "UpdateWindowSurfaceInsets") return null;
     if (name === "GetTodo") return mockTodos.find((todo) => todo.ID === args[0]);
     if (name === "GetRecurringTask") return mockRecurringTasks.find((item) => item.ID === args[0]);
     if (name === "SetRecurringTaskEnabled") {

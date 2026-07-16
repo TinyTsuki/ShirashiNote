@@ -20,16 +20,12 @@ func ExpandWindowSurfaceInsets(_ uintptr, insets windowplace.Insets) windowplace
 
 type WindowMoveSnapState struct{}
 
-func (s *WindowMoveSnapState) SetEnabled(_ bool)                     {}
-func (s *WindowMoveSnapState) SetTopConstraint(_ bool)               {}
-func (s *WindowMoveSnapState) SetSurfaceInsets(_ windowplace.Insets) {}
-func (s *WindowMoveSnapState) SetTitleSafeTop(_ int)                 {}
-func (s *WindowMoveSnapState) IsMoving() bool                        { return false }
-func (s *WindowMoveSnapState) SetMoveFinished(_ func())              {}
+func (s *WindowMoveSnapState) SetEnabled(_ bool)        {}
+func (s *WindowMoveSnapState) SetTopConstraint(_ bool)  {}
+func (s *WindowMoveSnapState) IsMoving() bool           { return false }
+func (s *WindowMoveSnapState) SetMoveFinished(_ func()) {}
 
 func UpdateWindowSnapSurface(_ uintptr, _ windowplace.Insets) {}
-
-func UpdateWindowTitleSafeTop(_ uintptr, _ int) {}
 
 func InstallWindowTopConstraint(_ uintptr) bool { return false }
 

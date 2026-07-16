@@ -36,7 +36,7 @@ function prefersReducedMotion() {
 }
 
 function animatePosition(item, from, to, options, isNew) {
-    if (prefersReducedMotion() || typeof item.animate !== "function") return;
+    if (options.animate === false || prefersReducedMotion() || typeof item.animate !== "function") return;
     const duration = Math.max(0, Number(options.duration ?? 200));
     if (duration <= 0) return;
 
@@ -185,7 +185,7 @@ export function bindMasonryResize(host, options = {}) {
         const width = Math.round(entries[0]?.contentRect?.width ?? host.clientWidth);
         if (Math.abs(width - lastWidth) < 2) return;
         lastWidth = width;
-        scheduleMasonry(host, options);
+        scheduleMasonry(host, {...options, animate: false});
     });
     observer.observe(host);
     resizeObservers.set(host, observer);
