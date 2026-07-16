@@ -11,20 +11,17 @@ import (
 )
 
 var (
-	user32dock            = sync.OnceValue(func() *syscall.LazyDLL { return syscall.NewLazyDLL("user32.dll") })
-	procGetWindowLongPtrD = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetWindowLongPtrW") })
-	procSetWindowLongPtrD = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetWindowLongPtrW") })
-	procCallWindowProcWD  = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("CallWindowProcW") })
-	procScreenToClientD   = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("ScreenToClient") })
-	procClientToScreenD   = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("ClientToScreen") })
-	procGetClientRectD    = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetClientRect") })
-	procGetWindowD        = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetWindow") })
-	procGetForegroundD    = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetForegroundWindow") })
-	procGetCursorPosD     = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetCursorPos") })
-	procSendInputD        = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SendInput") })
-	procSetForegroundD    = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetForegroundWindow") })
-	procSetActiveD        = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetActiveWindow") })
-	procSetFocusD         = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetFocus") })
+	user32dock          = sync.OnceValue(func() *syscall.LazyDLL { return syscall.NewLazyDLL("user32.dll") })
+	procScreenToClientD = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("ScreenToClient") })
+	procClientToScreenD = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("ClientToScreen") })
+	procGetClientRectD  = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetClientRect") })
+	procGetWindowD      = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetWindow") })
+	procGetForegroundD  = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetForegroundWindow") })
+	procGetCursorPosD   = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("GetCursorPos") })
+	procSendInputD      = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SendInput") })
+	procSetForegroundD  = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetForegroundWindow") })
+	procSetActiveD      = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetActiveWindow") })
+	procSetFocusD       = sync.OnceValue(func() *syscall.LazyProc { return user32dock().NewProc("SetFocus") })
 )
 
 const (
@@ -55,6 +52,7 @@ const (
 	gwChild            = 5
 	gwHwndNext         = 2
 	dockResizeBorderPx = int32(6)
+	dockHitSubclassID  = 0x444F434B
 	inputMouse         = uint32(0)
 	mouseLeftDown      = uint32(0x0002)
 	mouseLeftUp        = uint32(0x0004)
@@ -62,10 +60,7 @@ const (
 	mouseRightUp       = uint32(0x0010)
 )
 
-var gwlpWndProcIndex = int32(-4)
-
 type dockSubclassData struct {
-	oldProc       uintptr
 	state         *OverlayHitState
 	onMiddleUp    func()
 	onOuterChange func(DockOuterRect)
@@ -264,15 +259,16 @@ func replayMouseClick(mouseMsg uintptr) {
 	})
 }
 
-func dockWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
+func dockWndProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr {
 	dockSubclassMu.Lock()
 	data, ok := dockSubclass[hwnd]
 	dockSubclassMu.Unlock()
 	if !ok || data == nil {
-		return 0
+		r, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
+		return r
 	}
 	callNext := func() uintptr {
-		r, _, _ := procCallWindowProcWD().Call(data.oldProc, hwnd, msg, wparam, lparam)
+		r, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
 		return r
 	}
 
@@ -426,24 +422,24 @@ func InstallOverlayHitSubclass(rootHwnd uintptr, st *OverlayHitState, onMiddleUp
 	cb := dockCallback()
 	var installed []uintptr
 	for _, hitHwnd := range targets {
-		old, _, _ := procGetWindowLongPtrD().Call(hitHwnd, uintptr(int64(gwlpWndProcIndex)))
-		if old == 0 {
-			continue
-		}
 		dockSubclassMu.Lock()
 		if _, exists := dockSubclass[hitHwnd]; exists {
 			dockSubclassMu.Unlock()
 			continue
 		}
 		dockSubclass[hitHwnd] = &dockSubclassData{
-			oldProc:       old,
 			state:         st,
 			onMiddleUp:    onMiddleUp,
 			onOuterChange: onOuterChange,
 			rootHwnd:      rootHwnd,
 		}
 		dockSubclassMu.Unlock()
-		procSetWindowLongPtrD().Call(hitHwnd, uintptr(int64(gwlpWndProcIndex)), cb)
+		if ok, _, _ := procSetWindowSubclass.Call(hitHwnd, cb, dockHitSubclassID, 0); ok == 0 {
+			dockSubclassMu.Lock()
+			delete(dockSubclass, hitHwnd)
+			dockSubclassMu.Unlock()
+			continue
+		}
 		installed = append(installed, hitHwnd)
 	}
 	if len(installed) == 0 {
@@ -451,16 +447,10 @@ func InstallOverlayHitSubclass(rootHwnd uintptr, st *OverlayHitState, onMiddleUp
 	}
 	return func() {
 		for _, hitHwnd := range installed {
+			procRemoveWindowSubclass.Call(hitHwnd, cb, dockHitSubclassID)
 			dockSubclassMu.Lock()
-			dat, ok := dockSubclass[hitHwnd]
-			if !ok {
-				dockSubclassMu.Unlock()
-				continue
-			}
-			restore := dat.oldProc
 			delete(dockSubclass, hitHwnd)
 			dockSubclassMu.Unlock()
-			procSetWindowLongPtrD().Call(hitHwnd, uintptr(int64(gwlpWndProcIndex)), restore)
 		}
 	}
 }

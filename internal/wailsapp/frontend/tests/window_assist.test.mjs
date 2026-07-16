@@ -113,3 +113,16 @@ test("all simulated windows replace the native top constraint after showing", as
     assert.match(platform, /style \|= uintptr\(wsPopup\)/);
     assert.match(platformAssist, /state\.SetSurfaceInsets\(insets\)/);
 });
+
+test("dock hit testing and click activation keep the magnetic move subclass installed", async () => {
+    const dock = await readFile(new URL("../../../platform/dock_subclass_windows.go", import.meta.url), "utf8");
+    const activate = await readFile(new URL("../../../platform/click_activate_windows.go", import.meta.url), "utf8");
+    for (const source of [dock, activate]) {
+        assert.match(source, /procSetWindowSubclass\.Call/);
+        assert.match(source, /procDefSubclassProc\.Call/);
+        assert.match(source, /procRemoveWindowSubclass\.Call/);
+        assert.doesNotMatch(source, /SetWindowLongPtr|GWLP_WNDPROC|oldProc/);
+    }
+    assert.match(dock, /dockHitSubclassID/);
+    assert.match(activate, /clickActivateSubclassID/);
+});

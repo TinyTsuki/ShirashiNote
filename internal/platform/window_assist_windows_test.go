@@ -76,6 +76,17 @@ func TestSimulatedPopupStyleRemovesCaptionConstraintAndKeepsRequestedResize(t *t
 	}
 }
 
+func TestWindowSubclassIDsDoNotCollide(t *testing.T) {
+	ids := []uintptr{windowMoveSubclassID, windowSurfaceSubclassID, dockHitSubclassID, clickActivateSubclassID}
+	for i := range ids {
+		for j := i + 1; j < len(ids); j++ {
+			if ids[i] == ids[j] {
+				t.Fatalf("subclass id collision: %#x", ids[i])
+			}
+		}
+	}
+}
+
 func TestWindowMoveSnapFinishedCallbackRunsAfterMovingClears(t *testing.T) {
 	state := &WindowMoveSnapState{}
 	state.moving.Store(true)
