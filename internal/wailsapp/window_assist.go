@@ -88,6 +88,9 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 	}
 	state.nativeSnap.SetEnabled(a.windowSnapEnabled)
 	state.nativeSnap.SetSurfaceInsets(state.insets)
+	state.nativeSnap.SetMoveFinished(func() {
+		invokeWindowAsync("FinishWindowMoveSnap", func() { a.handleWindowAssistMove(name) })
+	})
 	if state.snapUninstall == nil {
 		state.snapUninstall, state.nativeSnapInstalled = platform.InstallWindowMoveSnap(windowNativeRootHandle(win), state.nativeSnap)
 	}
@@ -161,7 +164,7 @@ func (a *App) UpdateWindowSurfaceInsets(name string, left, top, right, bottom in
 				state.nativeSnap.SetSurfaceInsets(insets)
 			}
 			if state.hidden {
-				hiddenBounds = hiddenEdgeBounds(state.full, state.work, state.edge, insets)
+				hiddenBounds = hiddenEdgeBounds(state.full, state.work, state.edge, platform.ExpandWindowSurfaceInsets(hwnd, insets))
 				hiddenEdge = state.edge
 				state.expected = hiddenBounds
 				adjustHidden = true
@@ -229,13 +232,20 @@ func (a *App) handleWindowAssistMove(name string) {
 	insets := state.insets
 	forceSurfaceSnap := state.forceSurfaceSnap
 	nativeSnapInstalled := state.nativeSnapInstalled
+	nativeMoving := state.nativeSnap != nil && state.nativeSnap.IsMoving()
 	state.forceSurfaceSnap = false
 	a.assistMu.Unlock()
+	if nativeMoving {
+		a.updateWindowAssistPlacement(name, current, windowplace.Rect{}, windowplace.SnapEdgeNone)
+		return
+	}
 
 	if !snapEnabled {
 		a.updateWindowAssistPlacement(name, current, windowplace.Rect{}, windowplace.SnapEdgeNone)
 		return
 	}
+	hwnd := windowNativeRootHandle(win)
+	insets = platform.ExpandWindowSurfaceInsets(hwnd, insets)
 	currentOuter := rectFromApplication(current)
 	currentSurface := windowplace.InsetRect(currentOuter, insets)
 	screen := application.ScreenNearestDipPoint(application.Point{X: currentSurface.X + currentSurface.Width/2, Y: currentSurface.Y + currentSurface.Height/2})
@@ -243,7 +253,6 @@ func (a *App) handleWindowAssistMove(name string) {
 		return
 	}
 	work := rectFromApplication(screen.WorkArea)
-	hwnd := windowNativeRootHandle(win)
 	targets := nativeWindowRectsToDIP(platform.VisibleTopLevelWindowRects(hwnd), application.Get().Screen.GetAll())
 	threshold := windowSnapThresholdDIP
 	if platform.SupportsNativeWindowMoveSnap() && nativeSnapInstalled && !forceSurfaceSnap {
@@ -295,6 +304,14 @@ func (a *App) scheduleEdgeWindowHide(name string, delay time.Duration) {
 		a.assistMu.Unlock()
 		return
 	}
+	if state.nativeSnap != nil && state.nativeSnap.IsMoving() {
+		if state.hideTimer != nil {
+			state.hideTimer.Stop()
+			state.hideTimer = nil
+		}
+		a.assistMu.Unlock()
+		return
+	}
 	if state.hideTimer != nil {
 		state.hideTimer.Stop()
 	}
@@ -319,6 +336,11 @@ func (a *App) tryHideEdgeWindow(name string) {
 		a.assistMu.Unlock()
 		return
 	}
+	if state.nativeSnap != nil && state.nativeSnap.IsMoving() {
+		state.hideTimer = nil
+		a.assistMu.Unlock()
+		return
+	}
 	if platform.CursorInsideNativeWindow(hwnd) {
 		a.assistMu.Unlock()
 		a.scheduleEdgeWindowHide(name, 350*time.Millisecond)
@@ -327,7 +349,7 @@ func (a *App) tryHideEdgeWindow(name string) {
 	full := state.full
 	edge := state.edge
 	insets := state.insets
-	hidden := hiddenEdgeBounds(full, state.work, edge, insets)
+	hidden := hiddenEdgeBounds(full, state.work, edge, platform.ExpandWindowSurfaceInsets(hwnd, insets))
 	state.hidden = true
 	state.adjusting = true
 	state.expected = hidden

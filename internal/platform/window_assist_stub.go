@@ -14,10 +14,16 @@ type NativeWindowRect struct {
 func SupportsEdgeWindowAssist() bool     { return false }
 func SupportsNativeWindowMoveSnap() bool { return false }
 
+func ExpandWindowSurfaceInsets(_ uintptr, insets windowplace.Insets) windowplace.Insets {
+	return insets
+}
+
 type WindowMoveSnapState struct{}
 
 func (s *WindowMoveSnapState) SetEnabled(_ bool)                     {}
 func (s *WindowMoveSnapState) SetSurfaceInsets(_ windowplace.Insets) {}
+func (s *WindowMoveSnapState) IsMoving() bool                        { return false }
+func (s *WindowMoveSnapState) SetMoveFinished(_ func())              {}
 
 func UpdateWindowSnapSurface(_ uintptr, _ windowplace.Insets) {}
 
