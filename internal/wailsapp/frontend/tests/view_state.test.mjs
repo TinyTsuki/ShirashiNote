@@ -5,6 +5,7 @@ import {
     detailEditorHeightStyle,
     detailNeedsToggle,
     localDayKey,
+    nestedScrollDisposition,
     normalizeDetailEditorHeight,
     restoreInputFocus,
     restoreScrollTop,
@@ -66,4 +67,10 @@ test("periodic refresh rebuilds only after the local calendar day changes", () =
     assert.equal(localDayKey(before), "2026-07-15");
     assert.equal(shouldRebuildForDay(localDayKey(before), sameDay), false);
     assert.equal(shouldRebuildForDay(localDayKey(before), nextDay), true);
+});
+
+test("nested task scrolling hands wheel input to the outer list at its edges", () => {
+    assert.equal(nestedScrollDisposition({scrollTop: 20, scrollHeight: 200, clientHeight: 80}, 30), "inner");
+    assert.equal(nestedScrollDisposition({scrollTop: 120, scrollHeight: 200, clientHeight: 80}, 30), "outer");
+    assert.equal(nestedScrollDisposition({scrollTop: 0, scrollHeight: 200, clientHeight: 80}, -30), "outer");
 });

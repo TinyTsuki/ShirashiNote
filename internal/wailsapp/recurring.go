@@ -49,6 +49,17 @@ func (a *App) GetRecurringTask(id int64) (model.RecurringTask, error) {
 	return a.store.GetRecurringTask(ctx, id)
 }
 
+// PreviewRecurringTask 返回循环任务后续几次的循环点与生成待办范围。
+func (a *App) PreviewRecurringTask(id int64, limit int) ([]model.RecurringOccurrencePreview, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	item, err := a.store.GetRecurringTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return model.PreviewRecurringOccurrences(item, limit), nil
+}
+
 func (a *App) SaveRecurringTask(input RecurringTaskInput) (model.RecurringTask, error) {
 	item, err := recurringTaskFromInput(input)
 	if err != nil {

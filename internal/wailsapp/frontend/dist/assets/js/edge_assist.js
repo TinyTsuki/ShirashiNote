@@ -4,10 +4,15 @@ import {t} from "./i18n.js";
 let assistedWindowName = "";
 let installed = false;
 let revealMode = "click";
+const EDGE_PEEK_LONG_PRESS_MS = 360;
+let peekPress = null;
+let peekDragActive = false;
+let suppressPeekClickUntil = 0;
+let peekMoveQueued = false;
 
 export function edgePeekMarkup() {
     const label = revealLabel();
-    return `<button class="edge-peek-tab" type="button" aria-label="${label}" title="${label}">
+    return `<button class="edge-peek-tab" data-no-activate="true" type="button" aria-label="${label}" title="${label}">
       <span class="edge-peek-mascot" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false">
           <path class="edge-peek-leaf-back" d="M11.8 10.2C9.2 5.7 5.3 4.4 2.9 5.2c.1 4.1 2.8 7 7.3 7.1"/>
@@ -33,8 +38,13 @@ export function installEdgeAssist(windowName) {
         document.addEventListener("click", (event) => {
             if (!event.target.closest?.(".edge-peek-tab") || !assistedWindowName) return;
             event.preventDefault();
+            if (performance.now() < suppressPeekClickUntil) return;
             call("RevealEdgeWindow", assistedWindowName).catch(() => {});
         });
+        document.addEventListener("pointerdown", beginEdgePeekPress, true);
+        document.addEventListener("pointermove", moveEdgePeekPress, true);
+        document.addEventListener("pointerup", finishEdgePeekPress, true);
+        document.addEventListener("pointercancel", finishEdgePeekPress, true);
         document.addEventListener("pointerover", (event) => {
             if (revealMode !== "hover" || !assistedWindowName) return;
             const tab = event.target.closest?.(".edge-peek-tab");
@@ -44,6 +54,63 @@ export function installEdgeAssist(windowName) {
         window.addEventListener("shirashi-settings-change", refreshEdgeState);
     }
     refreshEdgeState();
+}
+
+function beginEdgePeekPress(event) {
+    const tab = event.target.closest?.(".edge-peek-tab");
+    if (!tab || event.button !== 0 || revealMode !== "click" || !assistedWindowName) return;
+    clearPeekPress();
+    const token = Symbol("edge-peek-press");
+    peekPress = {pointerId: event.pointerId, startX: event.screenX, startY: event.screenY, tab, token, timer: 0};
+    tab.setPointerCapture?.(event.pointerId);
+    peekPress.timer = setTimeout(async () => {
+        if (!peekPress || peekPress.token !== token) return;
+        const started = await call("BeginEdgePeekDrag", assistedWindowName).catch(() => false);
+        if (!started || !peekPress || peekPress.token !== token) return;
+        peekDragActive = true;
+        tab.classList.add("dragging");
+    }, EDGE_PEEK_LONG_PRESS_MS);
+}
+
+function moveEdgePeekPress(event) {
+    if (!peekPress || event.pointerId !== peekPress.pointerId) return;
+    const distance = Math.hypot(event.screenX - peekPress.startX, event.screenY - peekPress.startY);
+    if (!peekDragActive && distance > 8) {
+        clearTimeout(peekPress.timer);
+        peekPress.timer = 0;
+        return;
+    }
+    if (!peekDragActive) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (peekMoveQueued) return;
+    peekMoveQueued = true;
+    requestAnimationFrame(() => {
+        peekMoveQueued = false;
+        if (peekDragActive && assistedWindowName) call("MoveEdgePeekDrag", assistedWindowName).catch(() => {});
+    });
+}
+
+function finishEdgePeekPress(event) {
+    if (!peekPress || event.pointerId !== peekPress.pointerId) return;
+    const tab = peekPress.tab;
+    clearTimeout(peekPress.timer);
+    tab.releasePointerCapture?.(event.pointerId);
+    tab.classList.remove("dragging");
+    peekPress = null;
+    if (!peekDragActive) return;
+    event.preventDefault();
+    event.stopPropagation();
+    peekDragActive = false;
+    suppressPeekClickUntil = performance.now() + 800;
+    call("EndEdgePeekDrag", assistedWindowName).catch(() => {});
+}
+
+function clearPeekPress() {
+    if (!peekPress) return;
+    clearTimeout(peekPress.timer);
+    peekPress.tab?.classList.remove("dragging");
+    peekPress = null;
 }
 
 function applyEdgeState(state) {

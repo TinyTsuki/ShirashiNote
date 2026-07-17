@@ -18,6 +18,7 @@ import (
 const (
 	windowSnapThresholdDIP = 12
 	edgePeekWidthDIP       = 24
+	edgePeekDetachDIP      = 32
 	edgeHideDelay          = 700 * time.Millisecond
 )
 
@@ -34,6 +35,10 @@ type windowAssistState struct {
 	snapUninstall       func()
 	nativeSnapInstalled bool
 	forceSurfaceSnap    bool
+	peekDragging        bool
+	peekDetached        bool
+	peekStartFull       application.Rect
+	peekStartCursor     application.Point
 }
 
 type EdgeWindowState struct {
@@ -479,17 +484,202 @@ func nativeWindowRectsToDIP(rects []platform.NativeWindowRect, screens []*applic
 	return out
 }
 
-func hideableSnapEdge(edges windowplace.SnapEdge, bounds windowplace.Rect, screen *application.Screen, screens []*application.Screen) windowplace.SnapEdge {
+func hideableSnapEdge(edges windowplace.SnapEdge, _ windowplace.Rect, screen *application.Screen, _ []*application.Screen) windowplace.SnapEdge {
 	if screen == nil {
 		return windowplace.SnapEdgeNone
 	}
 	for _, edge := range []windowplace.SnapEdge{windowplace.SnapEdgeLeft, windowplace.SnapEdgeRight, windowplace.SnapEdgeTop, windowplace.SnapEdgeBottom} {
-		if edges&edge == 0 || !workEdgeMatchesScreen(screen, edge) || screenHasNeighbourAtWindow(screen, screens, bounds, edge) {
+		if edges&edge == 0 || !workEdgeMatchesScreen(screen, edge) {
 			continue
 		}
 		return edge
 	}
 	return windowplace.SnapEdgeNone
+}
+
+// BeginEdgePeekDrag 在点击呼出模式下开始拖动收起后的胶囊。
+func (a *App) BeginEdgePeekDrag(name string) bool {
+	if !validAssistedWindowName(name) {
+		return false
+	}
+	cursor, ok := currentCursorDIP()
+	if !ok {
+		return false
+	}
+	a.assistMu.Lock()
+	defer a.assistMu.Unlock()
+	state := a.assistWindows[name]
+	if state == nil || !state.hidden || state.edge == windowplace.SnapEdgeNone || model.NormalizeEdgeRevealMode(string(a.edgeRevealMode)) != model.EdgeRevealClick {
+		return false
+	}
+	if state.hideTimer != nil {
+		state.hideTimer.Stop()
+		state.hideTimer = nil
+	}
+	state.peekDragging = true
+	state.peekDetached = false
+	state.peekStartFull = state.full
+	state.peekStartCursor = cursor
+	return true
+}
+
+// MoveEdgePeekDrag 沿屏幕边缘移动胶囊；向屏幕内拖动超过阈值后恢复完整窗口并继续跟随。
+func (a *App) MoveEdgePeekDrag(name string) {
+	win, ok := application.Get().Window.GetByName(name)
+	if !ok {
+		return
+	}
+	cursor, ok := currentCursorDIP()
+	if !ok {
+		return
+	}
+	hwnd := windowNativeRootHandle(win)
+	a.assistMu.Lock()
+	state := a.assistWindows[name]
+	if state == nil || !state.peekDragging {
+		a.assistMu.Unlock()
+		return
+	}
+	dx := cursor.X - state.peekStartCursor.X
+	dy := cursor.Y - state.peekStartCursor.Y
+	edge := state.edge
+	detachedNow := false
+	if !state.peekDetached && edgePeekDragShouldDetach(edge, dx, dy, edgePeekDetachDIP) {
+		state.peekDetached = true
+		state.hidden = false
+		detachedNow = true
+	}
+	startFull := state.peekStartFull
+	work := state.work
+	insets := platform.ExpandWindowSurfaceInsets(hwnd, state.insets)
+	detached := state.peekDetached
+	if detached {
+		candidate := application.Rect{X: startFull.X + dx, Y: startFull.Y + dy, Width: startFull.Width, Height: startFull.Height}
+		outer := rectFromApplication(candidate)
+		surface := windowplace.InsetRect(outer, insets)
+		screen := application.ScreenNearestDipPoint(application.Point{X: surface.X + surface.Width/2, Y: surface.Y + surface.Height/2})
+		if screen != nil {
+			work = rectFromApplication(screen.WorkArea)
+			targets := nativeWindowRectsToDIP(platform.VisibleTopLevelWindowRects(hwnd), application.Get().Screen.GetAll())
+			snapped := windowplace.SnapMoveWithTopInset(surface, work, targets, windowSnapThresholdDIP, 0)
+			outer = windowplace.PositionOuterRect(outer, insets, snapped.Rect)
+		}
+		next := application.Rect{X: outer.X, Y: outer.Y, Width: outer.Width, Height: outer.Height}
+		state.full = next
+		state.expected = next
+		state.adjusting = true
+		state.work = work
+		state.edge = windowplace.SnapEdgeNone
+		a.assistMu.Unlock()
+		if detachedNow {
+			platform.ClearWindowRegion(hwnd)
+			a.dispatchWindowAssistState(win, false, edge)
+		}
+		win.SetBounds(next)
+		return
+	}
+
+	startOuter := rectFromApplication(startFull)
+	startSurface := windowplace.InsetRect(startOuter, insets)
+	movedSurface := moveEdgePeekFullBounds(application.Rect{X: startSurface.X, Y: startSurface.Y, Width: startSurface.Width, Height: startSurface.Height}, work, edge, dx, dy)
+	targets := nativeWindowRectsToDIP(platform.VisibleTopLevelWindowRects(hwnd), application.Get().Screen.GetAll())
+	snapped := windowplace.SnapMoveWithTopInset(rectFromApplication(movedSurface), work, targets, windowSnapThresholdDIP, 0)
+	if edge == windowplace.SnapEdgeLeft || edge == windowplace.SnapEdgeRight {
+		movedSurface.Y = snapped.Rect.Y
+	} else {
+		movedSurface.X = snapped.Rect.X
+	}
+	nextOuter := windowplace.PositionOuterRect(startOuter, insets, rectFromApplication(movedSurface))
+	full := application.Rect{X: nextOuter.X, Y: nextOuter.Y, Width: nextOuter.Width, Height: nextOuter.Height}
+	hidden := hiddenEdgeBounds(full, work, edge, insets)
+	state.full = full
+	state.expected = hidden
+	state.adjusting = true
+	a.assistMu.Unlock()
+	win.SetBounds(hidden)
+	platform.ApplyEdgePeekRegion(hwnd, snapEdgeName(edge), insets)
+}
+
+// EndEdgePeekDrag 结束胶囊拖动，并让恢复后的窗口重新参与普通吸附。
+func (a *App) EndEdgePeekDrag(name string) {
+	if !validAssistedWindowName(name) {
+		return
+	}
+	detached := false
+	a.assistMu.Lock()
+	if state := a.assistWindows[name]; state != nil && state.peekDragging {
+		detached = state.peekDetached
+		state.peekDragging = false
+		state.peekDetached = false
+		state.peekStartFull = application.Rect{}
+		state.peekStartCursor = application.Point{}
+	}
+	a.assistMu.Unlock()
+	if detached {
+		a.handleWindowAssistMove(name)
+	}
+}
+
+func edgePeekDragShouldDetach(edge windowplace.SnapEdge, dx, dy, threshold int) bool {
+	switch edge {
+	case windowplace.SnapEdgeLeft:
+		return dx >= threshold
+	case windowplace.SnapEdgeRight:
+		return -dx >= threshold
+	case windowplace.SnapEdgeTop:
+		return dy >= threshold
+	case windowplace.SnapEdgeBottom:
+		return -dy >= threshold
+	default:
+		return false
+	}
+}
+
+func moveEdgePeekFullBounds(full application.Rect, work windowplace.Rect, edge windowplace.SnapEdge, dx, dy int) application.Rect {
+	next := full
+	if edge == windowplace.SnapEdgeLeft || edge == windowplace.SnapEdgeRight {
+		next.Y = min(max(full.Y+dy, work.Y), work.Y+work.Height-full.Height)
+		center := work.Y + (work.Height-full.Height)/2
+		if absInt(next.Y-center) <= windowSnapThresholdDIP {
+			next.Y = center
+		}
+	} else {
+		next.X = min(max(full.X+dx, work.X), work.X+work.Width-full.Width)
+		center := work.X + (work.Width-full.Width)/2
+		if absInt(next.X-center) <= windowSnapThresholdDIP {
+			next.X = center
+		}
+	}
+	return next
+}
+
+func absInt(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
+}
+
+func currentCursorDIP() (application.Point, bool) {
+	x, y, ok := platform.CursorScreenPoint()
+	if !ok {
+		return application.Point{}, false
+	}
+	return physicalPointToDIP(int(x), int(y), application.Get().Screen.GetAll())
+}
+
+func physicalPointToDIP(x, y int, screens []*application.Screen) (application.Point, bool) {
+	for _, screen := range screens {
+		if screen == nil || screen.ScaleFactor <= 0 || !pointInApplicationRect(x, y, screen.PhysicalBounds) {
+			continue
+		}
+		scale := float64(screen.ScaleFactor)
+		return application.Point{
+			X: screen.Bounds.X + int(math.Round(float64(x-screen.PhysicalBounds.X)/scale)),
+			Y: screen.Bounds.Y + int(math.Round(float64(y-screen.PhysicalBounds.Y)/scale)),
+		}, true
+	}
+	return application.Point{}, false
 }
 
 func workEdgeMatchesScreen(screen *application.Screen, edge windowplace.SnapEdge) bool {
@@ -505,27 +695,6 @@ func workEdgeMatchesScreen(screen *application.Screen, edge windowplace.SnapEdge
 	default:
 		return false
 	}
-}
-
-func screenHasNeighbourAtWindow(screen *application.Screen, screens []*application.Screen, bounds windowplace.Rect, edge windowplace.SnapEdge) bool {
-	x := bounds.X + bounds.Width/2
-	y := bounds.Y + bounds.Height/2
-	switch edge {
-	case windowplace.SnapEdgeLeft:
-		x = screen.Bounds.X - 1
-	case windowplace.SnapEdgeRight:
-		x = screen.Bounds.X + screen.Bounds.Width
-	case windowplace.SnapEdgeTop:
-		y = screen.Bounds.Y - 1
-	case windowplace.SnapEdgeBottom:
-		y = screen.Bounds.Y + screen.Bounds.Height
-	}
-	for _, other := range screens {
-		if other != nil && other != screen && pointInApplicationRect(x, y, other.Bounds) {
-			return true
-		}
-	}
-	return false
 }
 
 func pointInApplicationRect(x, y int, rect application.Rect) bool {

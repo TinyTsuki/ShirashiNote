@@ -26,6 +26,26 @@ export function detailNeedsToggle(scrollHeight, clientHeight) {
     return Number(scrollHeight) - Number(clientHeight) > 1;
 }
 
+export function nestedScrollDisposition(scroller, deltaY, tolerance = 1) {
+    const top = Math.max(0, Number(scroller?.scrollTop) || 0);
+    const maximum = Math.max(0, (Number(scroller?.scrollHeight) || 0) - (Number(scroller?.clientHeight) || 0));
+    if (Number(deltaY) < 0) return top > tolerance ? "inner" : "outer";
+    if (Number(deltaY) > 0) return top < maximum - tolerance ? "inner" : "outer";
+    return "inner";
+}
+
+export function bindNestedScrollHandoff(root, nestedSelector, outerSelector) {
+    const outer = root?.querySelector?.(outerSelector);
+    if (!outer) return 0;
+    const nodes = [...(root.querySelectorAll?.(nestedSelector) || [])];
+    nodes.forEach((node) => node.addEventListener("wheel", (event) => {
+        if (nestedScrollDisposition(node, event.deltaY) !== "outer") return;
+        event.preventDefault();
+        outer.scrollTop += event.deltaY;
+    }, {passive: false}));
+    return nodes.length;
+}
+
 export function localDayKey(value = new Date()) {
     const date = value instanceof Date ? value : new Date(value);
     const year = date.getFullYear();

@@ -5,7 +5,8 @@ import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
-import {detailNeedsToggle} from "./view_state.mjs";
+import {bindNestedScrollHandoff, detailNeedsToggle} from "./view_state.mjs";
+import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./card_expansion.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 
 document.documentElement.classList.add("dock-root");
@@ -16,8 +17,9 @@ installEdgeAssist("taskdock");
 let folded = false;
 let todos = [];
 let recurringTasks = [];
-const collapsedParents = new Set();
-const expandedDetails = new Set();
+let rememberedCardExpansion = readCardExpansion();
+let expandedParents = rememberedCardExpansion.subtasks;
+let expandedDetails = rememberedCardExpansion.details;
 let settings = {};
 let i18n = {};
 let dockPinned = false;
@@ -111,6 +113,8 @@ function render() {
     document.querySelector("#throughBtn")?.addEventListener("click", () => toggleThrough());
     document.querySelectorAll("[data-dock-action]").forEach((btn) => btn.addEventListener("click", handleDockAction));
     document.querySelectorAll("[data-dock-fold]").forEach((btn) => btn.addEventListener("click", handleDockFold));
+    document.querySelector(".dock-list")?.addEventListener("contextmenu", showDockListContextMenu);
+    bindNestedScrollHandoff(document, ".dock-sublist-scroll", ".dock-list");
     layoutDockTodoMasonry(masonrySnapshot);
     bindDockShellResize();
 }
@@ -242,7 +246,7 @@ function dockChildrenOf(parent) {
 }
 
 function dockSubsCollapsed(todoId) {
-    return collapsedParents.has(Number(todoId));
+    return !expandedParents.has(Number(todoId));
 }
 
 function dockSubFoldControl(todo) {
@@ -369,9 +373,44 @@ function handleDockFold(event) {
     if (isClickThrough()) return;
     const id = Number(event.currentTarget.dataset.dockFold || 0);
     if (!id) return;
-    if (collapsedParents.has(id)) collapsedParents.delete(id);
-    else collapsedParents.add(id);
+    if (expandedParents.has(id)) expandedParents.delete(id);
+    else expandedParents.add(id);
+    persistDockCardExpansion();
     render();
+}
+
+function persistDockCardExpansion() {
+    writeCardExpansion({subtasks: expandedParents, details: expandedDetails});
+}
+
+function showDockListContextMenu(event) {
+    if (event.target.closest(".todo-card,.dock-sub-row,button,a,input,select,textarea")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    document.querySelector(".dock-list-context-menu")?.remove();
+    const menu = document.createElement("div");
+    menu.className = "todo-context-menu dock-list-context-menu";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = `
+      <div class="todo-context-title">${t("todo.list_menu_title", "列表显示")}</div>
+      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部子项与内容")}</button>
+      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部子项与内容")}</button>`;
+    document.body.appendChild(menu);
+    menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8))}px`;
+    menu.querySelectorAll("[data-list-context-action]").forEach((button) => button.addEventListener("click", () => {
+        if (button.dataset.listContextAction === "expand-all-cards") {
+            expandedParents = new Set(todos.filter((todo) => !Number(todo.ParentID ?? todo.parent_id ?? 0) && dockChildrenOf(todo).length).map((todo) => Number(todo.ID ?? todo.id)));
+            expandedDetails = new Set(todos.filter((todo) => String(todo.Detail ?? todo.detail ?? "").trim()).map((todo) => Number(todo.ID ?? todo.id)));
+        } else {
+            expandedParents.clear();
+            expandedDetails.clear();
+        }
+        persistDockCardExpansion();
+        menu.remove();
+        render();
+    }));
+    menu.querySelector("button")?.focus();
 }
 
 function scheduleText(todo) {
@@ -433,6 +472,7 @@ async function handleDockAction(event) {
     if (action === "toggle-detail") {
         if (expandedDetails.has(id)) expandedDetails.delete(id);
         else expandedDetails.add(id);
+        persistDockCardExpansion();
         render();
         return;
     }
@@ -485,6 +525,9 @@ async function reloadState() {
             recurringTasks = state.RecurringTasks || state.recurringTasks || state.recurring_tasks || [];
             settings = state.Settings || {};
             i18n = state.I18N || state.i18n || {};
+            rememberedCardExpansion = readCardExpansion();
+            expandedParents = rememberedCardExpansion.subtasks;
+            expandedDetails = rememberedCardExpansion.details;
             dockPinned = Boolean(state.DockPinned ?? state.dockPinned ?? (settingValue(settings, "WindowMode", "window_mode", "normal") === "topmost"));
             folded = Boolean(state.DockFolded ?? state.dockFolded);
             render();
@@ -509,9 +552,13 @@ document.addEventListener("contextmenu", (event) => {
 });
 document.addEventListener("click", () => {
     closeDockContextMenu();
+    document.querySelector(".dock-list-context-menu")?.remove();
 });
 document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeDockContextMenu();
+    if (event.key === "Escape") {
+        closeDockContextMenu();
+        document.querySelector(".dock-list-context-menu")?.remove();
+    }
 });
 
 window.shirashiDockToast = showToast;
@@ -519,6 +566,13 @@ window.addEventListener("shirashi-settings-change", () => reloadState().catch(()
 }));
 window.addEventListener("shirashi-todos-change", () => reloadState().catch(() => {
 }));
+window.addEventListener("storage", (event) => {
+    if (event.key !== cardExpansionStorageKey) return;
+    rememberedCardExpansion = readCardExpansion();
+    expandedParents = rememberedCardExpansion.subtasks;
+    expandedDetails = rememberedCardExpansion.details;
+    render();
+});
 watchThemeChanges(() => render());
 renderBoot();
 reloadState().catch((err) => {

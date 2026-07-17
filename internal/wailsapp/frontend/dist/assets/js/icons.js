@@ -14,6 +14,7 @@ const paths = {
     close: '<path d="M18 6 6 18"/><path d="M6 6l12 12"/>',
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     flame: '<path d="M12 22c4 0 7-3 7-7 0-3-2-6-5-9 0 3-1 5-3 6 0-4-2-7-4-9 0 5-2 7-2 11 0 5 3 8 7 8Z"/>',
+    fold: '<path d="m7 10 5-5 5 5"/><path d="m7 14 5 5 5-5"/>',
     folder: '<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H10l2 2h6.5A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5Z"/>',
     export: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     flag: '<path d="M4 21V4"/><path d="M4 4h12l-1 5 1 5H4"/>',
@@ -47,6 +48,7 @@ const paths = {
     window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M7 6.5h.01"/><path d="M10 6.5h.01"/>',
     moon: '<path d="M20 14.7A8.5 8.5 0 0 1 9.3 4a7 7 0 1 0 10.7 10.7Z"/>',
     trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>',
+    unfold: '<path d="m7 8 5 5 5-5"/><path d="m7 20 5-5 5 5"/>',
     warn: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',
     float: '<path d="M8 7h12m0 0-4-4m4 4-4 4m0 6H4m0 0 4 4-4-4 4-4"/>',
 };

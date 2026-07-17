@@ -31,7 +31,15 @@ import {
     themes,
     watchThemeChanges,
 } from "./themes.js";
-import {detailNeedsToggle, localDayKey, restoreInputFocus, restoreScrollTop, scrollRestoreValue, shouldRebuildForDay} from "./view_state.mjs";
+import {
+    bindNestedScrollHandoff,
+    detailNeedsToggle,
+    localDayKey,
+    restoreInputFocus,
+    restoreScrollTop,
+    scrollRestoreValue,
+    shouldRebuildForDay,
+} from "./view_state.mjs";
 import {buildHolidaySettings, defaultHolidayRule, normalizeHolidayYearScope, toggleHolidaySelection} from "./holiday_rules.mjs";
 import {
     dedupeHolidayEvents,
@@ -46,10 +54,16 @@ import {installWebErrorReporting} from "./weblog.js";
 import {syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {dismissQuoteForToday, isQuoteDismissedToday, quoteForDate} from "./daily_quote.mjs";
 import {bindSchedulePickers} from "./schedule_picker.mjs";
+import {pageTokens, paginate} from "./pagination.mjs";
+import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./card_expansion.mjs";
 
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
 installFirstClickBridge("main");
+
+const rememberedCardExpansion = readCardExpansion();
+const TODO_PAGE_SIZE = 12;
+const RECURRING_PAGE_SIZE = 9;
 
 const state = {
     todos: [],
@@ -60,8 +74,9 @@ const state = {
     search: "",
     themeId: currentThemeId(),
     floatVisible: false,
-    collapsedParents: new Set(),
-    expandedDetails: new Set(),
+    expandedParents: rememberedCardExpansion.subtasks,
+    expandedDetails: rememberedCardExpansion.details,
+    pages: {all: 1, today: 1, upcoming: 1, done: 1, recurring: 1},
     calendar: null,
     calendarYear: new Date().getFullYear(),
     calendarLoading: false,
@@ -75,6 +90,9 @@ const state = {
     holidaySeries: [],
     holidaySeriesLoading: false,
     holidaySourcesExpanded: false,
+    recurringDetailID: 0,
+    recurringPreview: [],
+    recurringPreviewLoading: false,
     mainMaximized: false,
 };
 
@@ -134,6 +152,7 @@ function render(options = {}) {
           ${state.active === "all" ? mainFooter() : ""}
         </section>
       </div>
+      ${detailLayers()}
       ${windowResizeHandlesMarkup()}
     </section>
     `;
@@ -210,6 +229,9 @@ function mainFooter() {
     const today = localDayKey();
     const completedToday = state.todos.filter((todo) => Boolean(todo.Done ?? todo.done) && localDayKey(todo.UpdatedAt ?? todo.updated_at ?? 0) === today).length;
     const upcoming = navCounts().upcoming;
+    const pending = state.todos.filter((todo) => !Boolean(todo.Done ?? todo.done)).length;
+    const overdue = state.todos.filter((todo) => !Boolean(todo.Done ?? todo.done) && deadlineStatus(todo, t)?.kind === "overdue").length;
+    const unscheduled = state.todos.filter((todo) => !Boolean(todo.Done ?? todo.done) && !scheduleSpan(todo).hasDate).length;
     const nextTodo = state.todos
         .filter((todo) => !Boolean(todo.Done ?? todo.done))
         .map((todo) => ({todo, at: new Date(scheduleTarget(todo)?.value || 0).getTime()}))
@@ -219,7 +241,7 @@ function mainFooter() {
     return `<footer class="main-footer">
     <div class="main-footer-left">
       <span class="status-dot"></span>
-      <span>${t("main.productivity_summary", "今日完成 {done} · 未来七天 {upcoming}").replace("{done}", String(completedToday)).replace("{upcoming}", String(upcoming))}${nextTitle ? ` · ${t("main.next_task", "下一项")}: <strong>${escapeHtml(nextTitle)}</strong>` : ""}</span>
+      <span>${t("main.productivity_summary", "今日完成 {done} · 待办 {pending} · 已逾期 {overdue} · 未来七日 {upcoming} · 未排期 {unscheduled}").replace("{done}", String(completedToday)).replace("{pending}", String(pending)).replace("{overdue}", String(overdue)).replace("{upcoming}", String(upcoming)).replace("{unscheduled}", String(unscheduled))}${nextTitle ? ` · ${t("main.next_task", "下一项")}：<strong>${escapeHtml(nextTitle)}</strong>` : ""}</span>
     </div>
     <div class="main-footer-actions">
       <button class="footer-link" data-action="export" type="button">${icon("export", 14)} ${t("nav.export", "导出 JSON")}</button>
@@ -394,7 +416,9 @@ function listView() {
     if (!rows.length) {
         return `<div class="empty-state">${mascotIcon(48)}<strong>${t("main.empty.title", "这一栏空空如也哦~")}</strong><span>${t("main.empty.hint", "点击 “记下一笔” 添加今天需要完成的白芷笺吧！")}</span></div>`;
     }
-    return `<div class="todo-list masonry-list">${rows.map((todo) => todoGroup(todo)).join("")}</div>`;
+    const page = paginate(rows, currentListPage(), TODO_PAGE_SIZE);
+    state.pages[state.active] = page.page;
+    return `<div class="paged-list"><div class="todo-list masonry-list">${page.items.map((todo) => todoGroup(todo)).join("")}</div>${cutePagination(page)}</div>`;
 }
 
 function visibleChildren(todo) {
@@ -406,7 +430,7 @@ function visibleChildren(todo) {
 }
 
 function isSubsCollapsed(todoId) {
-    return state.collapsedParents.has(Number(todoId));
+    return !state.expandedParents.has(Number(todoId));
 }
 
 function subFoldControl(todo) {
@@ -787,7 +811,7 @@ function holidayView() {
       <div class="holiday-toolbar"><div><h2>${t("holiday.title", "节日与历法订阅")}</h2><span>${t("holiday.subtitle", "法定安排在线更新，农历与节气在本地计算")}</span></div><div class="holiday-toolbar-actions"><button class="holiday-source-toggle ${state.holidaySourcesExpanded ? "active" : ""}" data-action="holiday-toggle-sources" type="button">${icon("settings", 13)} ${t("holiday.subscription_settings", "订阅设置")}</button></div></div>
       ${state.holidaySourcesExpanded ? `<section class="holiday-subscription-panel"><div class="subscription-grid holiday-subscriptions">${cards}</div></section>` : ""}
       <div class="holiday-source-line"><div class="holiday-source ${source}">${icon(source === "remote" ? "cloud" : "calendar", 14)}<span>${escapeHtml(sourceLabel)}</span></div>${warningText ? `<div class="holiday-warning">${escapeHtml(warningText)}</div>` : ""}</div>
-      <section class="holiday-events">${holidayBrowserToolbar()}${holidayEventToolbar(events)}${holidayReminderEditor()}${holidayEventDetails()}${holidayEventList(events)}</section>
+      <section class="holiday-events">${holidayBrowserToolbar()}${holidayEventToolbar(events)}${holidayReminderEditor()}${holidayEventList(events)}</section>
     </section>`;
 }
 
@@ -995,12 +1019,32 @@ function holidayEventDetails() {
     const rules = holidayEventRules(event);
     const seriesKey = holidayLocalSeriesKey(event);
     const daysOff = holidayRunLength(event, dedupeHolidayEvents(holidayRawEvents()));
+    const weekday = date ? new Date(`${date}T12:00:00`).toLocaleDateString(langCode(), {weekday: "long"}) : "—";
+    const dayType = (event.Workday ?? event.workday)
+        ? t("holiday.workday", "调休工作日")
+        : (event.Holiday ?? event.holiday) ? t("holiday.rest_day", "休息日") : t("holiday.observance", "纪念日");
     const series = state.holidaySeriesLoading
         ? `<span>${t("holiday.series_loading", "正在计算未来日期…")}</span>`
         : state.holidaySeries.length
             ? state.holidaySeries.map((item) => `<time datetime="${escapeAttr(item.Date || item.date)}">${escapeHtml(item.Date || item.date)}</time>`).join("")
             : `<span>${t("holiday.series_unavailable", "该类型不推测未来日期")}</span>`;
-    return `<section class="holiday-detail-card"><header><div><em>${escapeHtml(holidayKindLabel(kind))}</em><h3>${escapeHtml(name)}</h3></div><button class="icon-only" data-action="holiday-detail-close" type="button">${icon("close", 12)}</button></header><div class="holiday-detail-grid"><div><span>${t("holiday.solar_date", "公历日期")}</span><strong>${escapeHtml(date)}</strong></div><div><span>${t("holiday.lunar_date", "农历日期")}</span><strong>${escapeHtml(lunar || "—")}</strong></div><div><span>${t("holiday.days_off", "休假天数")}</span><strong>${daysOff ? t("holiday.days_count", "{n} 天").replace("{n}", String(daysOff)) : "—"}</strong></div><div><span>${t("holiday.reminder_rules", "提醒规则")}</span><strong>${rules.length ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒")}</strong></div></div>${seriesKey ? `<div class="holiday-series"><strong>${t("holiday.next_dates", "未来五年日期")}</strong><div>${series}</div></div>` : ""}<footer><button class="outline-btn compact" data-action="holiday-config" data-key="${escapeAttr(holidayEventKey(event))}" type="button">${icon("settings", 12)} ${t("holiday.configure", "设置提醒")}</button></footer></section>`;
+    const ruleList = rules.length
+        ? `<ol class="holiday-detail-rules">${rules.map((rule) => {
+            const offset = Number(rule.OffsetDays ?? rule.offset_days ?? 0);
+            const dayText = offset === 0 ? t("holiday.on_day", "当天") : offset < 0
+                ? t("holiday.days_before", "提前 {n} 天").replace("{n}", String(Math.abs(offset)))
+                : t("holiday.days_after", "之后 {n} 天").replace("{n}", String(offset));
+            const actions = [(rule.Notify ?? rule.notify) ? t("holiday.action_notify", "发送通知") : "", (rule.CreateTodo ?? rule.create_todo) ? t("holiday.action_todo", "创建待办") : ""].filter(Boolean).join(" + ");
+            return `<li><span>${escapeHtml(`${dayText} ${rule.TimeOfDay ?? rule.time_of_day ?? "10:00"}`)}</span><strong>${escapeHtml(actions || t("holiday.no_action", "未选择动作"))}</strong></li>`;
+        }).join("")}</ol>`
+        : `<div class="holiday-detail-empty">${t("holiday.not_configured", "未提醒")}</div>`;
+    return `<div class="holiday-detail-modal todo-detail-modal" role="presentation"><article class="holiday-detail-dialog" role="dialog" aria-modal="true">
+      <header class="holiday-detail-head"><div><em>${escapeHtml(holidayKindLabel(kind))}</em><h3>${escapeHtml(name)}</h3><span>${escapeHtml(dayType)} · ${escapeHtml(weekday)}</span></div><button class="control-btn close" data-action="holiday-detail-close" type="button" title="${t("window.close", "关闭")}">${icon("close", 12)}</button></header>
+      <div class="holiday-detail-scroll"><div class="holiday-detail-grid"><div><span>${t("holiday.solar_date", "公历日期")}</span><strong>${escapeHtml(date || "—")}</strong></div><div><span>${t("holiday.lunar_date", "农历日期")}</span><strong>${escapeHtml(lunar || "—")}</strong></div><div><span>${t("holiday.days_off", "休假天数")}</span><strong>${daysOff ? t("holiday.days_count", "{n} 天").replace("{n}", String(daysOff)) : "—"}</strong></div><div><span>${t("holiday.year_scope.title", "适用年份")}</span><strong>${escapeHtml(holidayYearScopeSummary(event))}</strong></div></div>
+      <section class="holiday-detail-section"><header><strong>${t("holiday.reminder_rules", "提醒规则")}</strong><span>${rules.length ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒")}</span></header>${ruleList}</section>
+      ${seriesKey ? `<section class="holiday-series holiday-detail-section"><strong>${t("holiday.next_dates", "未来五年日期")}</strong><div>${series}</div></section>` : ""}</div>
+      <footer><button class="cancel-btn" data-action="holiday-detail-close" type="button">${t("window.close", "关闭")}</button><button class="outline-btn" data-action="holiday-config" data-key="${escapeAttr(holidayEventKey(event))}" type="button">${icon("settings", 12)} ${t("holiday.configure", "设置提醒")}</button></footer>
+    </article></div>`;
 }
 
 function holidayOverviewList(events) {
@@ -1051,11 +1095,31 @@ function holidayEventList(events) {
     return `<div class="holiday-event-list">${events.map(holidayEventCard).join("")}</div>`;
 }
 
+function currentListPage() {
+    return Math.max(1, Number(state.pages[state.active]) || 1);
+}
+
+function cutePagination(page) {
+    if (!page || page.totalPages <= 1) return "";
+    const buttons = pageTokens(page.page, page.totalPages).map((token) => {
+        if (typeof token !== "number") return `<span class="pagination-ellipsis" aria-hidden="true">•••</span>`;
+        return `<button class="pagination-page ${token === page.page ? "active" : ""}" data-list-page="${token}" type="button" aria-current="${token === page.page ? "page" : "false"}">${token}</button>`;
+    }).join("");
+    return `<nav class="cute-pagination" aria-label="${t("pagination.label", "列表分页")}">
+      <button class="pagination-step" data-list-page="${page.page - 1}" type="button" ${page.page <= 1 ? "disabled" : ""} title="${t("pagination.previous", "上一页")}">${icon("chevronLeft", 13)}</button>
+      <span class="pagination-sprout" aria-hidden="true">${mascotIcon(18)}</span>${buttons}
+      <button class="pagination-step" data-list-page="${page.page + 1}" type="button" ${page.page >= page.totalPages ? "disabled" : ""} title="${t("pagination.next", "下一页")}">${icon("chevronRight", 13)}</button>
+      <span class="pagination-total">${t("pagination.total", "共 {n} 项").replace("{n}", String(page.total))}</span>
+    </nav>`;
+}
+
 function recurringView() {
     if (!state.recurringTasks.length) {
         return `<section class="panel recurring-panel"><div class="empty-state recurring-empty">${icon("clock", 42)}<strong>${t("recurring.empty", "还没有循环任务")}</strong><span>${t("recurring.empty_hint", "设置循环点后，白芷笺会自动创建普通待办。")}</span></div></section>`;
     }
-    return `<section class="panel recurring-panel"><div class="recurring-grid">${state.recurringTasks.map(recurringCard).join("")}</div></section>`;
+    const page = paginate(state.recurringTasks, currentListPage(), RECURRING_PAGE_SIZE);
+    state.pages.recurring = page.page;
+    return `<section class="panel recurring-panel"><div class="recurring-grid">${page.items.map(recurringCard).join("")}</div>${cutePagination(page)}</section>`;
 }
 
 function recurringCard(item) {
@@ -1077,6 +1141,71 @@ function recurringCard(item) {
     </article>`;
 }
 
+function detailLayers() {
+    return `${holidayEventDetails()}${recurringDetailModal()}`;
+}
+
+function recurringDetailModal() {
+    const item = state.recurringTasks.find((entry) => Number(entry.ID ?? entry.id) === Number(state.recurringDetailID));
+    if (!item) return "";
+    const id = Number(item.ID ?? item.id);
+    const title = item.Title ?? item.title ?? "";
+    const detail = String(item.Detail ?? item.detail ?? "").trim();
+    const enabled = Boolean(item.Enabled ?? item.enabled);
+    const recurrence = item.Recurrence ?? item.recurrence ?? "daily";
+    const occurrences = Number(item.Occurrences ?? item.occurrences ?? 0);
+    const reminders = normalizeReminderRules(item);
+    const range = recurringTaskRangeText(item);
+    const endRule = recurringEndText(item);
+    const preview = state.recurringPreviewLoading
+        ? `<div class="recurring-preview-empty">${t("recurring.preview_loading", "正在计算后续任务时间…")}</div>`
+        : state.recurringPreview.length
+            ? `<ol class="recurring-preview-list">${state.recurringPreview.map((entry, index) => {
+                const runAt = entry.RunAt ?? entry.run_at;
+                const startAt = entry.StartAt ?? entry.start_at;
+                const endAt = entry.EndAt ?? entry.end_at;
+                const taskRange = endAt ? `${fmtDate(startAt, Boolean(item.AllDay ?? item.all_day), langCode())} — ${fmtDate(endAt, Boolean(item.AllDay ?? item.all_day), langCode())}` : fmtDate(startAt, Boolean(item.AllDay ?? item.all_day), langCode());
+                return `<li><span class="recurring-preview-index">${index + 1}</span><div><strong>${escapeHtml(taskRange)}</strong><small>${t("recurring.preview_created_at", "创建时间：{time}").replace("{time}", escapeHtml(fmtDate(runAt, false, langCode())))}</small></div></li>`;
+            }).join("")}</ol>`
+            : `<div class="recurring-preview-empty">${t("recurring.preview_empty", "当前规则没有更多待生成任务")}</div>`;
+    return `<div class="recurring-detail-modal todo-detail-modal" role="presentation"><article class="recurring-detail-dialog" role="dialog" aria-modal="true">
+      <header><div><span class="recurring-kicker">${escapeHtml(repeatLabel(recurrence))}</span><h2 class="markdown-inline">${renderMarkdownInline(title)}</h2><p>${enabled ? t("recurring.preview_enabled", "已启用，等待下一循环点") : t("recurring.preview_disabled", "当前已停用")}</p></div><button class="control-btn close" data-action="recurring-detail-close" type="button" title="${t("window.close", "关闭")}">${icon("close", 12)}</button></header>
+      <div class="recurring-detail-scroll">
+        <div class="recurring-fact-grid"><div><span>${t("recurring.frequency", "频率")}</span><strong>${escapeHtml(repeatLabel(recurrence))}</strong></div><div><span>${t("recurring.point.title", "循环点")}</span><strong>${escapeHtml(recurringPointText(item))}</strong></div><div><span>${t("recurring.task_range", "任务日期范围")}</span><strong>${escapeHtml(range)}</strong></div><div><span>${t("recurring.end_title", "循环何时结束")}</span><strong>${escapeHtml(endRule)}</strong></div><div><span>${t("recurring.generated", "已生成")}</span><strong>${occurrences}${t("recurring.times", "次")}</strong></div><div><span>${t("holiday.reminder_rules", "提醒规则")}</span><strong>${reminders.length}${t("todo.unit.items", "项")}</strong></div></div>
+        ${detail ? `<section class="recurring-detail-note"><strong>${t("editor.detail", "备注")}</strong><div class="markdown-block">${renderMarkdownBlock(detail)}</div></section>` : ""}
+        <section class="recurring-preview-section"><header><strong>${t("recurring.preview_title", "后续任务时间")}</strong><span>${t("recurring.preview_hint", "预览不会创建待办，也不会改变循环次数")}</span></header>${preview}</section>
+      </div>
+      <footer><button class="cancel-btn" data-action="recurring-detail-close" type="button">${t("window.close", "关闭")}</button><button class="outline-btn" data-action="edit-recurring" data-id="${id}" type="button">${icon("edit", 12)} ${t("todo.edit", "编辑")}</button></footer>
+    </article></div>`;
+}
+
+function recurringPointText(item) {
+    const recurrence = String(item.Recurrence ?? item.recurrence ?? "daily");
+    const unit = recurrence.startsWith("custom:") ? recurrence.split(":")[1] : ({daily: "day", weekly: "week", monthly: "month", yearly: "year"}[recurrence] || "day");
+    const time = item.RunTime ?? item.run_time ?? "00:00";
+    if (unit === "week") return `${t(`recurring.weekday.${Number(item.RunWeekday ?? item.run_weekday ?? 1)}`, "")} ${time}`.trim();
+    if (unit === "month") return `${t("recurring.point.day", "日期")} ${Number(item.RunDay ?? item.run_day ?? 1)} · ${time}`;
+    if (unit === "year") return `${Number(item.RunMonth ?? item.run_month ?? 1)}${t("holiday.month_unit", "月")}${Number(item.RunDay ?? item.run_day ?? 1)}${t("recurring.point.day_suffix", "日")} · ${time}`;
+    return time;
+}
+
+function recurringEndText(item) {
+    const mode = item.RecurEnd ?? item.recur_end ?? "never";
+    if (mode === "until") return `${t("recurring.end_until", "到指定日期")} · ${fmtDate(item.RecurUntil ?? item.recur_until, true, langCode())}`;
+    if (mode === "count") return `${t("recurring.end_count", "生成指定次数")} · ${Number(item.MaxOccurrences ?? item.max_occurrences ?? 0)}${t("recurring.times", "次")}`;
+    return t("recurring.end_never", "一直循环");
+}
+
+function recurringTaskRangeText(item) {
+    const start = item.StartAt ?? item.start_at;
+    const end = item.EndAt ?? item.end_at;
+    const allDay = Boolean(item.AllDay ?? item.all_day);
+    if (start && end) return `${fmtDate(start, allDay, langCode())} — ${fmtDate(end, allDay, langCode())}`;
+    if (start) return fmtDate(start, allDay, langCode());
+    if (end) return fmtDate(end, allDay, langCode());
+    return t("todo.no_date", "未设置日期");
+}
+
 function settingValue(source, pascalKey, snakeKey, fallback) {
     const value = source?.[pascalKey] ?? source?.[snakeKey];
     return value === undefined || value === null || value === "" ? fallback : value;
@@ -1095,6 +1224,7 @@ function bindEvents() {
     }));
     document.querySelector("#todoSearch")?.addEventListener("input", (event) => {
         state.search = event.currentTarget.value || "";
+        state.pages[state.active] = 1;
         render({preserveScroll: true, focusSearch: true});
     });
     document.querySelectorAll("[data-theme]").forEach((btn) => btn.addEventListener("click", () => {
@@ -1153,6 +1283,11 @@ function bindEvents() {
         await call("SetRecurringTaskEnabled", id, !btn.classList.contains("on"));
         await load({preserveScroll: true});
     }));
+    document.querySelectorAll("[data-list-page]").forEach((button) => button.addEventListener("click", () => {
+        if (button.disabled) return;
+        state.pages[state.active] = Math.max(1, Number(button.dataset.listPage) || 1);
+        render();
+    }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
     document.querySelectorAll(".todo-card, .todo-sub-row").forEach((el) => {
         el.addEventListener("dblclick", handleTodoDblClick);
@@ -1160,6 +1295,24 @@ function bindEvents() {
         el.addEventListener("dragstart", handleTodoDragStart);
         el.addEventListener("dragend", handleTodoDragEnd);
     });
+    document.querySelectorAll(".recurring-card").forEach((card) => card.addEventListener("dblclick", (event) => {
+        if (event.target.closest("button,a,input,select,textarea,[data-action]")) return;
+        openRecurringDetail(Number(card.dataset.recurringId || 0)).catch(() => {});
+    }));
+    document.querySelectorAll("[data-holiday-key]").forEach((card) => card.addEventListener("dblclick", (event) => {
+        if (event.target.closest("button,a,input,select,textarea,label,[data-action]")) return;
+        openHolidayDetail(card.dataset.holidayKey || "").catch(() => {});
+    }));
+    document.querySelector(".todo-list")?.addEventListener("contextmenu", openTodoListContextMenuFromEvent);
+    bindNestedScrollHandoff(document, ".todo-sublist-scroll", ".scroll-area");
+    document.querySelectorAll(".holiday-detail-modal,.recurring-detail-modal").forEach((layer) => layer.addEventListener("click", (event) => {
+        if (event.target !== layer) return;
+        state.holidayDetailKey = "";
+        state.holidaySeries = [];
+        state.recurringDetailID = 0;
+        state.recurringPreview = [];
+        render({preserveScroll: true});
+    }));
     document.querySelector(".titlebar")?.addEventListener("dblclick", (event) => {
         if (event.target.closest("button")) return;
         toggleMainMaximise();
@@ -1297,6 +1450,12 @@ async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
     if (action === "new") await call("OpenEditor", 0, 0);
+    if (action === "recurring-detail-close") {
+        state.recurringDetailID = 0;
+        state.recurringPreview = [];
+        render({preserveScroll: true});
+        return;
+    }
     if (action === "todo-menu") {
         const rect = event.currentTarget.getBoundingClientRect();
         openTodoContextMenu(id, rect.right, rect.bottom, event.currentTarget.dataset.hasChildren === "1");
@@ -1308,7 +1467,11 @@ async function handleAction(event) {
         return;
     }
     if (action === "new-recurring") await call("OpenRecurringEditor", 0);
-    if (action === "edit-recurring") await call("OpenRecurringEditor", id);
+    if (action === "edit-recurring") {
+        state.recurringDetailID = 0;
+        state.recurringPreview = [];
+        await call("OpenRecurringEditor", id);
+    }
     if (action === "recurring-source") focusRecurringById(id);
     if (action === "holiday-source") {
         await focusHolidayByKey(event.currentTarget.dataset.key, event.currentTarget.dataset.date);
@@ -1320,21 +1483,7 @@ async function handleAction(event) {
         return;
     }
     if (action === "holiday-open") {
-        const key = event.currentTarget.dataset.key;
-        const item = holidayRawEvents().find((candidate) => holidayEventKey(candidate) === key);
-        const seriesKey = holidayLocalSeriesKey(item);
-        state.holidayDetailKey = key;
-        state.holidaySeries = [];
-        state.holidaySeriesLoading = true;
-        render({preserveScroll: true});
-        try {
-            state.holidaySeries = seriesKey ? await callWithTimeout("HolidaySeries", 9000, seriesKey, state.calendarYear, 5) || [] : [];
-        } catch {
-            state.holidaySeries = [];
-        } finally {
-            state.holidaySeriesLoading = false;
-            render({preserveScroll: true});
-        }
+        await openHolidayDetail(event.currentTarget.dataset.key || "");
         return;
     }
     if (action === "holiday-detail-close") {
@@ -1361,6 +1510,8 @@ async function handleAction(event) {
             rules: holidayEventRules(item).length ? holidayEventRules(item).map((rule) => ({...rule})) : [defaultHolidayRule()],
             yearScope: holidayEventYearScope(item),
         };
+        state.holidayDetailKey = "";
+        state.holidaySeries = [];
         render({preserveScroll: true});
         return;
     }
@@ -1458,14 +1609,16 @@ async function handleAction(event) {
     }
     if (action === "open-settings-window") await call("OpenSettings");
     if (action === "toggle-subs") {
-        if (state.collapsedParents.has(id)) state.collapsedParents.delete(id);
-        else state.collapsedParents.add(id);
+        if (state.expandedParents.has(id)) state.expandedParents.delete(id);
+        else state.expandedParents.add(id);
+        persistCardExpansion();
         render({preserveScroll: true});
         return;
     }
     if (action === "toggle-detail") {
         if (state.expandedDetails.has(id)) state.expandedDetails.delete(id);
         else state.expandedDetails.add(id);
+        persistCardExpansion();
         render({preserveScroll: true});
         return;
     }
@@ -1567,6 +1720,82 @@ function openTodoContextMenuFromEvent(event) {
     const todo = findTodoById(id);
     if (!todo) return;
     openTodoContextMenu(id, event.clientX, event.clientY, childrenOf(todo).length > 0);
+}
+
+function persistCardExpansion() {
+    writeCardExpansion({subtasks: state.expandedParents, details: state.expandedDetails});
+}
+
+async function openRecurringDetail(id) {
+    if (!state.recurringTasks.some((item) => Number(item.ID ?? item.id) === Number(id))) return;
+    state.recurringDetailID = Number(id);
+    state.recurringPreview = [];
+    state.recurringPreviewLoading = true;
+    render({preserveScroll: true});
+    try {
+        const preview = await callWithTimeout("PreviewRecurringTask", 6000, Number(id), 5);
+        if (state.recurringDetailID === Number(id)) state.recurringPreview = Array.isArray(preview) ? preview : [];
+    } catch (error) {
+        console.error("load recurring preview failed", error);
+    } finally {
+        if (state.recurringDetailID === Number(id)) {
+            state.recurringPreviewLoading = false;
+            render({preserveScroll: true});
+        }
+    }
+}
+
+async function openHolidayDetail(key) {
+    const event = holidayRawEvents().find((item) => holidayEventKey(item) === String(key));
+    if (!event) return;
+    const seriesKey = holidayLocalSeriesKey(event);
+    state.holidayDetailKey = String(key);
+    state.holidaySeries = [];
+    state.holidaySeriesLoading = Boolean(seriesKey);
+    render({preserveScroll: true});
+    if (!seriesKey) return;
+    try {
+        const startYear = Math.max(state.calendarYear, new Date().getFullYear());
+        const series = await callWithTimeout("HolidaySeries", 8000, seriesKey, startYear, 5);
+        if (state.holidayDetailKey === String(key)) state.holidaySeries = Array.isArray(series) ? series : [];
+    } catch (error) {
+        console.error("load holiday series failed", error);
+    } finally {
+        if (state.holidayDetailKey === String(key)) {
+            state.holidaySeriesLoading = false;
+            render({preserveScroll: true});
+        }
+    }
+}
+
+function openTodoListContextMenuFromEvent(event) {
+    if (event.target.closest(".todo-card,.todo-sub-row,button,a,input,select,textarea")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    document.querySelector(".todo-context-menu")?.remove();
+    const menu = document.createElement("div");
+    menu.className = "todo-context-menu todo-list-context-menu";
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = `
+      <div class="todo-context-title">${t("todo.list_menu_title", "列表显示")}</div>
+      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部子项与内容")}</button>
+      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部子项与内容")}</button>`;
+    document.body.appendChild(menu);
+    menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8))}px`;
+    menu.querySelectorAll("[data-list-context-action]").forEach((button) => button.addEventListener("click", () => {
+        if (button.dataset.listContextAction === "expand-all-cards") {
+            state.expandedParents = new Set(state.todos.filter((todo) => parentId(todo) === 0 && childrenOf(todo).length).map((todo) => Number(todo.ID ?? todo.id)));
+            state.expandedDetails = new Set(state.todos.filter((todo) => String(todo.Detail ?? todo.detail ?? "").trim()).map((todo) => Number(todo.ID ?? todo.id)));
+        } else {
+            state.expandedParents.clear();
+            state.expandedDetails.clear();
+        }
+        persistCardExpansion();
+        menu.remove();
+        render({preserveScroll: true});
+    }));
+    menu.querySelector("button")?.focus();
 }
 
 function ownTodoDetailToggle(id) {
@@ -1761,7 +1990,12 @@ function focusTodoById(id, retry = true) {
     const root = findRootTodo(todo);
     state.active = "all";
     state.search = "";
-    if (root?.ID) state.collapsedParents.delete(Number(root.ID));
+    if (root?.ID) {
+        state.expandedParents.add(Number(root.ID));
+        const rootIndex = filteredRootTodos().findIndex((item) => Number(item.ID ?? item.id) === Number(root.ID));
+        if (rootIndex >= 0) state.pages.all = Math.floor(rootIndex / TODO_PAGE_SIZE) + 1;
+        persistCardExpansion();
+    }
     render();
     requestAnimationFrame(() => {
         const target = document.querySelector(`.todo-card[data-todo-id="${id}"], .todo-sub-row[data-todo-id="${id}"]`);
@@ -1784,6 +2018,8 @@ function focusRecurringById(id, retry = true) {
         return;
     }
     state.active = "recurring";
+    const recurringIndex = state.recurringTasks.findIndex((item) => Number(item.ID ?? item.id) === Number(id));
+    if (recurringIndex >= 0) state.pages.recurring = Math.floor(recurringIndex / RECURRING_PAGE_SIZE) + 1;
     render();
     requestAnimationFrame(() => {
         const target = document.querySelector(`[data-recurring-id="${id}"]`);
@@ -1821,6 +2057,9 @@ function applyState(next, options = {}) {
     syncAccessibilityFromSettings(state.settings);
     state.i18n = next.I18N || next.i18n || {};
     state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
+    const expansion = readCardExpansion();
+    state.expandedParents = expansion.subtasks;
+    state.expandedDetails = expansion.details;
     render({preserveScroll: options.preserveScroll});
 }
 
@@ -1939,6 +2178,13 @@ window.addEventListener("shirashi-settings-change", () => {
 window.addEventListener("shirashi-focus-todo", (event) => {
     const id = Number(event.detail?.id || 0);
     if (id > 0) focusTodoById(id);
+});
+window.addEventListener("storage", (event) => {
+    if (event.key !== cardExpansionStorageKey) return;
+    const expansion = readCardExpansion();
+    state.expandedParents = expansion.subtasks;
+    state.expandedDetails = expansion.details;
+    render({preserveScroll: true});
 });
 window.addEventListener("shirashi-focus-recurring", (event) => {
     const id = Number(event.detail?.id || 0);

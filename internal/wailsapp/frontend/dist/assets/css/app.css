@@ -25,6 +25,12 @@
     transition: filter .18s ease, transform .18s cubic-bezier(.2, .8, .2, 1);
     z-index: 10000;
     --wails-draggable: no-drag;
+    cursor: grab;
+}
+
+.edge-peek-tab.dragging {
+    cursor: grabbing;
+    filter: saturate(1.12) brightness(1.03);
 }
 
 .edge-peek-tab:hover {
@@ -962,7 +968,7 @@ section.window-capture-target {
     max-height: min(220px, 36vh);
     overflow-x: hidden;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: auto;
     padding-right: 2px;
     scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 28%, transparent) transparent;
     scrollbar-width: thin;
@@ -7444,6 +7450,291 @@ input::-webkit-calendar-picker-indicator {
 .todo-context-separator {
     border-top: 1px solid var(--card-border, var(--line));
     margin: 3px 5px;
+}
+
+.paged-list {
+    display: grid;
+    gap: 14px;
+    min-height: 100%;
+}
+
+.cute-pagination {
+    align-items: center;
+    background: color-mix(in srgb, var(--card) 94%, var(--accent) 6%);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+    border-radius: 999px;
+    box-shadow: 0 7px 22px color-mix(in srgb, var(--accent) 9%, transparent);
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+    justify-self: center;
+    margin: 2px auto 4px;
+    max-width: calc(100% - 16px);
+    min-height: 38px;
+    padding: 4px 7px;
+}
+
+.pagination-page,
+.pagination-step {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    color: var(--muted);
+    display: inline-flex;
+    font-size: calc(11px * var(--content-font-scale, 1));
+    font-weight: 800;
+    height: 28px;
+    justify-content: center;
+    min-width: 28px;
+    padding: 0 7px;
+    transition: background-color .16s ease, color .16s ease, transform .16s ease;
+}
+
+.pagination-page:hover,
+.pagination-step:hover:not(:disabled),
+.pagination-page:focus-visible,
+.pagination-step:focus-visible {
+    background: var(--accent-soft);
+    color: var(--accent);
+    outline: 0;
+    transform: translateY(-1px);
+}
+
+.pagination-page.active {
+    background: var(--accent);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 24%, transparent);
+    color: var(--on-accent, #fff);
+}
+
+.pagination-step:disabled {
+    opacity: .32;
+}
+
+.pagination-ellipsis,
+.pagination-total {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    padding: 0 3px;
+    white-space: nowrap;
+}
+
+.pagination-sprout {
+    align-items: center;
+    display: inline-flex;
+    margin: 0 2px 0 1px;
+}
+
+.holiday-detail-modal,
+.recurring-detail-modal {
+    z-index: 2200;
+}
+
+.holiday-detail-dialog,
+.recurring-detail-dialog {
+    background: color-mix(in srgb, var(--card) 96%, var(--accent) 4%);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+    border-radius: 18px;
+    box-shadow: 0 24px 70px color-mix(in srgb, var(--text) 22%, transparent);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    max-height: min(660px, calc(100% - 30px));
+    max-width: 680px;
+    overflow: hidden;
+    width: min(680px, calc(100% - 30px));
+}
+
+.holiday-detail-head,
+.recurring-detail-dialog > header,
+.holiday-detail-dialog > footer,
+.recurring-detail-dialog > footer {
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: space-between;
+    padding: 15px 17px;
+}
+
+.holiday-detail-head,
+.recurring-detail-dialog > header {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%);
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+}
+
+.holiday-detail-head > div,
+.recurring-detail-dialog > header > div {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.holiday-detail-head h3,
+.recurring-detail-dialog h2 {
+    font-size: calc(18px * var(--content-font-scale, 1));
+    line-height: 1.35;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.holiday-detail-head em,
+.holiday-detail-head span,
+.recurring-detail-dialog > header p {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    font-style: normal;
+    margin: 0;
+}
+
+.holiday-detail-head em {
+    color: var(--accent);
+    font-weight: 850;
+}
+
+.holiday-detail-scroll,
+.recurring-detail-scroll {
+    display: grid;
+    gap: 13px;
+    min-height: 0;
+    overflow: auto;
+    padding: 15px 17px;
+    scrollbar-color: color-mix(in srgb, var(--scroll, var(--accent)) 34%, transparent) transparent;
+    scrollbar-width: thin;
+}
+
+.holiday-detail-grid,
+.recurring-fact-grid {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+}
+
+.holiday-detail-grid > div,
+.recurring-fact-grid > div {
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 13%, var(--line));
+    border-radius: 11px;
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 11px;
+}
+
+.holiday-detail-grid span,
+.recurring-fact-grid span,
+.recurring-preview-section > header span {
+    color: var(--muted);
+    font-size: calc(9px * var(--content-font-scale, 1));
+}
+
+.holiday-detail-grid strong,
+.recurring-fact-grid strong {
+    font-size: calc(11px * var(--content-font-scale, 1));
+    overflow-wrap: anywhere;
+}
+
+.holiday-detail-section,
+.recurring-detail-note,
+.recurring-preview-section {
+    background: color-mix(in srgb, var(--panel) 74%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 13%, var(--line));
+    border-radius: 13px;
+    display: grid;
+    gap: 9px;
+    padding: 12px;
+}
+
+.holiday-detail-section > header,
+.recurring-preview-section > header {
+    align-items: baseline;
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+}
+
+.holiday-detail-rules,
+.recurring-preview-list {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.holiday-detail-rules li,
+.recurring-preview-list li {
+    align-items: center;
+    background: color-mix(in srgb, var(--card) 82%, transparent);
+    border-radius: 9px;
+    display: flex;
+    gap: 9px;
+    justify-content: space-between;
+    padding: 8px 10px;
+}
+
+.holiday-detail-rules li span,
+.recurring-preview-list small,
+.recurring-preview-empty {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+}
+
+.recurring-preview-list li > div {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+}
+
+.recurring-preview-index {
+    align-items: center;
+    background: var(--accent-soft);
+    border-radius: 999px;
+    color: var(--accent);
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    font-weight: 850;
+    height: 25px;
+    justify-content: center;
+    width: 25px;
+}
+
+.holiday-detail-dialog > footer,
+.recurring-detail-dialog > footer {
+    background: color-mix(in srgb, var(--accent) 5%, var(--card));
+    border-top: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.holiday-detail-scroll::-webkit-scrollbar,
+.recurring-detail-scroll::-webkit-scrollbar {
+    width: 7px;
+}
+
+.holiday-detail-scroll::-webkit-scrollbar-thumb,
+.recurring-detail-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--scroll, var(--accent)) 38%, transparent);
+    border-radius: 999px;
+}
+
+@media (max-width: 620px) {
+    .cute-pagination {
+        border-radius: 16px;
+        flex-wrap: wrap;
+    }
+
+    .pagination-total {
+        flex-basis: 100%;
+        text-align: center;
+    }
+
+    .holiday-detail-grid,
+    .recurring-fact-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .holiday-browser-filters {

@@ -866,6 +866,17 @@ async function mockCall(fullName, ...args) {
     if (name === "RevealEdgeWindow" || name === "ScheduleEdgeWindowHide" || name === "UpdateWindowSurfaceInsets") return null;
     if (name === "GetTodo") return mockTodos.find((todo) => todo.ID === args[0]);
     if (name === "GetRecurringTask") return mockRecurringTasks.find((item) => item.ID === args[0]);
+    if (name === "PreviewRecurringTask") {
+        const item = mockRecurringTasks.find((entry) => entry.ID === Number(args[0]));
+        if (!item) return [];
+        const count = Math.max(1, Math.min(12, Number(args[1]) || 5));
+        const first = new Date(item.NextRunAt || item.StartAt || Date.now());
+        return Array.from({length: count}, (_, index) => {
+            const runAt = new Date(first);
+            runAt.setDate(runAt.getDate() + index);
+            return {RunAt: runAt.toISOString(), StartAt: runAt.toISOString()};
+        });
+    }
     if (name === "SetRecurringTaskEnabled") {
         const item = mockRecurringTasks.find((entry) => entry.ID === args[0]);
         if (item) item.Enabled = Boolean(args[1]);

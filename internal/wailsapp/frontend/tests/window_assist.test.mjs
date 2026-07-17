@@ -45,6 +45,11 @@ test("dock and sticky windows share the edge-peek controller", async () => {
     assert.match(controller, /addEventListener\("shirashi-settings-change", refreshEdgeState\)/);
     assert.match(controller, /class="edge-peek-mascot"/);
     assert.match(controller, /class="edge-peek-eye"/);
+    assert.match(controller, /BeginEdgePeekDrag/);
+    assert.match(controller, /MoveEdgePeekDrag/);
+    assert.match(controller, /EndEdgePeekDrag/);
+    assert.match(controller, /revealMode !== "click"/);
+    assert.match(controller, /EDGE_PEEK_LONG_PRESS_MS/);
     assert.doesNotMatch(controller, /icon\("leaf"/);
 
     for (const file of ["assets/js/dock.js", "assets/js/sticky.js"]) {
