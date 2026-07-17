@@ -36,7 +36,7 @@ export function installEdgeAssist(windowName) {
         installed = true;
         window.addEventListener("shirashi-edge-peek", (event) => applyEdgeState(event.detail));
         document.addEventListener("click", (event) => {
-            if (!event.target.closest?.(".edge-peek-tab") || !assistedWindowName) return;
+            if (!edgePeekTarget(event) || !assistedWindowName) return;
             event.preventDefault();
             if (performance.now() < suppressPeekClickUntil) return;
             call("RevealEdgeWindow", assistedWindowName).catch(() => {});
@@ -47,7 +47,7 @@ export function installEdgeAssist(windowName) {
         document.addEventListener("pointercancel", finishEdgePeekPress, true);
         document.addEventListener("pointerover", (event) => {
             if (revealMode !== "hover" || !assistedWindowName) return;
-            const tab = event.target.closest?.(".edge-peek-tab");
+            const tab = edgePeekTarget(event);
             if (!tab || (event.relatedTarget && tab.contains(event.relatedTarget))) return;
             call("RevealEdgeWindow", assistedWindowName).catch(() => {});
         });
@@ -56,12 +56,16 @@ export function installEdgeAssist(windowName) {
     refreshEdgeState();
 }
 
+function edgePeekTarget(event) {
+    return event.target?.closest?.(".edge-peek-tab") || null;
+}
+
 function beginEdgePeekPress(event) {
-    const tab = event.target.closest?.(".edge-peek-tab");
+    const tab = edgePeekTarget(event);
     if (!tab || event.button !== 0 || revealMode !== "click" || !assistedWindowName) return;
     clearPeekPress();
     const token = Symbol("edge-peek-press");
-    peekPress = {pointerId: event.pointerId, startX: event.screenX, startY: event.screenY, tab, token, timer: 0};
+    peekPress = {pointerId: event.pointerId, tab, token, timer: 0};
     tab.setPointerCapture?.(event.pointerId);
     peekPress.timer = setTimeout(async () => {
         if (!peekPress || peekPress.token !== token) return;
@@ -74,12 +78,6 @@ function beginEdgePeekPress(event) {
 
 function moveEdgePeekPress(event) {
     if (!peekPress || event.pointerId !== peekPress.pointerId) return;
-    const distance = Math.hypot(event.screenX - peekPress.startX, event.screenY - peekPress.startY);
-    if (!peekDragActive && distance > 8) {
-        clearTimeout(peekPress.timer);
-        peekPress.timer = 0;
-        return;
-    }
     if (!peekDragActive) return;
     event.preventDefault();
     event.stopPropagation();

@@ -50,6 +50,10 @@ test("dock and sticky windows share the edge-peek controller", async () => {
     assert.match(controller, /EndEdgePeekDrag/);
     assert.match(controller, /revealMode !== "click"/);
     assert.match(controller, /EDGE_PEEK_LONG_PRESS_MS/);
+    assert.match(controller, /function edgePeekTarget\(event\)[\s\S]*?closest\?\.\("\.edge-peek-tab"\)/);
+    assert.match(controller, /addEventListener\("click"[\s\S]*?edgePeekTarget\(event\)/);
+    assert.match(controller, /function beginEdgePeekPress\(event\)[\s\S]*?edgePeekTarget\(event\)/);
+    assert.doesNotMatch(controller, /Math\.hypot\(|distance\s*>\s*8/);
     assert.doesNotMatch(controller, /icon\("leaf"/);
 
     for (const file of ["assets/js/dock.js", "assets/js/sticky.js"]) {
@@ -72,6 +76,10 @@ test("edge-peek styling covers every outer screen edge", async () => {
     assert.match(css, /data-edge-peek="left"[^}]*\.edge-peek-tab\s*\{[^}]*right:\s*9px/s);
     assert.match(css, /data-edge-peek="left"[^}]*\.edge-peek-tab:hover\s*\{[^}]*translateX\(7px\)/s);
     assert.match(css, /\.edge-peek-mascot svg\s*\{[^}]*height:\s*18px[^}]*width:\s*18px/s);
+    assert.match(css, /\.edge-peek-tab\s*\{[^}]*cursor:\s*default/s);
+    assert.doesNotMatch(css, /\.edge-peek-tab(?:\.dragging)?\s*\{[^}]*cursor:\s*grabb?ing?/s);
+    assert.match(css, /\.edge-peek-tab::before\s*\{[^}]*background:[^}]*transparent[^}]*opacity:\s*1/s);
+    assert.match(css, /\.edge-peek-mascot,\s*\.edge-peek-sparkle\s*\{[^}]*opacity:\s*1/s);
 });
 
 test("simulated window surfaces report their real shadow-free insets", async () => {
