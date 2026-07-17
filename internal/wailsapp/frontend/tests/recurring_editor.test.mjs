@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 
 const source = readFileSync(new URL("../dist/assets/js/recurring.js", import.meta.url), "utf8");
+const css = readFileSync(new URL("../dist/assets/css/app.css", import.meta.url), "utf8");
 
 test("recurring editor uses the todo editor shell and tool panel order", () => {
     assert.match(source, /class=\"editor-modal editor-standalone\" id=\"recurringForm\"/);
@@ -15,6 +16,7 @@ test("recurring editor uses the todo editor shell and tool panel order", () => {
 
 test("recurring editor separates frequency, effective range, and generated task offsets", () => {
     assert.match(source, /recurringPointMarkup\(\)/);
+    assert.match(source, /recurringEffectiveRangeMarkup\(\)/);
     assert.match(source, /id="recurringRunTime"/);
     assert.match(source, /id="recurringRunWeekday"/);
     assert.match(source, /id="recurringRunMonth"/);
@@ -28,5 +30,19 @@ test("recurring editor separates frequency, effective range, and generated task 
 	assert.match(source, /TaskEndOffsetMins/);
 	assert.doesNotMatch(source, /id="recurringStart"/);
 	assert.doesNotMatch(source, /id="recurringEnd"/);
-    assert.ok(source.indexOf("${recurringPointMarkup()}") < source.indexOf('toolButton("date"'));
+    assert.doesNotMatch(source, /循环有效期（可选）/);
+    const config = source.slice(source.indexOf("function recurringConfigMarkup"), source.indexOf("function recurringEffectiveRangeMarkup"));
+    assert.match(config, /\$\{recurringPointMarkup\(\)\}/);
+    assert.doesNotMatch(config, /recurringEffectiveStart|recurringEffectiveEnd/);
+    assert.ok(source.indexOf("${recurringEffectiveRangeMarkup()}") < source.indexOf('toolButton("date"'));
+});
+
+test("removing the last recurring reminder closes the reminder panel", () => {
+    assert.match(source, /function removeReminderRule\(index\)[\s\S]*?panels\.delete\("notice"\)[\s\S]*?render\(\{skipSync: true, preserveScroll: true\}\)/);
+    assert.match(source, /\[data-reminder-remove\][\s\S]*?removeReminderRule\(Number\(button\.dataset\.reminderRemove\)\)/);
+});
+
+test("recurring relative date inputs use complete themed control styling", () => {
+    assert.match(css, /\.recurring-offset-units input\s*\{[^}]*background:\s*var\(--input[^}]*border:\s*1px solid var\(--line\)[^}]*border-radius:\s*9px[^}]*min-height:\s*36px/s);
+    assert.match(css, /\.recurring-offset-units input:focus\s*\{[^}]*border-color:\s*var\(--accent\)[^}]*box-shadow:/s);
 });

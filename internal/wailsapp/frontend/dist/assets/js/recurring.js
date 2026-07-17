@@ -17,6 +17,7 @@ import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 import {bindColorPicker, colorPickerMarkup} from "./color_picker.mjs";
+import {recurringErrorMessage} from "./recurring_errors.mjs";
 import {
     defaultReminderRule,
     readReminderRulesFromDOM,
@@ -85,7 +86,7 @@ function render(options = {}) {
             </div>
             ${contentTab === "edit" ? markdownInputs() : markdownPreview()}
             ${recurringConfigMarkup()}
-            ${recurringPointMarkup()}
+            ${recurringEffectiveRangeMarkup()}
             <div class="quick-tools">
               ${toolButton("date", "calendar", t("editor.date_range", "日期范围"))}
               ${toolButton("notice", "bell", t("editor.remind", "提醒"))}
@@ -126,8 +127,12 @@ function markdownPreview() {
 
 function recurringConfigMarkup() {
     const recurrence = recurrenceParts();
+    return `<section class="recurring-cycle-card recurring-cycle-inline"><div class="recurring-cycle-head"><span>${icon("repeat", 16)}</span><div><strong>${t("recurring.cycle_title", "循环规则")}</strong><small>${t("recurring.cycle_hint", "设置任务的生成频率与循环点")}</small></div><label class="recurring-enabled"><input id="recurringEnabled" type="checkbox" ${value("Enabled", "enabled", true) ? "checked" : ""}/><span>${t("recurring.enabled", "启用")}</span></label></div><div class="recurring-cycle-grid"><label>${t("recurring.frequency", "频率")}<select id="recurrencePreset"><option value="daily" ${recurrence.preset === "daily" ? "selected" : ""}>${t("recur.daily", "每日")}</option><option value="weekly" ${recurrence.preset === "weekly" ? "selected" : ""}>${t("recur.weekly", "每周")}</option><option value="monthly" ${recurrence.preset === "monthly" ? "selected" : ""}>${t("recur.monthly", "每月")}</option><option value="yearly" ${recurrence.preset === "yearly" ? "selected" : ""}>${t("recur.yearly", "每年")}</option><option value="custom" ${recurrence.preset === "custom" ? "selected" : ""}>${t("recur.custom", "自定义")}</option></select></label>${recurrence.preset === "custom" ? `<label>${t("recurring.interval", "间隔")}<span class="recurring-inline-fields"><input id="recurrenceCount" type="number" min="1" max="99" value="${recurrence.count}"/><select id="recurrenceUnit"><option value="day" ${recurrence.unit === "day" ? "selected" : ""}>${t("recur.unit.day", "天")}</option><option value="week" ${recurrence.unit === "week" ? "selected" : ""}>${t("recur.unit.week", "周")}</option><option value="month" ${recurrence.unit === "month" ? "selected" : ""}>${t("recur.unit.month", "月")}</option><option value="year" ${recurrence.unit === "year" ? "selected" : ""}>${t("recur.unit.year", "年")}</option></select></span></label>` : ""}</div>${recurringPointMarkup()}</section>`;
+}
+
+function recurringEffectiveRangeMarkup() {
     const maxOccurrences = Math.max(0, Number(value("MaxOccurrences", "max_occurrences", 0)) || 0);
-    return `<section class="recurring-cycle-card recurring-cycle-inline"><div class="recurring-cycle-head"><span>${icon("repeat", 16)}</span><div><strong>${t("recurring.cycle_title", "循环规则")}</strong><small>${t("recurring.cycle_hint", "设置普通待办的自动生成频率与有效期")}</small></div><label class="recurring-enabled"><input id="recurringEnabled" type="checkbox" ${value("Enabled", "enabled", true) ? "checked" : ""}/><span>${t("recurring.enabled", "启用")}</span></label></div><div class="recurring-cycle-grid"><label>${t("recurring.frequency", "频率")}<select id="recurrencePreset"><option value="daily" ${recurrence.preset === "daily" ? "selected" : ""}>${t("recur.daily", "每日")}</option><option value="weekly" ${recurrence.preset === "weekly" ? "selected" : ""}>${t("recur.weekly", "每周")}</option><option value="monthly" ${recurrence.preset === "monthly" ? "selected" : ""}>${t("recur.monthly", "每月")}</option><option value="yearly" ${recurrence.preset === "yearly" ? "selected" : ""}>${t("recur.yearly", "每年")}</option><option value="custom" ${recurrence.preset === "custom" ? "selected" : ""}>${t("recur.custom", "自定义")}</option></select></label>${recurrence.preset === "custom" ? `<label>${t("recurring.interval", "间隔")}<span class="recurring-inline-fields"><input id="recurrenceCount" type="number" min="1" max="99" value="${recurrence.count}"/><select id="recurrenceUnit"><option value="day" ${recurrence.unit === "day" ? "selected" : ""}>${t("recur.unit.day", "天")}</option><option value="week" ${recurrence.unit === "week" ? "selected" : ""}>${t("recur.unit.week", "周")}</option><option value="month" ${recurrence.unit === "month" ? "selected" : ""}>${t("recur.unit.month", "月")}</option><option value="year" ${recurrence.unit === "year" ? "selected" : ""}>${t("recur.unit.year", "年")}</option></select></span></label>` : ""}</div><div class="recurring-effective-range"><strong>${t("recurring.effective_range", "循环有效期（可选）")}</strong><small>${t("recurring.effective_range_hint", "留空表示不限制；只在有效期内创建任务。")}</small><div class="date-grid"><label class="field"><span>${t("editor.start_time", "开始")}</span>${scheduleFieldMarkup("recurringEffectiveStart", value("EffectiveStartAt", "effective_start_at"), false, t("lunar.button", "农历"), t("solar.button", "公历"))}</label><label class="field"><span>${t("editor.end_time", "结束")}</span>${scheduleFieldMarkup("recurringEffectiveEnd", value("EffectiveEndAt", "effective_end_at"), false, t("lunar.button", "农历"), t("solar.button", "公历"))}</label></div></div><label class="recurring-count-limit"><input id="recurringCountEnabled" type="checkbox" ${maxOccurrences > 0 ? "checked" : ""}/><span>${t("recurring.count_limit", "限制生成次数")}</span><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${maxOccurrences || 1}" ${maxOccurrences > 0 ? "" : "disabled"}/><b>${t("recurring.times", "次")}</b></label></section>`;
+    return `<section class="recurring-cycle-card recurring-effective-card"><div class="recurring-effective-head"><span>${icon("calendar", 15)}</span><div><strong>${t("recurring.effective_range", "循环有效期")}</strong><small>${t("recurring.effective_range_hint", "留空表示永久有效；仅在有效期内创建任务。")}</small></div></div><div class="date-grid"><label class="field"><span>${t("editor.start_time", "开始")}</span>${scheduleFieldMarkup("recurringEffectiveStart", value("EffectiveStartAt", "effective_start_at"), false, t("lunar.button", "农历"), t("solar.button", "公历"))}</label><label class="field"><span>${t("editor.end_time", "结束")}</span>${scheduleFieldMarkup("recurringEffectiveEnd", value("EffectiveEndAt", "effective_end_at"), false, t("lunar.button", "农历"), t("solar.button", "公历"))}</label></div><label class="recurring-count-limit"><input id="recurringCountEnabled" type="checkbox" ${maxOccurrences > 0 ? "checked" : ""}/><span>${t("recurring.count_limit", "限制生成次数")}</span><input id="recurringMaxOccurrences" type="number" min="1" max="9999" value="${maxOccurrences || 1}" ${maxOccurrences > 0 ? "" : "disabled"}/><b>${t("recurring.times", "次")}</b></label></section>`;
 }
 
 function recurringUnit() {
@@ -152,7 +157,7 @@ function recurringPointMarkup() {
     } else if (unit === "year") {
         calendarFields = `<label class="recurring-point-field"><span>${t("recurring.point.month", "月份")}</span><select id="recurringRunMonth">${Array.from({length: 12}, (_, index) => `<option value="${index + 1}" ${runMonth === index + 1 ? "selected" : ""}>${index + 1}${t("holiday.month_unit", "月")}</option>`).join("")}</select></label><label class="recurring-point-field"><span>${t("recurring.point.day", "日期")}</span><span class="recurring-number-unit"><input id="recurringRunDay" type="number" min="1" max="31" required value="${runDay}"/><b>${t("recurring.point.day_suffix", "日")}</b></span></label>`;
     }
-    return `<section class="recurring-point-card"><div class="recurring-point-head"><span>${icon("clock", 14)}</span><div><strong>${t("recurring.point.title", "循环点")}</strong><small>${t("recurring.point.hint", "到达循环点时创建待办；相对时段以实际创建时刻为基准")}</small></div></div><div class="recurring-point-grid">${calendarFields}${timeField}</div></section>`;
+    return `<div class="recurring-point-card"><div class="recurring-point-head"><span>${icon("clock", 14)}</span><div><strong>${t("recurring.point.title", "循环点")}</strong><small>${t("recurring.point.hint", "到达循环点时创建待办；相对时段以实际创建时刻为基准")}</small></div></div><div class="recurring-point-grid">${calendarFields}${timeField}</div></div>`;
 }
 
 function toolButton(panel, iconName, title) {
@@ -249,8 +254,15 @@ function bindEvents() {
     }));
     document.querySelectorAll("[data-panel]").forEach((button) => button.addEventListener("click", () => {
         syncFields();
-        if (panels.has(button.dataset.panel)) panels.delete(button.dataset.panel);
-        else panels.add(button.dataset.panel);
+        if (panels.has(button.dataset.panel)) {
+            panels.delete(button.dataset.panel);
+            if (button.dataset.panel === "notice") item.ReminderRules = [];
+        } else {
+            panels.add(button.dataset.panel);
+            if (button.dataset.panel === "notice" && !currentReminderRules().length) {
+                item.ReminderRules = [defaultReminderRule()];
+            }
+        }
         render({skipSync: true, preserveScroll: true});
     }));
     document.querySelector("#recurrencePreset")?.addEventListener("change", () => {
@@ -282,10 +294,7 @@ function bindEvents() {
         item.ReminderRules.push(defaultReminderRule());
         render({skipSync: true, preserveScroll: true});
     });
-    document.querySelectorAll("[data-reminder-remove]").forEach((button) => button.addEventListener("click", () => {
-        item.ReminderRules = readReminderRulesFromDOM(document, currentReminderRules(), 0, Number(button.dataset.reminderRemove));
-        render({skipSync: true, preserveScroll: true});
-    }));
+    document.querySelectorAll("[data-reminder-remove]").forEach((button) => button.addEventListener("click", () => removeReminderRule(Number(button.dataset.reminderRemove))));
     document.querySelectorAll("[data-reminder-enable]").forEach((input) => input.addEventListener("change", () => {
         syncFields();
         render({skipSync: true, preserveScroll: true});
@@ -294,6 +303,12 @@ function bindEvents() {
     document.querySelector("#recurringForm")?.addEventListener("submit", save);
     bindMarkdownImagePaste(document.querySelector("#recurringDetail"), {todoID: 0});
     bindDatePickerButtons(document, {call, t});
+}
+
+function removeReminderRule(index) {
+    item.ReminderRules = readReminderRulesFromDOM(document, currentReminderRules(), 0, index);
+    if (!item.ReminderRules.length) panels.delete("notice");
+    render({skipSync: true, preserveScroll: true});
 }
 
 async function save(event) {
@@ -325,7 +340,7 @@ async function save(event) {
         await call("SaveRecurringTask", payload);
         await call("HideAuxWindow", "recurring-editor");
     } catch (error) {
-        errorText = error?.message || String(error);
+        errorText = recurringErrorMessage(error, t);
         render({skipSync: true, preserveScroll: true});
     }
 }

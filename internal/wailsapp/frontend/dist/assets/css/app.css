@@ -2054,14 +2054,28 @@ section.window-capture-target {
 .image-preview-tools button:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
 .image-preview-scale { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.recurring-effective-range {
-    border-top: 1px solid color-mix(in srgb, var(--accent) 15%, var(--card-border));
-    display: grid;
-    gap: 5px;
-    margin-top: 12px;
-    padding-top: 12px;
+.recurring-effective-card {
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent-soft));
 }
-.recurring-effective-range > small { color: var(--muted); font-size: calc(10px * var(--content-font-scale, 1)); }
+
+.recurring-effective-head {
+    align-items: center;
+    color: var(--accent);
+    display: flex;
+    gap: 8px;
+}
+
+.recurring-effective-head strong,
+.recurring-effective-head small {
+    display: block;
+}
+
+.recurring-effective-head small {
+    color: var(--muted);
+    font-size: calc(9px * var(--content-font-scale, 1));
+    font-weight: 500;
+    margin-top: 2px;
+}
 .recurring-count-limit {
     align-items: center;
     background: color-mix(in srgb, var(--accent) 5%, var(--surface-soft));
@@ -2089,7 +2103,24 @@ section.window-capture-target {
 .recurring-relative-enable { align-items: center; display: flex; font-weight: 750; gap: 6px; }
 .recurring-offset-units { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .recurring-offset-units label { align-items: center; display: grid; gap: 3px; grid-template-columns: minmax(0, 1fr) auto; }
-.recurring-offset-units input { min-width: 0; width: 100%; }
+.recurring-offset-units input {
+    background: var(--input, var(--panel));
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--input-text, var(--text));
+    min-height: 36px;
+    min-width: 0;
+    outline: 0;
+    padding: 6px 8px;
+    width: 100%;
+}
+.recurring-offset-units input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.recurring-offset-units input:disabled {
+    background: color-mix(in srgb, var(--input) 70%, transparent);
+}
 .recurring-offset-units b { color: var(--muted); font-size: calc(10px * var(--content-font-scale, 1)); }
 @media (max-width: 510px) {
     .recurring-relative-row { grid-template-columns: auto minmax(0, 1fr); }
@@ -4071,12 +4102,10 @@ html.sticky-root body,
 }
 
 .recurring-point-card {
-    background: color-mix(in srgb, var(--accent) 3%, var(--panel));
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
-    border-radius: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
     display: grid;
     gap: 11px;
-    padding: 12px 14px;
+    padding-top: 12px;
 }
 
 .recurring-point-head {
