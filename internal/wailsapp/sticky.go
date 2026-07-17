@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	stickyDefaultWidth  = 320
-	stickyDefaultHeight = 260
-	stickyMinWidth      = 240
-	stickyMinHeight     = 160
+	stickyDefaultWidth    = 320
+	stickyDefaultHeight   = 260
+	stickyMinWidth        = 240
+	stickyMinHeight       = 160
+	stickyReactivateDelay = 3 * time.Second
 )
 
 func stickyWindowName(todoID int64) string {
@@ -100,6 +101,12 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 	bounds := todoStickyBounds(application.Get(), state, drop)
 	name := stickyWindowName(todoID)
 	win, exists := application.Get().Window.GetByName(name)
+	if exists && drop == nil {
+		current := a.assistedWindowBounds(name, win.Bounds())
+		if current.Width >= stickyMinWidth && current.Height >= stickyMinHeight {
+			bounds = current
+		}
+	}
 	if !exists {
 		win = application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
 			Name:                       name,
@@ -141,11 +148,26 @@ func (a *App) showTodoSticky(todo model.Todo, state model.TodoSticky, drop *wind
 		win.SetTitle(stickyWindowTitle(todo.Title))
 		win.ExecJS(`window.dispatchEvent(new Event('shirashi-todos-change'))`)
 	}
+	hwnd := windowNativeRootHandle(win)
+	a.assistMu.Lock()
+	wasHidden := activateWindowAssistState(a.assistWindows[name], bounds, drop == nil)
+	a.assistMu.Unlock()
+	if drop != nil {
+		platform.DetachAttachedWindow(hwnd)
+	}
+	platform.ClearWindowRegion(hwnd)
+	if wasHidden {
+		a.dispatchWindowAssistState(win, false, windowplace.SnapEdgeNone)
+	}
 	applySimulatedWindowFrame(win, true)
 	win.SetBounds(bounds)
 	win.Show()
 	applySimulatedWindowFrame(win, true)
+	platform.ClearWindowRegion(windowNativeRootHandle(win))
 	a.registerWindowAssist(name, win)
+	if focus && drop == nil {
+		a.scheduleEdgeWindowHide(name, stickyReactivateDelay)
+	}
 	if focus {
 		win.Focus()
 	}

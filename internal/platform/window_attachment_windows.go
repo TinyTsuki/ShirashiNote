@@ -123,3 +123,13 @@ func positiveRangeOverlap(aStart, aEnd, bStart, bEnd int) int {
 }
 
 var attachedWindows = newWindowAttachmentRegistry()
+
+// AttachedWindowDescendants 返回随锚点窗口共同移动的应用窗口句柄。
+func AttachedWindowDescendants(hwnd uintptr) []uintptr {
+	return attachedWindows.descendants(RootWindowHandle(hwnd))
+}
+
+// DetachAttachedWindow 仅解除窗口的上游吸附关系，保留它自己的跟随窗口。
+func DetachAttachedWindow(hwnd uintptr) {
+	attachedWindows.detach(RootWindowHandle(hwnd))
+}

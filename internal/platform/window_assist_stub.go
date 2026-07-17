@@ -36,3 +36,7 @@ func VisibleTopLevelWindowRects(_ uintptr) []NativeWindowRect { return nil }
 func CursorInsideNativeWindow(_ uintptr) bool { return false }
 
 func ApplyEdgePeekRegion(_ uintptr, _ string, _ windowplace.Insets) {}
+
+func AttachedWindowDescendants(_ uintptr) []uintptr { return nil }
+
+func DetachAttachedWindow(_ uintptr) {}

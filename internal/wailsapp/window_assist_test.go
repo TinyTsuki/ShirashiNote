@@ -131,6 +131,56 @@ func TestHiddenEdgeBoundsKeepsOnlyPeekStripVisible(t *testing.T) {
 	}
 }
 
+func TestActivateWindowAssistStateRevealsAndPreservesOrClearsEdge(t *testing.T) {
+	full := application.Rect{X: 12, Y: 80, Width: 320, Height: 260}
+	clicked := &windowAssistState{
+		hidden:         true,
+		edge:           windowplace.SnapEdgeLeft,
+		work:           windowplace.Rect{X: 0, Y: 0, Width: 1920, Height: 1040},
+		hideGeneration: 4,
+	}
+	if !activateWindowAssistState(clicked, full, true) {
+		t.Fatal("clicking a hidden sticky should report a reveal")
+	}
+	if clicked.hidden || clicked.edge != windowplace.SnapEdgeLeft || clicked.full != full || clicked.expected != full || !clicked.adjusting || clicked.hideGeneration != 5 {
+		t.Fatalf("clicked state = %+v", clicked)
+	}
+
+	dropped := &windowAssistState{hidden: true, edge: windowplace.SnapEdgeRight}
+	if !activateWindowAssistState(dropped, full, false) {
+		t.Fatal("dragging out a hidden sticky should report a reveal")
+	}
+	if dropped.hidden || dropped.edge != windowplace.SnapEdgeNone || dropped.full != full || dropped.adjusting {
+		t.Fatalf("dropped state = %+v", dropped)
+	}
+}
+
+func TestTransitionEdgePeekFollowerRevealsWithDetachedAnchor(t *testing.T) {
+	start := edgePeekFollowerSnapshot{
+		full:   application.Rect{X: 320, Y: 100, Width: 320, Height: 260},
+		work:   windowplace.Rect{X: 0, Y: 0, Width: 1920, Height: 1040},
+		edge:   windowplace.SnapEdgeLeft,
+		hidden: true,
+		insets: windowplace.Insets{Left: 12, Top: 12, Right: 12, Bottom: 12},
+	}
+	state := &windowAssistState{hidden: true, edge: start.edge}
+	bounds, reveal := transitionEdgePeekFollower(state, start, 50, 30, true)
+	want := application.Rect{X: 370, Y: 130, Width: 320, Height: 260}
+	if !reveal || state.hidden || state.edge != windowplace.SnapEdgeNone || state.full != want || bounds != want {
+		t.Fatalf("detached follower state = %+v, bounds = %+v, reveal = %v", state, bounds, reveal)
+	}
+}
+
+func TestScreenEdgesNearRectRecognizesLeftAndRightPlacement(t *testing.T) {
+	work := windowplace.Rect{X: -1920, Y: 0, Width: 1920, Height: 1040}
+	if got := screenEdgesNearRect(windowplace.Rect{X: -1912, Y: 120, Width: 320, Height: 260}, work, 10); got&windowplace.SnapEdgeLeft == 0 {
+		t.Fatalf("left edge = %v", got)
+	}
+	if got := screenEdgesNearRect(windowplace.Rect{X: -328, Y: 120, Width: 320, Height: 260}, work, 10); got&windowplace.SnapEdgeRight == 0 {
+		t.Fatalf("right edge = %v", got)
+	}
+}
+
 func TestNormalizeWindowSurfaceInsetsClampsInvalidValues(t *testing.T) {
 	got := normalizeWindowSurfaceInsets(windowplace.Insets{Left: -5, Top: 120, Right: 12, Bottom: 8}, application.Rect{Width: 300, Height: 180})
 	if got != (windowplace.Insets{Left: 0, Top: 59, Right: 12, Bottom: 8}) {

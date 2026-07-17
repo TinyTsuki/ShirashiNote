@@ -24,6 +24,7 @@ const (
 )
 
 type windowAssistState struct {
+	hwnd                uintptr
 	full                application.Rect
 	expected            application.Rect
 	work                windowplace.Rect
@@ -31,6 +32,7 @@ type windowAssistState struct {
 	hidden              bool
 	adjusting           bool
 	hideTimer           *time.Timer
+	hideGeneration      uint64
 	insets              windowplace.Insets
 	nativeSnap          *platform.WindowMoveSnapState
 	snapUninstall       func()
@@ -42,6 +44,24 @@ type windowAssistState struct {
 	peekStartCursor     application.Point
 	peekLastCursor      application.Point
 	peekSnapTargets     []windowplace.Rect
+	peekFollowers       []edgePeekFollowerSnapshot
+}
+
+type edgePeekFollowerSnapshot struct {
+	name   string
+	hwnd   uintptr
+	full   application.Rect
+	work   windowplace.Rect
+	edge   windowplace.SnapEdge
+	hidden bool
+	insets windowplace.Insets
+}
+
+type edgePeekFollowerMove struct {
+	name   string
+	hwnd   uintptr
+	bounds application.Rect
+	reveal bool
 }
 
 type EdgeWindowState struct {
@@ -93,6 +113,7 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 		state = &windowAssistState{nativeSnap: &platform.WindowMoveSnapState{}}
 		a.assistWindows[name] = state
 	}
+	state.hwnd = windowNativeRootHandle(win)
 	if state.nativeSnap == nil {
 		state.nativeSnap = &platform.WindowMoveSnapState{}
 	}
@@ -114,9 +135,7 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 func (a *App) removeWindowAssist(name string) {
 	a.assistMu.Lock()
 	if state := a.assistWindows[name]; state != nil {
-		if state.hideTimer != nil {
-			state.hideTimer.Stop()
-		}
+		cancelEdgeHideTimerLocked(state)
 		if state.snapUninstall != nil {
 			state.snapUninstall()
 			state.snapUninstall = nil
@@ -130,10 +149,7 @@ func (a *App) removeWindowAssist(name string) {
 func (a *App) stopWindowAssistTimers() {
 	a.assistMu.Lock()
 	for _, state := range a.assistWindows {
-		if state.hideTimer != nil {
-			state.hideTimer.Stop()
-			state.hideTimer = nil
-		}
+		cancelEdgeHideTimerLocked(state)
 		if state.snapUninstall != nil {
 			state.snapUninstall()
 			state.snapUninstall = nil
@@ -169,6 +185,7 @@ func (a *App) UpdateWindowSurfaceInsets(name string, left, top, right, bottom in
 			a.assistWindows[name] = state
 		}
 		if state != nil {
+			state.hwnd = hwnd
 			state.forceSurfaceSnap = state.insets != insets
 			state.insets = insets
 			if state.hidden {
@@ -209,6 +226,87 @@ func validAssistedWindowName(name string) bool {
 	}
 	id, err := strconv.ParseInt(strings.TrimPrefix(name, "sticky-"), 10, 64)
 	return err == nil && id > 0
+}
+
+func activateWindowAssistState(state *windowAssistState, bounds application.Rect, preserveEdge bool) bool {
+	if state == nil {
+		return false
+	}
+	wasHidden := state.hidden
+	cancelEdgeHideTimerLocked(state)
+	state.hidden = false
+	state.full = bounds
+	state.expected = bounds
+	state.adjusting = preserveEdge
+	state.peekDragging = false
+	state.peekDetached = false
+	state.peekStartFull = application.Rect{}
+	state.peekStartCursor = application.Point{}
+	state.peekLastCursor = application.Point{}
+	state.peekSnapTargets = nil
+	state.peekFollowers = nil
+	if !preserveEdge {
+		state.edge = windowplace.SnapEdgeNone
+		state.work = windowplace.Rect{}
+	}
+	return wasHidden
+}
+
+func cancelEdgeHideTimerLocked(state *windowAssistState) {
+	if state == nil {
+		return
+	}
+	if state.hideTimer != nil {
+		state.hideTimer.Stop()
+		state.hideTimer = nil
+	}
+	state.hideGeneration++
+}
+
+func transitionEdgePeekFollower(state *windowAssistState, start edgePeekFollowerSnapshot, dx, dy int, detached bool) (application.Rect, bool) {
+	if state == nil {
+		return application.Rect{}, false
+	}
+	nextFull := start.full
+	nextFull.X += dx
+	nextFull.Y += dy
+	reveal := detached && state.hidden
+	state.full = nextFull
+	state.work = start.work
+	state.adjusting = true
+	if detached {
+		state.hidden = false
+		state.edge = windowplace.SnapEdgeNone
+		state.expected = nextFull
+		return nextFull, reveal
+	}
+	state.hidden = start.hidden
+	state.edge = start.edge
+	if start.hidden {
+		hidden := hiddenEdgeBounds(nextFull, start.work, start.edge, start.insets)
+		state.expected = hidden
+		return hidden, false
+	}
+	state.expected = nextFull
+	return nextFull, false
+}
+
+func screenEdgesNearRect(rect, work windowplace.Rect, tolerance int) windowplace.SnapEdge {
+	tolerance = max(0, tolerance)
+	var edges windowplace.SnapEdge
+	if absInt(rect.X-work.X) <= tolerance {
+		edges |= windowplace.SnapEdgeLeft
+	}
+	if absInt(rect.X+rect.Width-(work.X+work.Width)) <= tolerance {
+		edges |= windowplace.SnapEdgeRight
+	}
+	if absInt(rect.Y-work.Y) <= tolerance {
+		edges |= windowplace.SnapEdgeTop
+	}
+	if absInt(rect.Y+rect.Height-(work.Y+work.Height)) <= tolerance {
+		edges |= windowplace.SnapEdgeBottom
+	}
+	return edges
 }
 
 func (a *App) handleWindowAssistMove(name string) {
@@ -263,7 +361,8 @@ func (a *App) handleWindowAssistMove(name string) {
 	work := rectFromApplication(screen.WorkArea)
 	targets := nativeWindowRectsToDIP(platform.VisibleTopLevelWindowRects(hwnd), application.Get().Screen.GetAll())
 	result := windowAssistSnapResult(currentSurface, work, targets, nativeSnapInstalled, forceSurfaceSnap)
-	hideEdge := hideableSnapEdge(result.ScreenEdge, result.Rect, screen, application.Get().Screen.GetAll())
+	settledEdges := result.ScreenEdge | screenEdgesNearRect(result.Rect, work, nativeReleaseSnapThresholdDIP)
+	hideEdge := hideableSnapEdge(settledEdges, result.Rect, screen, application.Get().Screen.GetAll())
 	nextRect := windowplace.PositionOuterRect(currentOuter, insets, result.Rect)
 	next := application.Rect{X: nextRect.X, Y: nextRect.Y, Width: nextRect.Width, Height: nextRect.Height}
 	if platform.SupportsNativeWindowMoveSnap() && nativeSnapInstalled && !forceSurfaceSnap {
@@ -299,8 +398,7 @@ func (a *App) updateWindowAssistPlacement(name string, bounds application.Rect, 
 		state.work = work
 		state.edge = edge
 		if edge == windowplace.SnapEdgeNone && state.hideTimer != nil {
-			state.hideTimer.Stop()
-			state.hideTimer = nil
+			cancelEdgeHideTimerLocked(state)
 		}
 	}
 	a.assistMu.Unlock()
@@ -317,23 +415,19 @@ func (a *App) scheduleEdgeWindowHide(name string, delay time.Duration) {
 		return
 	}
 	if state.nativeSnap != nil && state.nativeSnap.IsMoving() {
-		if state.hideTimer != nil {
-			state.hideTimer.Stop()
-			state.hideTimer = nil
-		}
+		cancelEdgeHideTimerLocked(state)
 		a.assistMu.Unlock()
 		return
 	}
-	if state.hideTimer != nil {
-		state.hideTimer.Stop()
-	}
+	cancelEdgeHideTimerLocked(state)
+	generation := state.hideGeneration
 	state.hideTimer = time.AfterFunc(delay, func() {
-		invokeWindowAsync("HideEdgeWindow", func() { a.tryHideEdgeWindow(name) })
+		invokeWindowAsync("HideEdgeWindow", func() { a.tryHideEdgeWindow(name, generation) })
 	})
 	a.assistMu.Unlock()
 }
 
-func (a *App) tryHideEdgeWindow(name string) {
+func (a *App) tryHideEdgeWindow(name string, generation uint64) {
 	win, ok := application.Get().Window.GetByName(name)
 	if !ok {
 		return
@@ -344,7 +438,7 @@ func (a *App) tryHideEdgeWindow(name string) {
 	a.mu.Unlock()
 	a.assistMu.Lock()
 	state := a.assistWindows[name]
-	if state == nil || state.hidden || state.edge == windowplace.SnapEdgeNone || !a.windowSnapEnabled || !a.edgeAutoHideEnabledLocked(name) || !platform.SupportsEdgeWindowAssist() || dockClickThrough {
+	if state == nil || state.hideGeneration != generation || state.hidden || state.edge == windowplace.SnapEdgeNone || !a.windowSnapEnabled || !a.edgeAutoHideEnabledLocked(name) || !platform.SupportsEdgeWindowAssist() || dockClickThrough {
 		a.assistMu.Unlock()
 		return
 	}
@@ -407,10 +501,7 @@ func (a *App) revealEdgeWindow(name string) {
 		a.assistMu.Unlock()
 		return
 	}
-	if state.hideTimer != nil {
-		state.hideTimer.Stop()
-		state.hideTimer = nil
-	}
+	cancelEdgeHideTimerLocked(state)
 	full := state.full
 	edge := state.edge
 	state.hidden = false
@@ -504,49 +595,95 @@ func hideableSnapEdge(edges windowplace.SnapEdge, _ windowplace.Rect, screen *ap
 	return windowplace.SnapEdgeNone
 }
 
-// BeginEdgePeekDrag 在点击呼出模式下开始拖动收起后的胶囊。
-func (a *App) BeginEdgePeekDrag(name string) bool {
-	if !validAssistedWindowName(name) {
-		return false
+func (a *App) edgePeekFollowerSnapshotsLocked(handles []uintptr) []edgePeekFollowerSnapshot {
+	if len(handles) == 0 {
+		return nil
 	}
-	cursor, ok := currentCursorDIP()
-	if !ok {
+	wanted := make(map[uintptr]struct{}, len(handles))
+	for _, hwnd := range handles {
+		wanted[hwnd] = struct{}{}
+	}
+	followers := make([]edgePeekFollowerSnapshot, 0, len(handles))
+	for name, state := range a.assistWindows {
+		if state == nil || state.hwnd == 0 || state.full.Width <= 0 || state.full.Height <= 0 {
+			continue
+		}
+		if _, ok := wanted[state.hwnd]; !ok {
+			continue
+		}
+		followers = append(followers, edgePeekFollowerSnapshot{
+			name: name, hwnd: state.hwnd, full: state.full, work: state.work,
+			edge: state.edge, hidden: state.hidden,
+			insets: platform.ExpandWindowSurfaceInsets(state.hwnd, state.insets),
+		})
+	}
+	return followers
+}
+
+func (a *App) transitionEdgePeekFollowersLocked(followers []edgePeekFollowerSnapshot, dx, dy int, detached bool) []edgePeekFollowerMove {
+	moves := make([]edgePeekFollowerMove, 0, len(followers))
+	for _, follower := range followers {
+		state := a.assistWindows[follower.name]
+		if state == nil || state.hwnd != follower.hwnd {
+			continue
+		}
+		bounds, reveal := transitionEdgePeekFollower(state, follower, dx, dy, detached)
+		moves = append(moves, edgePeekFollowerMove{name: follower.name, hwnd: follower.hwnd, bounds: bounds, reveal: reveal})
+	}
+	return moves
+}
+
+func (a *App) applyEdgePeekFollowerMoves(moves []edgePeekFollowerMove) {
+	for _, move := range moves {
+		win, ok := application.Get().Window.GetByName(move.name)
+		if !ok {
+			continue
+		}
+		if move.reveal {
+			platform.ClearWindowRegion(move.hwnd)
+			a.dispatchWindowAssistState(win, false, windowplace.SnapEdgeNone)
+		}
+		win.SetBounds(move.bounds)
+	}
+}
+
+// BeginEdgePeekDrag 在点击呼出模式下开始拖动收起后的胶囊。
+func (a *App) BeginEdgePeekDrag(name string, screenX, screenY int) bool {
+	if !validAssistedWindowName(name) {
 		return false
 	}
 	win, ok := application.Get().Window.GetByName(name)
 	if !ok {
 		return false
 	}
-	targets := nativeWindowRectsToDIP(platform.VisibleTopLevelWindowRects(windowNativeRootHandle(win)), application.Get().Screen.GetAll())
+	hwnd := windowNativeRootHandle(win)
+	targets := nativeWindowRectsToDIP(platform.VisibleTopLevelWindowRects(hwnd), application.Get().Screen.GetAll())
+	followerHandles := platform.AttachedWindowDescendants(hwnd)
+	cursor := application.Point{X: screenX, Y: screenY}
 	a.assistMu.Lock()
 	defer a.assistMu.Unlock()
 	state := a.assistWindows[name]
 	if state == nil || !state.hidden || state.edge == windowplace.SnapEdgeNone || model.NormalizeEdgeRevealMode(string(a.edgeRevealMode)) != model.EdgeRevealClick {
 		return false
 	}
-	if state.hideTimer != nil {
-		state.hideTimer.Stop()
-		state.hideTimer = nil
-	}
+	cancelEdgeHideTimerLocked(state)
 	state.peekDragging = true
 	state.peekDetached = false
 	state.peekStartFull = state.full
 	state.peekStartCursor = cursor
 	state.peekLastCursor = cursor
 	state.peekSnapTargets = targets
+	state.peekFollowers = a.edgePeekFollowerSnapshotsLocked(followerHandles)
 	return true
 }
 
 // MoveEdgePeekDrag 沿屏幕边缘移动胶囊；向屏幕内拖动超过阈值后恢复完整窗口并继续跟随。
-func (a *App) MoveEdgePeekDrag(name string) {
+func (a *App) MoveEdgePeekDrag(name string, screenX, screenY int) {
 	win, ok := application.Get().Window.GetByName(name)
 	if !ok {
 		return
 	}
-	cursor, ok := currentCursorDIP()
-	if !ok {
-		return
-	}
+	cursor := application.Point{X: screenX, Y: screenY}
 	hwnd := windowNativeRootHandle(win)
 	a.assistMu.Lock()
 	state := a.assistWindows[name]
@@ -589,12 +726,14 @@ func (a *App) MoveEdgePeekDrag(name string) {
 		state.adjusting = true
 		state.work = work
 		state.edge = windowplace.SnapEdgeNone
+		followerMoves := a.transitionEdgePeekFollowersLocked(state.peekFollowers, next.X-startFull.X, next.Y-startFull.Y, true)
 		a.assistMu.Unlock()
 		if detachedNow {
 			platform.ClearWindowRegion(hwnd)
 			a.dispatchWindowAssistState(win, false, edge)
 		}
 		win.SetBounds(next)
+		a.applyEdgePeekFollowerMoves(followerMoves)
 		return
 	}
 
@@ -613,8 +752,10 @@ func (a *App) MoveEdgePeekDrag(name string) {
 	state.full = full
 	state.expected = hidden
 	state.adjusting = true
+	followerMoves := a.transitionEdgePeekFollowersLocked(state.peekFollowers, full.X-startFull.X, full.Y-startFull.Y, false)
 	a.assistMu.Unlock()
 	win.SetBounds(hidden)
+	a.applyEdgePeekFollowerMoves(followerMoves)
 }
 
 // EndEdgePeekDrag 结束胶囊拖动，并让恢复后的窗口重新参与普通吸附。
@@ -623,19 +764,30 @@ func (a *App) EndEdgePeekDrag(name string) {
 		return
 	}
 	detached := false
+	followerNames := []string(nil)
 	a.assistMu.Lock()
 	if state := a.assistWindows[name]; state != nil && state.peekDragging {
 		detached = state.peekDetached
+		if detached {
+			followerNames = make([]string, 0, len(state.peekFollowers))
+			for _, follower := range state.peekFollowers {
+				followerNames = append(followerNames, follower.name)
+			}
+		}
 		state.peekDragging = false
 		state.peekDetached = false
 		state.peekStartFull = application.Rect{}
 		state.peekStartCursor = application.Point{}
 		state.peekLastCursor = application.Point{}
 		state.peekSnapTargets = nil
+		state.peekFollowers = nil
 	}
 	a.assistMu.Unlock()
 	if detached {
 		a.handleWindowAssistMove(name)
+		for _, followerName := range followerNames {
+			a.handleWindowAssistMove(followerName)
+		}
 	}
 }
 
@@ -677,14 +829,6 @@ func absInt(value int) int {
 		return -value
 	}
 	return value
-}
-
-func currentCursorDIP() (application.Point, bool) {
-	x, y, ok := platform.CursorScreenPoint()
-	if !ok {
-		return application.Point{}, false
-	}
-	return physicalPointToDIP(int(x), int(y), application.Get().Screen.GetAll())
 }
 
 func physicalPointToDIP(x, y int, screens []*application.Screen) (application.Point, bool) {

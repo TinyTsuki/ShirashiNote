@@ -65,12 +65,25 @@ function beginEdgePeekPress(event) {
     if (!tab || event.button !== 0 || revealMode !== "click" || !assistedWindowName) return;
     clearPeekPress();
     const token = Symbol("edge-peek-press");
-    peekPress = {pointerId: event.pointerId, tab, token, timer: 0};
+    peekPress = {
+        pointerId: event.pointerId,
+        tab,
+        token,
+        timer: 0,
+        startX: event.screenX,
+        startY: event.screenY,
+        lastX: event.screenX,
+        lastY: event.screenY,
+    };
     tab.setPointerCapture?.(event.pointerId);
     peekPress.timer = setTimeout(async () => {
         if (!peekPress || peekPress.token !== token) return;
-        const started = await call("BeginEdgePeekDrag", assistedWindowName).catch(() => false);
-        if (!started || !peekPress || peekPress.token !== token) return;
+        const started = await call("BeginEdgePeekDrag", assistedWindowName, Math.round(peekPress.startX), Math.round(peekPress.startY)).catch(() => false);
+        if (!started) return;
+        if (!peekPress || peekPress.token !== token) {
+            call("EndEdgePeekDrag", assistedWindowName).catch(() => {});
+            return;
+        }
         peekDragActive = true;
         tab.classList.add("dragging");
         runEdgePeekDragLoop(++peekDragLoopToken);
@@ -79,6 +92,8 @@ function beginEdgePeekPress(event) {
 
 function moveEdgePeekPress(event) {
     if (!peekPress || event.pointerId !== peekPress.pointerId) return;
+    peekPress.lastX = event.screenX;
+    peekPress.lastY = event.screenY;
     if (!peekDragActive) return;
     event.preventDefault();
     event.stopPropagation();
@@ -88,7 +103,9 @@ async function runEdgePeekDragLoop(token) {
     while (peekDragActive && token === peekDragLoopToken && assistedWindowName) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         if (!peekDragActive || token !== peekDragLoopToken || !assistedWindowName) return;
-        await call("MoveEdgePeekDrag", assistedWindowName).catch(() => {});
+        const point = {x: peekPress?.lastX, y: peekPress?.lastY};
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+        await call("MoveEdgePeekDrag", assistedWindowName, Math.round(point.x), Math.round(point.y)).catch(() => {});
     }
 }
 

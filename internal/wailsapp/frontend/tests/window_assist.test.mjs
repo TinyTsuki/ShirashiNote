@@ -54,9 +54,12 @@ test("dock and sticky windows share the edge-peek controller", async () => {
     assert.match(controller, /addEventListener\("click"[\s\S]*?edgePeekTarget\(event\)/);
     assert.match(controller, /function beginEdgePeekPress\(event\)[\s\S]*?edgePeekTarget\(event\)/);
     assert.doesNotMatch(controller, /Math\.hypot\(|distance\s*>\s*8/);
-    assert.match(controller, /async function runEdgePeekDragLoop\(token\)[\s\S]*?while \(peekDragActive[\s\S]*?await call\("MoveEdgePeekDrag", assistedWindowName\)/);
+    assert.match(controller, /BeginEdgePeekDrag", assistedWindowName, Math\.round\(peekPress\.startX\), Math\.round\(peekPress\.startY\)/);
+    assert.match(controller, /if \(!peekPress \|\| peekPress\.token !== token\) \{[\s\S]*?EndEdgePeekDrag/);
+    assert.match(controller, /async function runEdgePeekDragLoop\(token\)[\s\S]*?while \(peekDragActive[\s\S]*?MoveEdgePeekDrag", assistedWindowName, Math\.round\(point\.x\), Math\.round\(point\.y\)/);
     const moveHandler = controller.match(/function moveEdgePeekPress\(event\) \{[\s\S]*?\n\}/)?.[0] || "";
     assert.doesNotMatch(moveHandler, /MoveEdgePeekDrag/);
+    assert.match(moveHandler, /peekPress\.lastX = event\.screenX[\s\S]*?peekPress\.lastY = event\.screenY/);
     assert.doesNotMatch(controller, /icon\("leaf"/);
 
     for (const file of ["assets/js/dock.js", "assets/js/sticky.js"]) {
@@ -64,6 +67,14 @@ test("dock and sticky windows share the edge-peek controller", async () => {
         assert.match(source, /edgePeekMarkup/);
         assert.match(source, /installEdgeAssist/);
     }
+});
+
+test("reopening a sticky clears stale capsule state before showing it", async () => {
+    const sticky = await readFile(new URL("../../sticky.go", import.meta.url), "utf8");
+    assert.match(sticky, /activateWindowAssistState\(/);
+    assert.match(sticky, /platform\.ClearWindowRegion\(hwnd\)/);
+    assert.match(sticky, /platform\.DetachAttachedWindow\(hwnd\)/);
+    assert.match(sticky, /scheduleEdgeWindowHide\(name, stickyReactivateDelay\)/);
 });
 
 test("edge-peek styling covers every outer screen edge", async () => {
