@@ -17,6 +17,11 @@ test("main todo and recurring lists render configurable themed pagination withou
     assert.doesNotMatch(main, /if \(!page \|\| page\.totalPages <= 1\) return ""/);
     assert.match(css, /\.cute-pagination\s*\{/);
     assert.match(css, /\.pagination-size-control\s*\{/);
+    assert.match(
+        css,
+        /\.cute-pagination\s*\{[^}]*align-self:\s*center;/,
+        "pagination itself must opt out of vertical grid stretching",
+    );
     assert.match(main, /state\.todos\.filter[\s\S]*main\.productivity_summary/);
 });
 
