@@ -1853,8 +1853,8 @@ function openTodoListContextMenuFromEvent(event) {
         : "";
     menu.innerHTML = `
       <div class="todo-context-title">${t("todo.list_menu_title", "列表显示")}</div>
-      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部子项与内容")}</button>
-      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部子项与内容")}</button>
+      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部内容")}</button>
+      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部内容")}</button>
       ${paginationAction}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
@@ -1899,7 +1899,7 @@ function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
         childrenCollapsed: isSubsCollapsed(id),
     });
     const detailAction = expansionActions.detail
-        ? `<button data-context-action="toggle-detail" type="button" aria-expanded="${expansionActions.detail === "collapse"}"><span class="todo-context-icon">${icon("note", 15)}</span>${expansionActions.detail === "collapse" ? t("todo.detail_collapse_menu", "收起备注") : t("todo.detail_expand_menu", "展开备注")}</button>`
+        ? `<button data-context-action="toggle-detail" type="button" aria-expanded="${expansionActions.detail === "collapse"}"><span class="todo-context-icon">${icon("note", 15)}</span>${expansionActions.detail === "collapse" ? t("todo.detail_collapse_menu", "收起备注") : t("todo.detail_expand_menu", "展开内容")}</button>`
         : "";
     const childrenAction = expansionActions.children
         ? `<button data-context-action="toggle-subs" type="button" aria-expanded="${expansionActions.children === "collapse"}"><span class="todo-context-icon">${icon("list", 15)}</span>${expansionActions.children === "collapse" ? t("todo.subs_collapse_menu", "收起子项") : t("todo.subs_expand_menu", "展开子项")}</button>`

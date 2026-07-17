@@ -5,7 +5,7 @@ import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
 import {renderMarkdownBlockWithoutImages, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
-import {bindNestedScrollHandoff, detailNeedsToggle} from "./view_state.mjs";
+import {bindNestedScrollHandoff, expandableDetailIDs, measureDetailDisclosure} from "./view_state.mjs";
 import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./card_expansion.mjs";
 import {installWebErrorReporting} from "./weblog.js";
 
@@ -20,6 +20,7 @@ const DOCK_EXPANSION_SCOPE = "dock";
 let rememberedCardExpansion = readCardExpansion(DOCK_EXPANSION_SCOPE);
 let expandedParents = rememberedCardExpansion.subtasks;
 let expandedDetails = rememberedCardExpansion.details;
+let pendingExpandAllDetails = false;
 let settings = {};
 let i18n = {};
 let dockPinned = false;
@@ -99,7 +100,7 @@ function render() {
         <div class="dock-title-brand"><span class="brand-text">${escapeHtml(t("dock.brand", "白芷笺"))}</span></div>
         <div class="dock-title-center">${dockCountCaptionHtml(pendingCount)}</div>
         <div class="window-controls">
-          <button class="control-btn" id="foldBtn" type="button" ${clickThrough ? "disabled" : ""} title="${folded ? t("dock.fold_expand_tip", "Expand") : t("dock.fold_collapse_tip", "Collapse")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
+          <button class="control-btn" id="foldBtn" type="button" ${clickThrough ? "disabled" : ""} title="${folded ? t("dock.fold_expand_tip", "Expand window") : t("dock.fold_collapse_tip", "Collapse window")}">${icon(folded ? "calendar" : "minimize", 14)}</button>
           <button class="control-btn ${dockPinned ? "active" : ""}" id="pinBtn" type="button" ${clickThrough ? "disabled" : ""} title="${dockPinned ? t("dock.unpin", "Unpin") : t("dock.pin", "Pin on top")}">${icon(dockPinned ? "pinOff" : "pin", 12)}</button>
           ${throughButtonEnabled ? `<button class="control-btn ${clickThrough ? "active" : ""}" id="throughBtn" type="button" title="${clickThrough ? t("tray.through_disable", "Disable click-through") : t("tray.through_enable", "Enable click-through")}">${icon(clickThrough ? "pointerOff" : "pointer", 12)}</button>` : ""}
         </div>
@@ -125,7 +126,7 @@ const dockMasonryOptions = {
     minColWidth: 200,
     gap: 8,
     itemSelector: ":scope > .dock-todo-group",
-    prepareMeasure: syncDockDetailDisclosures,
+    prepareMeasure: prepareDockMasonryMeasure,
     afterLayout: refreshDockHitArea,
 };
 
@@ -339,7 +340,7 @@ function dockTodoCard(todo, subs, collapsed) {
 function dockDetailDisclosure(todo, detail, className) {
     const id = Number(todo.ID ?? todo.id ?? 0);
     const expanded = expandedDetails.has(id);
-    return `<div class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending ${expanded ? "expanded" : ""}" data-detail-disclosure data-detail-id="${id}">
+    return `<div class="todo-detail-disclosure dock-detail-disclosure detail-toggle-pending ${expanded ? "expanded" : ""}" data-detail-disclosure data-detail-expandable="false" data-detail-id="${id}">
       <div class="${className} todo-detail-body markdown-block markdown-compact">${renderMarkdownBlockWithoutImages(detail)}</div>
     </div>`;
 }
@@ -359,17 +360,46 @@ function syncDockDetailDisclosures(root = document) {
         const button = root.querySelector(`[data-detail-toggle-id="${Number(shell.dataset.detailId || 0)}"]`);
         if (!body || !button) return null;
         return {
+            id: Number(shell.dataset.detailId || 0),
             shell,
             button,
-            hidden: !shell.classList.contains("expanded") && !detailNeedsToggle(body.scrollHeight, body.clientHeight),
+            expandable: measureDetailDisclosure(shell, body),
         };
     });
+    let pruned = false;
     states.forEach((state) => {
         if (!state) return;
-        state.button.hidden = state.hidden;
-        state.shell.classList.toggle("detail-toggle-hidden", state.hidden);
+        state.button.hidden = !state.expandable;
+        state.shell.classList.toggle("detail-toggle-hidden", !state.expandable);
         state.shell.classList.remove("detail-toggle-pending");
+        if (!state.expandable && expandedDetails.delete(state.id)) pruned = true;
     });
+    if (pruned) persistDockCardExpansion();
+}
+
+function applyDockDetailExpansionState(root) {
+    root.querySelectorAll("[data-detail-disclosure]").forEach((shell) => {
+        const id = Number(shell.dataset.detailId || 0);
+        const expanded = shell.dataset.detailExpandable === "true" && expandedDetails.has(id);
+        const button = root.querySelector(`[data-detail-toggle-id="${id}"]`);
+        shell.classList.toggle("expanded", expanded);
+        if (!button) return;
+        const actionText = expanded ? t("todo.detail_collapse", "收起") : t("todo.detail_expand", "展开");
+        button.setAttribute("aria-expanded", String(expanded));
+        button.setAttribute("aria-label", actionText);
+        button.title = actionText;
+        button.querySelector(".sub-fold-icon")?.classList.toggle("expanded", expanded);
+    });
+}
+
+function prepareDockMasonryMeasure(root) {
+    if (root !== document.querySelector(".dock-list.masonry-list")) return;
+    syncDockDetailDisclosures(root);
+    if (!pendingExpandAllDetails || folded) return;
+    pendingExpandAllDetails = false;
+    expandedDetails = expandableDetailIDs(root);
+    applyDockDetailExpansionState(root);
+    persistDockCardExpansion();
 }
 
 function handleDockFold(event) {
@@ -389,8 +419,10 @@ function persistDockCardExpansion() {
 function setDockAllExpanded(expanded) {
     if (expanded) {
         expandedParents = new Set(todos.filter((todo) => !Number(todo.ParentID ?? todo.parent_id ?? 0) && dockChildrenOf(todo).length).map((todo) => Number(todo.ID ?? todo.id)));
-        expandedDetails = new Set(todos.filter((todo) => String(todo.Detail ?? todo.detail ?? "").trim()).map((todo) => Number(todo.ID ?? todo.id)));
+        expandedDetails.clear();
+        pendingExpandAllDetails = true;
     } else {
+        pendingExpandAllDetails = false;
         expandedParents.clear();
         expandedDetails.clear();
     }
@@ -408,8 +440,8 @@ function showDockListContextMenu(event) {
     menu.setAttribute("role", "menu");
     menu.innerHTML = `
       <div class="todo-context-title">${t("todo.list_menu_title", "列表显示")}</div>
-      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部子项与内容")}</button>
-      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部子项与内容")}</button>`;
+      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部内容")}</button>
+      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部内容")}</button>`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8))}px`;

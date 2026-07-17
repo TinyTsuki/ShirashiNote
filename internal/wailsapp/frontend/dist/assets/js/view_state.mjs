@@ -26,6 +26,24 @@ export function detailNeedsToggle(scrollHeight, clientHeight) {
     return Number(scrollHeight) - Number(clientHeight) > 1;
 }
 
+export function measureDetailDisclosure(shell, body) {
+    if (!shell || !body) return false;
+    const wasExpanded = shell.classList.contains("expanded");
+    if (wasExpanded) shell.classList.remove("expanded");
+    const expandable = detailNeedsToggle(body.scrollHeight, body.clientHeight);
+    shell.dataset.detailExpandable = String(expandable);
+    shell.classList.toggle("expanded", wasExpanded && expandable);
+    return expandable;
+}
+
+export function expandableDetailIDs(root = globalThis.document) {
+    const nodes = [...(root?.querySelectorAll?.("[data-detail-disclosure][data-detail-expandable='true']") || [])];
+    return new Set(nodes
+        .filter((node) => node.dataset.detailExpandable === "true")
+        .map((node) => Number(node.dataset.detailId || 0))
+        .filter((id) => id > 0));
+}
+
 export function nestedScrollDisposition(scroller, deltaY, tolerance = 1) {
     const top = Math.max(0, Number(scroller?.scrollTop) || 0);
     const maximum = Math.max(0, (Number(scroller?.scrollHeight) || 0) - (Number(scroller?.clientHeight) || 0));

@@ -13,8 +13,8 @@ function apply(state) {
     const through = document.getElementById("dockMenuThrough");
     const folded = Boolean(state.folded ?? state.Folded);
     const pinned = Boolean(state.pinned ?? state.Pinned);
-    setMenuItem(document.getElementById("dockMenuExpandAll"), label(state, "expandAll", "Expand all"), "unfold");
-    setMenuItem(document.getElementById("dockMenuCollapseAll"), label(state, "collapseAll", "Collapse all"), "fold");
+    setMenuItem(document.getElementById("dockMenuExpandAll"), label(state, "expandAll", "Expand all content"), "unfold");
+    setMenuItem(document.getElementById("dockMenuCollapseAll"), label(state, "collapseAll", "Collapse all content"), "fold");
     setMenuItem(fold, label(state, "fold", "Fold"), folded ? "maximize" : "minimize", folded, true);
     setMenuItem(document.getElementById("dockMenuPin"), label(state, "pin", "Pin"), pinned ? "pinOff" : "pin", pinned, true);
     setMenuItem(document.getElementById("dockMenuClose"), label(state, "close", "Close"), "close");

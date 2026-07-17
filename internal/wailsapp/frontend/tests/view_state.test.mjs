@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as viewState from "../dist/assets/js/view_state.mjs";
 
 import {
     detailEditorHeightStyle,
@@ -58,6 +59,35 @@ test("sticky content uses title as window caption and detail as body", () => {
 test("detail disclosure appears only when collapsed content overflows", () => {
     assert.equal(detailNeedsToggle(121, 80), true);
     assert.equal(detailNeedsToggle(80.5, 80), false);
+});
+
+test("measures detail expandability in collapsed state and collects only expandable ids", () => {
+    assert.equal(typeof viewState.measureDetailDisclosure, "function");
+    assert.equal(typeof viewState.expandableDetailIDs, "function");
+    const makeShell = (id, expanded) => {
+        const classes = new Set(expanded ? ["expanded"] : []);
+        return {
+            dataset: {detailId: String(id)},
+            classList: {
+                contains: (name) => classes.has(name),
+                remove: (name) => classes.delete(name),
+                toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
+            },
+        };
+    };
+    const short = makeShell(2, true);
+    const long = makeShell(7, true);
+    const shortBody = {scrollHeight: 40, clientHeight: 40};
+    const longBody = {
+        get scrollHeight() { return 120; },
+        get clientHeight() { return long.classList.contains("expanded") ? 120 : 60; },
+    };
+    assert.equal(viewState.measureDetailDisclosure(short, shortBody), false);
+    assert.equal(short.classList.contains("expanded"), false);
+    assert.equal(viewState.measureDetailDisclosure(long, longBody), true);
+    assert.equal(long.classList.contains("expanded"), true);
+    const root = {querySelectorAll: () => [short, long]};
+    assert.deepEqual([...viewState.expandableDetailIDs(root)], [7]);
 });
 
 test("periodic refresh rebuilds only after the local calendar day changes", () => {

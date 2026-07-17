@@ -61,6 +61,31 @@ test("main and dock expose list-area expand and collapse all menus", async () =>
     assert.match(dock, /window\.shirashiDockSetAllExpanded/);
 });
 
+test("dock bulk expansion excludes short details and menu copy distinguishes content from window folding", async () => {
+    const [main, dock, zh, en] = await Promise.all([
+        readFile(new URL("assets/js/main.js", dist), "utf8"),
+        readFile(new URL("assets/js/dock.js", dist), "utf8"),
+        readFile(new URL("../../../loc/strings_zh.go", import.meta.url), "utf8"),
+        readFile(new URL("../../../loc/strings_en.go", import.meta.url), "utf8"),
+    ]);
+    assert.match(dock, /data-detail-expandable/);
+    assert.match(dock, /expandedDetails\s*=\s*expandableDetailIDs\(root\)/);
+    assert.match(
+        dock,
+        /expandedParents\s*=\s*new Set[\s\S]*?expandedDetails\.clear\(\);\s*pendingExpandAllDetails\s*=\s*true/,
+    );
+    assert.match(dock, /prepareMeasure:\s*prepareDockMasonryMeasure/);
+    assert.match(dock, /function prepareDockMasonryMeasure\(root\)[\s\S]*?syncDockDetailDisclosures\(root\);[\s\S]*?expandedDetails\s*=\s*expandableDetailIDs\(root\);[\s\S]*?applyDockDetailExpansionState\(root\)/);
+    assert.doesNotMatch(dock, /expandedDetails\s*=\s*new Set\(todos\.filter\(\(todo\) => String\(todo\.Detail/);
+    assert.match(zh, /"todo\.expand_all_cards":\s+"展开全部内容"/);
+    assert.match(zh, /"todo\.collapse_all_cards":\s+"折叠全部内容"/);
+    assert.match(zh, /"dock\.fold_expand_tip":\s+"展开窗口"/);
+    assert.match(zh, /"dock\.fold_collapse_tip":\s+"折叠窗口"/);
+    assert.match(zh, /"todo\.detail_expand_menu":\s+"展开内容"/);
+    assert.match(en, /"todo\.expand_all_cards":\s+"Expand all content"/);
+    assert.doesNotMatch(main, /t\("todo\.detail_expand_menu", "展开备注"\)/);
+});
+
 test("recurring source actions stay icon-only with one concise tooltip everywhere", async () => {
     const [main, dock, sticky, zh] = await Promise.all([
         readFile(new URL("assets/js/main.js", dist), "utf8"),
