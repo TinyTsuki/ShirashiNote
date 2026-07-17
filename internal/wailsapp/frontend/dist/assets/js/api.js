@@ -1,6 +1,10 @@
 const service = "vanilla.xin/shirashi/internal/wailsapp.App";
 let runtimePromise = null;
 
+if (typeof document !== "undefined") {
+    document.addEventListener("contextmenu", (event) => event.preventDefault());
+}
+
 function loadRuntime() {
     if (runtimePromise) return runtimePromise;
     if (window.wails?.Call) {

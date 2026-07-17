@@ -37,6 +37,7 @@ const tabs = [
     ["appearance", "🎨", "外观设置"],
     ["notifications", "🔔", "通知提醒"],
     ["accessibility", "♿", "显示辅助"],
+    ["storage", "🗄️", "数据存储"],
     ["system", "🔌", "日志诊断"],
 ];
 
@@ -85,6 +86,7 @@ function tabContent() {
     if (activeTab === "appearance") return appearanceTab();
     if (activeTab === "notifications") return notificationsTab();
     if (activeTab === "accessibility") return accessibilityTab();
+    if (activeTab === "storage") return storageTab();
     if (activeTab === "system") return systemTab();
     return generalTab();
 }
@@ -183,20 +185,24 @@ function accessibilityTab() {
     </div>`;
 }
 
+function storageTab() {
+    const dataDir = pathState.DataDir ?? pathState.data_dir ?? "";
+    const pendingDataDir = pathState.PendingDataDir ?? pathState.pending_data_dir ?? "";
+    const migrationError = pathState.MigrationError ?? pathState.migration_error ?? "";
+    return `<div class="settings-list"><section class="setting-card settings-storage-card"><header><strong>${t("settings.storage_group", "数据与存储")}</strong><span>${t("settings.storage_group_hint", "更改数据路径后，将在下次启动时迁移，原目录会保留。")}</span></header>
+      <div class="settings-path-row"><div><strong>${t("settings.data_directory", "数据存储路径")}</strong><code title="${escapeHtml(dataDir)}">${escapeHtml(dataDir)}</code></div><div class="settings-path-actions"><button class="settings-secondary-btn" data-settings-action="choose-data-directory" type="button">${icon("folder", 13)} ${t("settings.choose_directory", "更改路径")}</button><button class="settings-secondary-btn" data-settings-action="open-data-directory" type="button">${icon("folder", 13)} ${t("settings.open_data_directory", "打开路径")}</button></div></div>
+      ${pendingDataDir ? `<div class="settings-path-pending"><strong>${t("settings.restart_pending", "等待应用重启")}</strong><span>${t("settings.restart_pending_hint", "下次启动时迁移至：")}<code>${escapeHtml(pendingDataDir)}</code></span><button class="settings-secondary-btn" data-settings-action="restart-app" type="button">${t("settings.restart_now", "立即重启")}</button></div>` : ""}
+      ${migrationError ? `<div class="settings-path-error">${t("settings.migration_failed", "上次迁移未完成：")}${escapeHtml(migrationError)}</div>` : ""}
+      <small class="settings-action-status" aria-live="polite"></small>
+    </section></div>`;
+}
+
 function systemTab() {
     const logLevel = settingValue(settings, "LogLevel", "log_level", "info");
     const logRetentionDays = Math.max(1, Math.min(3650, Number(settingValue(settings, "LogRetentionDays", "log_retention_days", 14)) || 14));
-    const dataDir = pathState.DataDir ?? pathState.data_dir ?? "";
     const logDir = pathState.LogDir ?? pathState.log_dir ?? "";
-    const pendingDataDir = pathState.PendingDataDir ?? pathState.pending_data_dir ?? "";
-    const migrationError = pathState.MigrationError ?? pathState.migration_error ?? "";
-    return `<div class="settings-list"><section class="setting-card settings-storage-card"><header><strong>${t("settings.storage_group", "数据与存储")}</strong><span>${t("settings.storage_group_hint", "数据路径在重启后迁移，原目录会保留；日志路径会立即生效。")}</span></header>
-      <div class="settings-path-row"><div><strong>${t("settings.data_directory", "数据存储路径")}</strong><code title="${escapeHtml(dataDir)}">${escapeHtml(dataDir)}</code></div><button class="settings-secondary-btn" data-settings-action="choose-data-directory" type="button">${icon("folder", 13)} ${t("settings.choose_directory", "更改路径")}</button></div>
-      ${pendingDataDir ? `<div class="settings-path-pending"><strong>${t("settings.restart_pending", "等待应用重启")}</strong><span>${t("settings.restart_pending_hint", "下次启动时迁移至：")}<code>${escapeHtml(pendingDataDir)}</code></span><button class="settings-secondary-btn" data-settings-action="restart-app" type="button">${t("settings.restart_now", "立即重启")}</button></div>` : ""}
-      ${migrationError ? `<div class="settings-path-error">${t("settings.migration_failed", "上次迁移未完成：")}${escapeHtml(migrationError)}</div>` : ""}
+    return `<div class="settings-list"><section class="setting-card settings-log-card"><header><strong>${t("settings.logs_group", "日志与诊断")}</strong><span>${t("settings.logs_group_hint", "仅在排查问题时需要提高日志级别。")}</span></header>
       <div class="settings-path-row"><div><strong>${t("settings.log_directory", "日志存储路径")}</strong><code title="${escapeHtml(logDir)}">${escapeHtml(logDir)}</code></div><div class="settings-path-actions"><button class="settings-secondary-btn" data-settings-action="choose-log-directory" type="button">${icon("folder", 13)} ${t("settings.choose_directory", "更改路径")}</button><button class="settings-secondary-btn" data-settings-action="open-log-directory" type="button">${icon("folder", 13)} ${t("settings.open_log_directory", "打开路径")}</button></div></div>
-      <small class="settings-action-status" aria-live="polite"></small>
-    </section><section class="setting-card"><header><strong>${t("settings.logs_group", "日志与诊断")}</strong><span>${t("settings.logs_group_hint", "仅在排查问题时需要提高日志级别。")}</span></header>
       <div class="setting-line"><span>${t("settings.log_level", "日志级别")}</span><select id="logLevel">
         <option value="off" ${logLevel === "off" ? "selected" : ""}>off</option>
         <option value="auto" ${logLevel === "auto" ? "selected" : ""}>auto</option>
@@ -206,6 +212,7 @@ function systemTab() {
         <option value="error" ${logLevel === "error" ? "selected" : ""}>error</option>
       </select></div>
       <div class="setting-line"><span>${t("settings.log_retention_days", "Log retention")}</span><input id="logRetentionDays" type="number" min="1" max="3650" step="1" value="${logRetentionDays}"/></div>
+      <small class="settings-action-status" aria-live="polite"></small>
     </section></div>`;
 }
 
@@ -243,6 +250,7 @@ function bindEvents() {
     document.querySelector("#edgeRevealMode")?.addEventListener("change", persistFromForm);
     document.querySelector("#showDailyQuote")?.addEventListener("change", persistFromForm);
     document.querySelector("[data-settings-action='test-notification']")?.addEventListener("click", testSystemNotification);
+    document.querySelector("[data-settings-action='open-data-directory']")?.addEventListener("click", openDataDirectory);
     document.querySelector("[data-settings-action='open-log-directory']")?.addEventListener("click", openLogDirectory);
     document.querySelector("[data-settings-action='choose-data-directory']")?.addEventListener("click", chooseDataDirectory);
     document.querySelector("[data-settings-action='choose-log-directory']")?.addEventListener("click", chooseLogDirectory);
@@ -301,7 +309,7 @@ function bindTabScroller() {
 
 async function openLogDirectory(event) {
     const button = event.currentTarget;
-    const status = button.parentElement?.querySelector(".settings-action-status");
+    const status = button.closest(".setting-card")?.querySelector(".settings-action-status");
     button.disabled = true;
     if (status) status.textContent = "";
     try {
@@ -309,6 +317,21 @@ async function openLogDirectory(event) {
     } catch (error) {
         if (status) status.textContent = t("settings.open_log_directory_failed", "无法打开日志路径");
         console.error("open log directory failed", error);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function openDataDirectory(event) {
+    const button = event.currentTarget;
+    const status = button.closest(".settings-storage-card")?.querySelector(".settings-action-status");
+    button.disabled = true;
+    if (status) status.textContent = "";
+    try {
+        await call("OpenDataDirectory");
+    } catch (error) {
+        if (status) status.textContent = t("settings.open_data_directory_failed", "无法打开数据路径");
+        console.error("open data directory failed", error);
     } finally {
         button.disabled = false;
     }
@@ -347,7 +370,7 @@ async function chooseLogDirectory(event) {
         render({preserveScroll: true});
     } catch (error) {
         button.disabled = false;
-        const status = document.querySelector(".settings-storage-card .settings-action-status");
+        const status = document.querySelector(".settings-log-card .settings-action-status");
         if (status) status.textContent = String(error?.message || error || t("settings.path_change_failed", "路径修改失败"));
     }
 }

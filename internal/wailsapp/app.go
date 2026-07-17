@@ -525,6 +525,15 @@ func (a *App) OpenLogDirectory() error {
 	return platform.OpenExplorer(logDir)
 }
 
+// OpenDataDirectory 确保当前数据目录存在，并交给系统文件管理器打开。
+func (a *App) OpenDataDirectory() error {
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return err
+	}
+	return platform.OpenExplorer(dataDir)
+}
+
 func (a *App) StoragePathState() (paths.State, error) {
 	return paths.CurrentState()
 }
@@ -836,7 +845,7 @@ func (a *App) OpenSettings() {
 // HideAuxWindow 隐藏可复用子窗口，避免每次新建表单都重新创建 WebView。
 func (a *App) HideAuxWindow(name string) {
 	switch name {
-	case "editor", "recurring-editor", "settings":
+	case "editor", "recurring-editor", "settings", "image-preview":
 		invokeWindowAsync("HideAuxWindow", func() {
 			if win, ok := application.Get().Window.GetByName(name); ok {
 				win.Hide()

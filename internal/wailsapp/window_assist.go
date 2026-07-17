@@ -114,6 +114,26 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 		a.assistWindows[name] = state
 	}
 	state.hwnd = windowNativeRootHandle(win)
+	if !state.hidden {
+		state.full = bounds
+	}
+	a.assistMu.Unlock()
+	a.retryWindowAssistSnap(name, win)
+	a.handleWindowAssistMove(name)
+}
+
+func (a *App) retryWindowAssistSnap(name string, win application.Window) {
+	if !validAssistedWindowName(name) || win == nil {
+		return
+	}
+	hwnd := windowNativeRootHandle(win)
+	a.assistMu.Lock()
+	state := a.assistWindows[name]
+	if state == nil {
+		state = &windowAssistState{}
+		a.assistWindows[name] = state
+	}
+	state.hwnd = hwnd
 	if state.nativeSnap == nil {
 		state.nativeSnap = &platform.WindowMoveSnapState{}
 	}
@@ -122,14 +142,17 @@ func (a *App) registerWindowAssist(name string, win application.Window) {
 	state.nativeSnap.SetMoveFinished(func() {
 		invokeWindowAsync("FinishWindowMoveSnap", func() { a.handleWindowAssistMove(name) })
 	})
-	if state.snapUninstall == nil {
-		state.snapUninstall, state.nativeSnapInstalled = platform.InstallWindowMoveSnap(windowNativeRootHandle(win), state.nativeSnap)
-	}
-	if !state.hidden {
-		state.full = bounds
+	if !state.nativeSnapInstalled {
+		uninstall, installed := platform.InstallWindowMoveSnap(hwnd, state.nativeSnap)
+		if installed {
+			state.snapUninstall = uninstall
+			state.nativeSnapInstalled = true
+		} else {
+			state.snapUninstall = nil
+			state.nativeSnapInstalled = false
+		}
 	}
 	a.assistMu.Unlock()
-	a.handleWindowAssistMove(name)
 }
 
 func (a *App) removeWindowAssist(name string) {
@@ -196,6 +219,7 @@ func (a *App) UpdateWindowSurfaceInsets(name string, left, top, right, bottom in
 			}
 		}
 		a.assistMu.Unlock()
+		a.retryWindowAssistSnap(name, win)
 		if adjustHidden {
 			win.SetBounds(hiddenBounds)
 			platform.ApplyEdgePeekRegion(hwnd, snapEdgeName(hiddenEdge), insets)

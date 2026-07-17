@@ -1101,7 +1101,7 @@ function currentListPage() {
 }
 
 function cutePagination(page) {
-    if (!page || page.totalPages <= 1) return "";
+    if (!page) return "";
     const buttons = pageTokens(page.page, page.totalPages).map((token) => {
         if (typeof token !== "number") return `<span class="pagination-ellipsis" aria-hidden="true">•••</span>`;
         return `<button class="pagination-page ${token === page.page ? "active" : ""}" data-list-page="${token}" type="button" aria-current="${token === page.page ? "page" : "false"}">${token}</button>`;

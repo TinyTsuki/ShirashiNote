@@ -4577,7 +4577,7 @@ html.sticky-root body,
     min-width: 0;
 }
 
-.reminder-enabled {
+input.reminder-enabled {
     border: 0;
     height: 1px;
     margin: 0;
@@ -4611,12 +4611,12 @@ html.sticky-root body,
     width: 14px;
 }
 
-.reminder-enabled:checked + .reminder-switch-track {
+input.reminder-enabled:checked + .reminder-switch-track {
     background: var(--accent);
     border-color: var(--accent);
 }
 
-.reminder-enabled:checked + .reminder-switch-track > span {
+input.reminder-enabled:checked + .reminder-switch-track > span {
     transform: translateX(16px);
 }
 

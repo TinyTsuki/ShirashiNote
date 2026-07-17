@@ -27,6 +27,7 @@ import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state
 import {installWebErrorReporting} from "./weblog.js";
 import {bindColorPicker, colorPickerMarkup} from "./color_picker.mjs";
 import {
+    clearTodoReminders,
     defaultReminderRule as makeDefaultReminderRule,
     readReminderRulesFromDOM as readSharedReminderRules,
     reminderRuleMarkup as sharedReminderRuleMarkup,
@@ -233,8 +234,7 @@ function bindEvents() {
         if (panels.has(btn.dataset.panel)) {
             panels.delete(btn.dataset.panel);
             if (btn.dataset.panel === "notice") {
-                todo.ReminderKind = "none";
-                todo.ReminderRules = [];
+                clearTodoReminders(todo);
             }
         } else {
             panels.add(btn.dataset.panel);
@@ -301,7 +301,7 @@ function removeReminderRule(index) {
     syncBaseFields();
     todo.ReminderRules = readReminderRulesFromDOM(index);
     if (!todo.ReminderRules.length) {
-        todo.ReminderKind = "none";
+        clearTodoReminders(todo);
         panels.delete("notice");
     } else {
         todo.ReminderKind = todo.ReminderRules[0].Kind;
@@ -342,9 +342,7 @@ function syncFields() {
             todo.ReminderOffsetMins = todo.ReminderRules[0].OffsetMins;
         }
     } else if (!panels.has("notice")) {
-        todo.ReminderRules = [];
-        todo.ReminderKind = "none";
-        todo.ReminderOffsetMins = 0;
+        clearTodoReminders(todo);
     }
 }
 

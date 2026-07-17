@@ -77,6 +77,22 @@ test("reopening a sticky clears stale capsule state before showing it", async ()
     assert.match(sticky, /scheduleEdgeWindowHide\(name, stickyReactivateDelay\)/);
 });
 
+test("image preview closes through the reusable auxiliary-window API", async () => {
+    const [frontend, backend] = await Promise.all([
+        readFile(new URL("assets/js/image_preview.js", distURL), "utf8"),
+        readFile(new URL("../../app.go", import.meta.url), "utf8"),
+    ]);
+    assert.match(frontend, /action === "close"[\s\S]*?HideAuxWindow", "image-preview"/);
+    assert.match(backend, /case "editor", "recurring-editor", "settings", "image-preview":/);
+});
+
+test("failed native snap installation remains retryable after the surface becomes ready", async () => {
+    const backend = await readFile(new URL("../../window_assist.go", import.meta.url), "utf8");
+    assert.match(backend, /if !state\.nativeSnapInstalled \{[\s\S]*?InstallWindowMoveSnap/);
+    assert.match(backend, /if installed \{[\s\S]*?state\.snapUninstall = uninstall[\s\S]*?\} else \{[\s\S]*?state\.snapUninstall = nil/);
+    assert.match(backend, /UpdateWindowSurfaceInsets[\s\S]*?retryWindowAssistSnap/);
+});
+
 test("edge-peek styling covers every outer screen edge", async () => {
     const css = await readFile(new URL("assets/css/app.css", distURL), "utf8");
     assert.match(css, /\.edge-peek-active/);

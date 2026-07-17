@@ -87,6 +87,10 @@ test("storage paths expose deferred data migration, immediate log selection, and
         readFile(new URL("../../app.go", import.meta.url), "utf8"),
     ]);
     assert.match(settings, /data-settings-action="choose-data-directory"/);
+    assert.match(settings, /\["storage"/);
+    assert.match(settings, /function storageTab\(\)/);
+    assert.match(settings, /data-settings-action="open-data-directory"/);
+    assert.match(settings, /call\("OpenDataDirectory"\)/);
     assert.match(settings, /data-settings-action="choose-log-directory"/);
     assert.match(settings, /call\("ChooseDataDirectory"\)/);
     assert.match(settings, /cancelLabel:\s*t\("settings\.not_now", "现在不"\)/);
@@ -95,6 +99,22 @@ test("storage paths expose deferred data migration, immediate log selection, and
     assert.match(api, /className = "storage-restart-badge"/);
     assert.match(api, /数据路径将在下次启动时迁移并生效/);
     assert.match(backend, /func \(a \*App\) StoragePathState/);
+    assert.match(backend, /func \(a \*App\) OpenDataDirectory/);
     assert.match(backend, /func \(a \*App\) ChooseDataDirectory/);
     assert.match(backend, /func \(a \*App\) RestartApp/);
+});
+
+test("all browser windows suppress the default context menu through the shared API", async () => {
+    const [api, htmlFiles] = await Promise.all([
+        readFile(new URL("../dist/assets/js/api.js", import.meta.url), "utf8"),
+        Promise.resolve([
+            "confirm", "dock", "dockmenu", "editor", "image_preview", "main",
+            "recurring", "reminder", "settings", "sticky", "traymenu",
+        ]),
+    ]);
+    assert.match(api, /document\.addEventListener\("contextmenu",[\s\S]*?preventDefault\(\)/);
+    for (const name of htmlFiles) {
+        const source = await readFile(new URL(`../dist/assets/js/${name}.js`, import.meta.url), "utf8");
+        assert.match(source, /api\.js/, `${name}.js must load the shared browser guard`);
+    }
 });

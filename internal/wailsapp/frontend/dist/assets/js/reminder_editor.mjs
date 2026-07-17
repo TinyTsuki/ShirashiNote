@@ -27,6 +27,17 @@ export function defaultReminderRule(ownerID = 0) {
     };
 }
 
+export function clearTodoReminders(todo) {
+    if (!todo || typeof todo !== "object") return todo;
+    todo.ReminderRules = [];
+    todo.reminder_rules = [];
+    todo.ReminderKind = "none";
+    todo.reminder_kind = "none";
+    todo.ReminderOffsetMins = 0;
+    todo.reminder_offset_mins = 0;
+    return todo;
+}
+
 export function reminderRuleMarkup(rule, index, translate) {
     const offset = reminderOffsetParts(rule.OffsetMins);
     const desktop = rule.Desktop !== false;

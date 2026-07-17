@@ -12,8 +12,15 @@ test("main todo and recurring lists render themed pagination while full-data sta
     assert.match(main, /paginate\(rows, currentListPage\(\), TODO_PAGE_SIZE\)/);
     assert.match(main, /paginate\(state\.recurringTasks, currentListPage\(\), RECURRING_PAGE_SIZE\)/);
     assert.match(main, /class="cute-pagination"/);
+    assert.doesNotMatch(main, /if \(!page \|\| page\.totalPages <= 1\) return ""/);
     assert.match(css, /\.cute-pagination\s*\{/);
     assert.match(main, /state\.todos\.filter[\s\S]*main\.productivity_summary/);
+});
+
+test("configured holiday cards stay visible instead of inheriting the hidden reminder input style", async () => {
+    const css = await readFile(new URL("assets/css/app.css", dist), "utf8");
+    assert.doesNotMatch(css, /(?:^|\n)\.reminder-enabled\s*\{[\s\S]*?opacity:\s*0/s);
+    assert.match(css, /input\.reminder-enabled\s*\{[\s\S]*?opacity:\s*0/s);
 });
 
 test("recurring and holiday details use modal layers and card double click", async () => {

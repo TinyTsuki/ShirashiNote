@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import * as reminderEditor from "../dist/assets/js/reminder_editor.mjs";
 
 const source = readFileSync(new URL("../dist/assets/js/recurring.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../dist/assets/css/app.css", import.meta.url), "utf8");
@@ -40,6 +41,22 @@ test("recurring editor separates frequency, effective range, and generated task 
 test("removing the last recurring reminder closes the reminder panel", () => {
     assert.match(source, /function removeReminderRule\(index\)[\s\S]*?panels\.delete\("notice"\)[\s\S]*?render\(\{skipSync: true, preserveScroll: true\}\)/);
     assert.match(source, /\[data-reminder-remove\][\s\S]*?removeReminderRule\(Number\(button\.dataset\.reminderRemove\)\)/);
+});
+
+test("closing a todo reminder panel clears both modern and legacy reminder fields", () => {
+    assert.equal(typeof reminderEditor.clearTodoReminders, "function");
+    const todo = {
+        ReminderKind: "before_start", reminder_kind: "before_start",
+        ReminderOffsetMins: 15, reminder_offset_mins: 15,
+        ReminderRules: [{Kind: "before_start"}], reminder_rules: [{kind: "before_start"}],
+    };
+    reminderEditor.clearTodoReminders(todo);
+    assert.deepEqual(todo.ReminderRules, []);
+    assert.deepEqual(todo.reminder_rules, []);
+    assert.equal(todo.ReminderKind, "none");
+    assert.equal(todo.reminder_kind, "none");
+    assert.equal(todo.ReminderOffsetMins, 0);
+    assert.equal(todo.reminder_offset_mins, 0);
 });
 
 test("recurring relative date inputs use complete themed control styling", () => {

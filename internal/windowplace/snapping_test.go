@@ -18,6 +18,28 @@ func TestSnapMoveUsesScreenEdgesAndCenterLines(t *testing.T) {
 	}
 }
 
+func TestSnapMoveUsesHorizontalScreenCenterIndependently(t *testing.T) {
+	work := Rect{X: 0, Y: 40, Width: 1920, Height: 1040}
+	centerX := work.X + (work.Width-320)/2
+	current := Rect{X: centerX + 8, Y: 136, Width: 320, Height: 260}
+
+	got := SnapMove(current, work, nil, 12)
+	if got.Rect.X != centerX || got.Rect.Y != current.Y || !got.SnappedX || got.SnappedY {
+		t.Fatalf("horizontal center snap = %+v", got)
+	}
+}
+
+func TestSnapMoveUsesVerticalScreenCenterIndependently(t *testing.T) {
+	work := Rect{X: -1920, Y: -80, Width: 1920, Height: 1040}
+	centerY := work.Y + (work.Height-260)/2
+	current := Rect{X: -1660, Y: centerY - 8, Width: 320, Height: 260}
+
+	got := SnapMove(current, work, nil, 12)
+	if got.Rect.X != current.X || got.Rect.Y != centerY || got.SnappedX || !got.SnappedY {
+		t.Fatalf("vertical center snap = %+v", got)
+	}
+}
+
 func TestSnapMoveJoinsVisibleWindowEdges(t *testing.T) {
 	work := Rect{X: 0, Y: 0, Width: 1920, Height: 1040}
 	target := Rect{X: 700, Y: 180, Width: 420, Height: 360}
