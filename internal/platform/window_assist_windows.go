@@ -467,6 +467,52 @@ func ignoredAssistWindowClass(className string) bool {
 	}
 }
 
+const (
+	edgePeekVisualDepthDIP  = 30
+	edgePeekVisualOffsetDIP = 9
+	edgePeekRegionLengthDIP = 54
+)
+
+func edgePeekRegionRect(width, height int32, edge string, physicalInsets windowplace.Insets, dpi uintptr) (NativeWindowRect, bool) {
+	depth := int32(mathRoundDiv(int64(edgePeekVisualDepthDIP+edgePeekVisualOffsetDIP)*int64(dpi), 96))
+	length := int32(mathRoundDiv(int64(edgePeekRegionLengthDIP)*int64(dpi), 96))
+	surfaceLeft := int32(physicalInsets.Left)
+	surfaceTop := int32(physicalInsets.Top)
+	surfaceRight := width - int32(physicalInsets.Right)
+	surfaceBottom := height - int32(physicalInsets.Bottom)
+	surfaceWidth := surfaceRight - surfaceLeft
+	surfaceHeight := surfaceBottom - surfaceTop
+	if surfaceWidth <= 0 || surfaceHeight <= 0 {
+		return NativeWindowRect{}, false
+	}
+	var out NativeWindowRect
+	switch edge {
+	case "left", "right":
+		depth = min(depth, surfaceWidth)
+		length = min(length, surfaceHeight)
+		out.Top = surfaceTop + (surfaceHeight-length)/2
+		out.Bottom = out.Top + length
+		if edge == "left" {
+			out.Left, out.Right = surfaceRight-depth, surfaceRight+1
+		} else {
+			out.Left, out.Right = surfaceLeft, surfaceLeft+depth+1
+		}
+	case "top", "bottom":
+		depth = min(depth, surfaceHeight)
+		length = min(length, surfaceWidth)
+		out.Left = surfaceLeft + (surfaceWidth-length)/2
+		out.Right = out.Left + length
+		if edge == "top" {
+			out.Top, out.Bottom = surfaceBottom-depth, surfaceBottom+1
+		} else {
+			out.Top, out.Bottom = surfaceTop, surfaceTop+depth+1
+		}
+	default:
+		return NativeWindowRect{}, false
+	}
+	return out, true
+}
+
 // ApplyEdgePeekRegion 只保留贴边标签附近的原生命中与绘制区域。
 func ApplyEdgePeekRegion(hwnd uintptr, edge string, insets windowplace.Insets) {
 	hwnd = RootWindowHandle(hwnd)
@@ -486,41 +532,14 @@ func ApplyEdgePeekRegion(hwnd uintptr, edge string, insets windowplace.Insets) {
 	if value, _, _ := procGetDpiForWindow.Call(hwnd); value != 0 {
 		dpi = value
 	}
-	peek := int32(26 * dpi / 96)
-	length := int32(54 * dpi / 96)
 	physicalInsets := scaleInsets(ExpandWindowSurfaceInsets(hwnd, insets), dpi)
-	surfaceLeft := int32(physicalInsets.Left)
-	surfaceTop := int32(physicalInsets.Top)
-	surfaceRight := width - int32(physicalInsets.Right)
-	surfaceBottom := height - int32(physicalInsets.Bottom)
-	surfaceWidth := surfaceRight - surfaceLeft
-	surfaceHeight := surfaceBottom - surfaceTop
-	if length > surfaceHeight && (edge == "left" || edge == "right") {
-		length = surfaceHeight
-	}
-	if length > surfaceWidth && (edge == "top" || edge == "bottom") {
-		length = surfaceWidth
-	}
-	var left, top, right, bottom int32
-	switch edge {
-	case "left":
-		left, right = surfaceRight-peek, surfaceRight+1
-		top, bottom = surfaceTop+(surfaceHeight-length)/2, surfaceTop+(surfaceHeight+length)/2
-	case "right":
-		left, right = surfaceLeft, surfaceLeft+peek+1
-		top, bottom = surfaceTop+(surfaceHeight-length)/2, surfaceTop+(surfaceHeight+length)/2
-	case "top":
-		top, bottom = surfaceBottom-peek, surfaceBottom+1
-		left, right = surfaceLeft+(surfaceWidth-length)/2, surfaceLeft+(surfaceWidth+length)/2
-	case "bottom":
-		top, bottom = surfaceTop, surfaceTop+peek+1
-		left, right = surfaceLeft+(surfaceWidth-length)/2, surfaceLeft+(surfaceWidth+length)/2
-	default:
+	region, ok := edgePeekRegionRect(width, height, edge, physicalInsets, dpi)
+	if !ok {
 		ClearWindowRegion(hwnd)
 		return
 	}
 	// GDI 圆角区域没有抗锯齿；只裁出紧凑透明矩形，让 WebView 内的 SVG/CSS 绘制平滑胶囊。
-	hrgn, _, _ := procCreateRectRgn.Call(uintptr(left), uintptr(top), uintptr(right), uintptr(bottom))
+	hrgn, _, _ := procCreateRectRgn.Call(uintptr(region.Left), uintptr(region.Top), uintptr(region.Right), uintptr(region.Bottom))
 	if hrgn != 0 {
 		procSetWindowRgn.Call(hwnd, hrgn, 1)
 	}

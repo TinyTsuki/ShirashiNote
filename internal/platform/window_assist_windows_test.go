@@ -72,6 +72,27 @@ func TestShadowAreaFallsOutsideReportedSurface(t *testing.T) {
 	}
 }
 
+func TestEdgePeekRegionCoversEntireVisualCapsule(t *testing.T) {
+	insets := windowplace.Insets{Left: 12, Top: 12, Right: 12, Bottom: 12}
+	tests := []struct {
+		edge string
+		want NativeWindowRect
+	}{
+		{edge: "left", want: NativeWindowRect{Left: 349, Top: 123, Right: 389, Bottom: 177}},
+		{edge: "right", want: NativeWindowRect{Left: 12, Top: 123, Right: 52, Bottom: 177}},
+		{edge: "top", want: NativeWindowRect{Left: 173, Top: 249, Right: 227, Bottom: 289}},
+		{edge: "bottom", want: NativeWindowRect{Left: 173, Top: 12, Right: 227, Bottom: 52}},
+	}
+	for _, test := range tests {
+		t.Run(test.edge, func(t *testing.T) {
+			got, ok := edgePeekRegionRect(400, 300, test.edge, insets, 96)
+			if !ok || got != test.want {
+				t.Fatalf("edge peek region = %+v, %v, want %+v, true", got, ok, test.want)
+			}
+		})
+	}
+}
+
 func TestCursorAtWorkTopPullsVisibleSurfaceToBoundary(t *testing.T) {
 	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
 	surface := windowplace.Rect{X: 120, Y: 47, Width: 360, Height: 280}
