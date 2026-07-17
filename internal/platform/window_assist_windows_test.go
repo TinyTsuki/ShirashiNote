@@ -104,6 +104,69 @@ func TestCursorAtWorkTopPullsVisibleSurfaceToBoundary(t *testing.T) {
 	}
 }
 
+func TestConstrainSizingTopKeepsTopSurfaceWhenResizingBottom(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	insets := windowplace.Insets{Left: 8, Top: 12, Right: 8, Bottom: 8}
+	start := NativeWindowRect{Left: 92, Top: 28, Right: 508, Bottom: 348}
+	proposed := NativeWindowRect{Left: 92, Top: 40, Right: 508, Bottom: 468}
+
+	got, adjusted := constrainSizingTop(proposed, start, insets, work, wmszBottom, 460, 340)
+	want := NativeWindowRect{Left: 92, Top: 28, Right: 508, Bottom: 468}
+	if !adjusted || got != want {
+		t.Fatalf("bottom sizing rect = %+v, %v, want %+v, true", got, adjusted, want)
+	}
+}
+
+func TestConstrainSizingTopLetsTopEdgeReachVisibleBoundary(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	insets := windowplace.Insets{Left: 8, Top: 12, Right: 8, Bottom: 8}
+	start := NativeWindowRect{Left: 92, Top: 100, Right: 508, Bottom: 420}
+	proposed := NativeWindowRect{Left: 92, Top: 40, Right: 508, Bottom: 420}
+
+	got, adjusted := constrainSizingTop(proposed, start, insets, work, wmszTop, 40, 112)
+	want := NativeWindowRect{Left: 92, Top: 28, Right: 508, Bottom: 420}
+	if !adjusted || got != want {
+		t.Fatalf("top sizing rect = %+v, %v, want %+v, true", got, adjusted, want)
+	}
+}
+
+func TestConstrainSizingTopTracksVisibleTopAfterLeavingBoundary(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	insets := windowplace.Insets{Left: 8, Top: 12, Right: 8, Bottom: 8}
+	start := NativeWindowRect{Left: 92, Top: 28, Right: 508, Bottom: 420}
+	proposed := NativeWindowRect{Left: 92, Top: 40, Right: 508, Bottom: 420}
+
+	got, adjusted := constrainSizingTop(proposed, start, insets, work, wmszTop, 41, 40)
+	want := NativeWindowRect{Left: 92, Top: 29, Right: 508, Bottom: 420}
+	if !adjusted || got != want {
+		t.Fatalf("continued top sizing rect = %+v, %v, want %+v, true", got, adjusted, want)
+	}
+}
+
+func TestConstrainSizingTopPreservesWindowsMinimumHeight(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	insets := windowplace.Insets{Left: 8, Top: 12, Right: 8, Bottom: 8}
+	start := NativeWindowRect{Left: 92, Top: 28, Right: 508, Bottom: 420}
+	proposed := NativeWindowRect{Left: 92, Top: 300, Right: 508, Bottom: 420}
+
+	got, adjusted := constrainSizingTop(proposed, start, insets, work, wmszTop, 600, 40)
+	if adjusted || got != proposed {
+		t.Fatalf("minimum-height sizing rect changed: %+v, %v", got, adjusted)
+	}
+}
+
+func TestConstrainSizingTopLeavesOrdinaryResizeUntouched(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
+	insets := windowplace.Insets{Left: 8, Top: 12, Right: 8, Bottom: 8}
+	start := NativeWindowRect{Left: 92, Top: 100, Right: 508, Bottom: 420}
+	proposed := NativeWindowRect{Left: 92, Top: 100, Right: 600, Bottom: 520}
+
+	got, adjusted := constrainSizingTop(proposed, start, insets, work, wmszBottomRight, 500, 100)
+	if adjusted || got != proposed {
+		t.Fatalf("ordinary sizing rect changed: %+v, %v", got, adjusted)
+	}
+}
+
 func TestSimulatedPopupStyleRemovesCaptionConstraintAndKeepsRequestedResize(t *testing.T) {
 	input := uintptr(wsCaption | wsSysMenu | wsMinimizeBox | wsMaximizeBox | wsThickFrame | wsVisible)
 	got := simulatedPopupStyle(input, true)

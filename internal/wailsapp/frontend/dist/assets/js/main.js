@@ -62,7 +62,9 @@ installWebErrorReporting("main");
 installFirstClickBridge("main");
 bindMarkdownImagePreview(document);
 
-const rememberedCardExpansion = readCardExpansion();
+const MAIN_EXPANSION_SCOPE = "main";
+const SINGLE_PAGE_PAGINATION_KEY = "shirashi.todo-single-page-pagination.v1";
+const rememberedCardExpansion = readCardExpansion(MAIN_EXPANSION_SCOPE);
 const TODO_PAGE_SIZE = 12;
 const RECURRING_PAGE_SIZE = 9;
 
@@ -77,6 +79,7 @@ const state = {
     floatVisible: false,
     expandedParents: rememberedCardExpansion.subtasks,
     expandedDetails: rememberedCardExpansion.details,
+    showSinglePagePagination: readSinglePagePaginationPreference(),
     pages: {all: 1, today: 1, upcoming: 1, done: 1, recurring: 1},
     calendar: null,
     calendarYear: new Date().getFullYear(),
@@ -419,7 +422,23 @@ function listView() {
     }
     const page = paginate(rows, currentListPage(), TODO_PAGE_SIZE);
     state.pages[state.active] = page.page;
-    return `<div class="paged-list"><div class="todo-list masonry-list">${page.items.map((todo) => todoGroup(todo)).join("")}</div>${cutePagination(page)}</div>`;
+    return `<div class="paged-list"><div class="todo-list masonry-list">${page.items.map((todo) => todoGroup(todo)).join("")}</div>${cutePagination(page, state.showSinglePagePagination)}</div>`;
+}
+
+function readSinglePagePaginationPreference(storage = globalThis.localStorage) {
+    try {
+        return storage?.getItem?.(SINGLE_PAGE_PAGINATION_KEY) !== "hidden";
+    } catch {
+        return true;
+    }
+}
+
+function writeSinglePagePaginationPreference(visible, storage = globalThis.localStorage) {
+    try {
+        storage?.setItem?.(SINGLE_PAGE_PAGINATION_KEY, visible ? "visible" : "hidden");
+    } catch {
+        // 当前窗口仍保留内存设置。
+    }
 }
 
 function visibleChildren(todo) {
@@ -639,9 +658,7 @@ function todoBadges(todo) {
     }
     const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
     if (sourceID > 0) {
-        const source = state.recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
-        const sourceName = source?.Title ?? source?.title ?? t("recurring.source", "循环任务");
-        const tip = t("recurring.source_tip", "跳转至循环任务：{name}").replace("{name}", sourceName);
+        const tip = t("recurring.source_tip", "点击跳转至循环任务");
         badges.push(`<button class="todo-badge repeat todo-source-tag source-icon-only" data-action="recurring-source" data-id="${sourceID}" type="button" aria-label="${escapeAttr(tip)}" data-tooltip="${escapeAttr(tip)}">${icon("repeat", 12)}</button>`);
     }
     const holidayKey = String(todo.SourceHolidayKey ?? todo.source_holiday_key ?? "");
@@ -1100,8 +1117,9 @@ function currentListPage() {
     return Math.max(1, Number(state.pages[state.active]) || 1);
 }
 
-function cutePagination(page) {
+function cutePagination(page, showSinglePage = true) {
     if (!page) return "";
+    if (page.totalPages <= 1 && !showSinglePage) return "";
     const buttons = pageTokens(page.page, page.totalPages).map((token) => {
         if (typeof token !== "number") return `<span class="pagination-ellipsis" aria-hidden="true">•••</span>`;
         return `<button class="pagination-page ${token === page.page ? "active" : ""}" data-list-page="${token}" type="button" aria-current="${token === page.page ? "page" : "false"}">${token}</button>`;
@@ -1317,7 +1335,7 @@ function bindEvents() {
         if (event.target.closest("button,a,input,select,textarea,label,[data-action]")) return;
         openHolidayDetail(card.dataset.holidayKey || "").catch(() => {});
     }));
-    document.querySelector(".todo-list")?.addEventListener("contextmenu", openTodoListContextMenuFromEvent);
+    document.querySelector(".content")?.addEventListener("contextmenu", openTodoListContextMenuFromEvent);
     bindNestedScrollHandoff(document, ".todo-sublist-scroll", ".scroll-area");
     document.querySelectorAll(".holiday-detail-modal,.recurring-detail-modal").forEach((layer) => layer.addEventListener("click", (event) => {
         if (event.target !== layer) return;
@@ -1737,7 +1755,7 @@ function openTodoContextMenuFromEvent(event) {
 }
 
 function persistCardExpansion() {
-    writeCardExpansion({subtasks: state.expandedParents, details: state.expandedDetails});
+    writeCardExpansion(MAIN_EXPANSION_SCOPE, {subtasks: state.expandedParents, details: state.expandedDetails});
 }
 
 async function openRecurringDetail(id) {
@@ -1783,6 +1801,7 @@ async function openHolidayDetail(key) {
 }
 
 function openTodoListContextMenuFromEvent(event) {
+    if (!["all", "today", "upcoming", "done"].includes(state.active)) return;
     if (event.target.closest(".todo-card,.todo-sub-row,button,a,input,select,textarea")) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1790,22 +1809,32 @@ function openTodoListContextMenuFromEvent(event) {
     const menu = document.createElement("div");
     menu.className = "todo-context-menu todo-list-context-menu";
     menu.setAttribute("role", "menu");
+    const page = paginate(filteredRootTodos(), currentListPage(), TODO_PAGE_SIZE);
+    const paginationAction = page.total > 0 && page.totalPages <= 1
+        ? `<button data-list-context-action="${state.showSinglePagePagination ? "hide-single-page-pagination" : "show-single-page-pagination"}" type="button"><span class="todo-context-icon">${icon("layout", 15)}</span>${state.showSinglePagePagination ? t("pagination.hide_single_page", "隐藏分页") : t("pagination.show_single_page", "显示分页")}</button>`
+        : "";
     menu.innerHTML = `
       <div class="todo-context-title">${t("todo.list_menu_title", "列表显示")}</div>
       <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部子项与内容")}</button>
-      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部子项与内容")}</button>`;
+      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部子项与内容")}</button>
+      ${paginationAction}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8))}px`;
     menu.querySelectorAll("[data-list-context-action]").forEach((button) => button.addEventListener("click", () => {
-        if (button.dataset.listContextAction === "expand-all-cards") {
+        const action = button.dataset.listContextAction;
+        if (action === "expand-all-cards") {
             state.expandedParents = new Set(state.todos.filter((todo) => parentId(todo) === 0 && childrenOf(todo).length).map((todo) => Number(todo.ID ?? todo.id)));
             state.expandedDetails = new Set(state.todos.filter((todo) => String(todo.Detail ?? todo.detail ?? "").trim()).map((todo) => Number(todo.ID ?? todo.id)));
-        } else {
+            persistCardExpansion();
+        } else if (action === "collapse-all-cards") {
             state.expandedParents.clear();
             state.expandedDetails.clear();
+            persistCardExpansion();
+        } else {
+            state.showSinglePagePagination = action === "show-single-page-pagination";
+            writeSinglePagePaginationPreference(state.showSinglePagePagination);
         }
-        persistCardExpansion();
         menu.remove();
         render({preserveScroll: true});
     }));
@@ -2070,7 +2099,7 @@ function applyState(next, options = {}) {
     syncAccessibilityFromSettings(state.settings);
     state.i18n = next.I18N || next.i18n || {};
     state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
-    const expansion = readCardExpansion();
+    const expansion = readCardExpansion(MAIN_EXPANSION_SCOPE);
     state.expandedParents = expansion.subtasks;
     state.expandedDetails = expansion.details;
     render({preserveScroll: options.preserveScroll});
@@ -2193,8 +2222,8 @@ window.addEventListener("shirashi-focus-todo", (event) => {
     if (id > 0) focusTodoById(id);
 });
 window.addEventListener("storage", (event) => {
-    if (event.key !== cardExpansionStorageKey) return;
-    const expansion = readCardExpansion();
+    if (event.key !== cardExpansionStorageKey(MAIN_EXPANSION_SCOPE)) return;
+    const expansion = readCardExpansion(MAIN_EXPANSION_SCOPE);
     state.expandedParents = expansion.subtasks;
     state.expandedDetails = expansion.details;
     render({preserveScroll: true});

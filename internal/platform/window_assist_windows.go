@@ -48,6 +48,7 @@ const (
 	dwmwaCloaked             = 14
 	monitorDefaultToNearest  = 2
 	wmMovingAssist           = 0x0216
+	wmSizingAssist           = 0x0214
 	wmEnterSizeMoveAssist    = 0x0231
 	wmExitSizeMoveAssist     = 0x0232
 	wmNCHitTestAssist        = 0x0084
@@ -55,6 +56,14 @@ const (
 	htTransparentAssist      = ^uintptr(0)
 	windowMoveSubclassID     = 0x534E4150
 	windowSurfaceSubclassID  = 0x53555246
+	wmszLeft                 = 1
+	wmszRight                = 2
+	wmszTop                  = 3
+	wmszTopLeft              = 4
+	wmszTopRight             = 5
+	wmszBottom               = 6
+	wmszBottomLeft           = 7
+	wmszBottomRight          = 8
 )
 
 type monitorInfoAssist struct {
@@ -599,7 +608,7 @@ func InstallWindowTopConstraint(hwnd uintptr) bool {
 }
 
 func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr {
-	if msg != wmMovingAssist && msg != wmEnterSizeMoveAssist && msg != wmExitSizeMoveAssist && msg != wmNCDestroyAssist {
+	if msg != wmMovingAssist && msg != wmSizingAssist && msg != wmEnterSizeMoveAssist && msg != wmExitSizeMoveAssist && msg != wmNCDestroyAssist {
 		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
 		return result
 	}
@@ -622,6 +631,13 @@ func windowMoveSnapProc(hwnd, msg, wparam, lparam, _ uintptr, _ uintptr) uintptr
 			if state.snapMovingRect(hwnd, lparam) {
 				return movingMessageResult(result, true)
 			}
+		}
+		return movingMessageResult(result, false)
+	}
+	if msg == wmSizingAssist && lparam != 0 && state != nil {
+		result, _, _ := procDefSubclassProc.Call(hwnd, msg, wparam, lparam)
+		if state.constrainTop.Load() && state.constrainSizingRect(hwnd, wparam, lparam) {
+			return movingMessageResult(result, true)
 		}
 		return movingMessageResult(result, false)
 	}
@@ -727,6 +743,66 @@ func clampSurfaceToCursorTop(surface, work windowplace.Rect, cursorY int32) wind
 		surface.Y = work.Y
 	}
 	return surface
+}
+
+func (s *WindowMoveSnapState) constrainSizingRect(hwnd, edge, lparam uintptr) bool {
+	var proposed NativeWindowRect
+	procRtlMoveMemoryAssist.Call(uintptr(unsafe.Pointer(&proposed)), lparam, unsafe.Sizeof(proposed))
+	if proposed.Right <= proposed.Left || proposed.Bottom <= proposed.Top {
+		return false
+	}
+	s.dragMu.RLock()
+	start := s.dragStart
+	insets := s.dragInsets
+	startCursorY := s.dragCursorY
+	active := s.dragActive
+	s.dragMu.RUnlock()
+	if !active || start.Right <= start.Left || start.Bottom <= start.Top {
+		return false
+	}
+	monitor, _, _ := procMonitorFromRectAssist.Call(uintptr(unsafe.Pointer(&proposed)), monitorDefaultToNearest)
+	if monitor == 0 {
+		return false
+	}
+	info := monitorInfoAssist{Size: uint32(unsafe.Sizeof(monitorInfoAssist{}))}
+	if ok, _, _ := procGetMonitorInfoAssist.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return false
+	}
+	_, cursorY, ok := CursorScreenPoint()
+	if !ok {
+		cursorY = int32(info.Work.Top + 1)
+	}
+	next, adjusted := constrainSizingTop(proposed, start, insets, nativeRectToPlacement(info.Work), edge, cursorY, startCursorY)
+	if !adjusted {
+		return false
+	}
+	procRtlMoveMemoryAssist.Call(lparam, uintptr(unsafe.Pointer(&next)), unsafe.Sizeof(next))
+	return true
+}
+
+func constrainSizingTop(proposed, start NativeWindowRect, insets windowplace.Insets, work windowplace.Rect, edge uintptr, cursorY, startCursorY int32) (NativeWindowRect, bool) {
+	if proposed.Right <= proposed.Left || proposed.Bottom <= proposed.Top || start.Right <= start.Left || start.Bottom <= start.Top {
+		return proposed, false
+	}
+	startSurface := windowplace.InsetRect(nativeRectToPlacement(start), insets)
+	desiredTop := proposed.Top
+	if edge == wmszTop || edge == wmszTopLeft || edge == wmszTopRight {
+		// Windows 会先把透明原生外框限制在工作区内，不能再用 proposed.Top
+		// 推导可见顶边；按拖动起点重建连续坐标，避免离开顶边的第一帧跳动。
+		// proposed.Top 仍作为向下缩放上限，以保留系统施加的最小窗口高度。
+		rawTop := start.Top + cursorY - startCursorY
+		minimumTop := int32(work.Y - insets.Top)
+		defaultLimit := max(proposed.Top, minimumTop)
+		desiredTop = min(max(rawTop, minimumTop), defaultLimit)
+	} else if startSurface.Y <= work.Y+1 && proposed.Top > start.Top {
+		desiredTop = start.Top
+	}
+	if desiredTop == proposed.Top || desiredTop >= proposed.Bottom {
+		return proposed, false
+	}
+	next := proposed
+	next.Top = desiredTop
+	return next, true
 }
 
 func (s *WindowMoveSnapState) moveDragFollowersLocked(root NativeWindowRect) {

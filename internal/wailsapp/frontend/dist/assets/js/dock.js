@@ -16,8 +16,8 @@ installEdgeAssist("taskdock");
 
 let folded = false;
 let todos = [];
-let recurringTasks = [];
-let rememberedCardExpansion = readCardExpansion();
+const DOCK_EXPANSION_SCOPE = "dock";
+let rememberedCardExpansion = readCardExpansion(DOCK_EXPANSION_SCOPE);
 let expandedParents = rememberedCardExpansion.subtasks;
 let expandedDetails = rememberedCardExpansion.details;
 let settings = {};
@@ -304,9 +304,7 @@ function dockTodoCard(todo, subs, collapsed) {
         ? `<div class="dock-sublist"><div class="dock-sublist-scroll">${subs.map((item) => dockSubRow(item)).join("")}</div></div>`
         : "";
     const sourceID = Number(todo.SourceRecurringID ?? todo.source_recurring_id ?? 0);
-    const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
-    const sourceName = source?.Title ?? source?.title ?? t("recurring.source", "循环任务");
-    const sourceTip = t("recurring.source_tip", "跳转至循环任务：{name}").replace("{name}", sourceName);
+    const sourceTip = t("recurring.source_tip", "点击跳转至循环任务");
     const sourceTag = sourceID > 0 ? `<button class="todo-badge repeat dock-source-tag source-icon-only" data-dock-action="recurring-source" data-id="${todo.ID ?? todo.id}" data-source-id="${sourceID}" type="button" aria-label="${escapeHtml(sourceTip)}" title="${escapeHtml(sourceTip)}">${icon("repeat", 12)}</button>` : "";
     const holidayKey = String(todo.SourceHolidayKey ?? todo.source_holiday_key ?? "");
     const holidayDate = String(todo.SourceHolidayDate ?? todo.source_holiday_date ?? "");
@@ -385,7 +383,19 @@ function handleDockFold(event) {
 }
 
 function persistDockCardExpansion() {
-    writeCardExpansion({subtasks: expandedParents, details: expandedDetails});
+    writeCardExpansion(DOCK_EXPANSION_SCOPE, {subtasks: expandedParents, details: expandedDetails});
+}
+
+function setDockAllExpanded(expanded) {
+    if (expanded) {
+        expandedParents = new Set(todos.filter((todo) => !Number(todo.ParentID ?? todo.parent_id ?? 0) && dockChildrenOf(todo).length).map((todo) => Number(todo.ID ?? todo.id)));
+        expandedDetails = new Set(todos.filter((todo) => String(todo.Detail ?? todo.detail ?? "").trim()).map((todo) => Number(todo.ID ?? todo.id)));
+    } else {
+        expandedParents.clear();
+        expandedDetails.clear();
+    }
+    persistDockCardExpansion();
+    render();
 }
 
 function showDockListContextMenu(event) {
@@ -404,16 +414,8 @@ function showDockListContextMenu(event) {
     menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8))}px`;
     menu.querySelectorAll("[data-list-context-action]").forEach((button) => button.addEventListener("click", () => {
-        if (button.dataset.listContextAction === "expand-all-cards") {
-            expandedParents = new Set(todos.filter((todo) => !Number(todo.ParentID ?? todo.parent_id ?? 0) && dockChildrenOf(todo).length).map((todo) => Number(todo.ID ?? todo.id)));
-            expandedDetails = new Set(todos.filter((todo) => String(todo.Detail ?? todo.detail ?? "").trim()).map((todo) => Number(todo.ID ?? todo.id)));
-        } else {
-            expandedParents.clear();
-            expandedDetails.clear();
-        }
-        persistDockCardExpansion();
         menu.remove();
-        render();
+        setDockAllExpanded(button.dataset.listContextAction === "expand-all-cards");
     }));
     menu.querySelector("button")?.focus();
 }
@@ -527,10 +529,9 @@ async function reloadState() {
         try {
             const state = await callWithTimeout("State", 12000);
             todos = state.Todos || state.todos || [];
-            recurringTasks = state.RecurringTasks || state.recurringTasks || state.recurring_tasks || [];
             settings = state.Settings || {};
             i18n = state.I18N || state.i18n || {};
-            rememberedCardExpansion = readCardExpansion();
+            rememberedCardExpansion = readCardExpansion(DOCK_EXPANSION_SCOPE);
             expandedParents = rememberedCardExpansion.subtasks;
             expandedDetails = rememberedCardExpansion.details;
             dockPinned = Boolean(state.DockPinned ?? state.dockPinned ?? (settingValue(settings, "WindowMode", "window_mode", "normal") === "topmost"));
@@ -567,13 +568,14 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.shirashiDockToast = showToast;
+window.shirashiDockSetAllExpanded = setDockAllExpanded;
 window.addEventListener("shirashi-settings-change", () => reloadState().catch(() => {
 }));
 window.addEventListener("shirashi-todos-change", () => reloadState().catch(() => {
 }));
 window.addEventListener("storage", (event) => {
-    if (event.key !== cardExpansionStorageKey) return;
-    rememberedCardExpansion = readCardExpansion();
+    if (event.key !== cardExpansionStorageKey(DOCK_EXPANSION_SCOPE)) return;
+    rememberedCardExpansion = readCardExpansion(DOCK_EXPANSION_SCOPE);
     expandedParents = rememberedCardExpansion.subtasks;
     expandedDetails = rememberedCardExpansion.details;
     render();

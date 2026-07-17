@@ -34,13 +34,41 @@ test("recurring and holiday details use modal layers and card double click", asy
 });
 
 test("main and dock expose list-area expand and collapse all menus", async () => {
-    const [main, dock] = await Promise.all([
+    const [main, dock, dockMenu, dockMenuHTML, backend] = await Promise.all([
         readFile(new URL("assets/js/main.js", dist), "utf8"),
         readFile(new URL("assets/js/dock.js", dist), "utf8"),
+        readFile(new URL("assets/js/dockmenu.js", dist), "utf8"),
+        readFile(new URL("dockmenu.html", dist), "utf8"),
+        readFile(new URL("../../dock_menu.go", import.meta.url), "utf8"),
     ]);
     for (const source of [main, dock]) {
         assert.match(source, /expand-all-cards/);
         assert.match(source, /collapse-all-cards/);
         assert.match(source, /writeCardExpansion/);
     }
+    assert.match(main, /querySelector\("\.content"\)[\s\S]*?openTodoListContextMenuFromEvent/);
+    assert.match(main, /showSinglePagePagination/);
+    assert.match(main, /hide-single-page-pagination|show-single-page-pagination/);
+    assert.match(dockMenuHTML, /dockMenuExpandAll/);
+    assert.match(dockMenuHTML, /dockMenuCollapseAll/);
+    assert.match(dockMenu, /DockMenuExpandAll/);
+    assert.match(dockMenu, /DockMenuCollapseAll/);
+    assert.match(backend, /func \(a \*App\) DockMenuExpandAll/);
+    assert.match(backend, /func \(a \*App\) DockMenuCollapseAll/);
+    assert.match(dock, /window\.shirashiDockSetAllExpanded/);
+});
+
+test("recurring source actions stay icon-only with one concise tooltip everywhere", async () => {
+    const [main, dock, sticky, zh] = await Promise.all([
+        readFile(new URL("assets/js/main.js", dist), "utf8"),
+        readFile(new URL("assets/js/dock.js", dist), "utf8"),
+        readFile(new URL("assets/js/sticky.js", dist), "utf8"),
+        readFile(new URL("../../../loc/strings_zh.go", import.meta.url), "utf8"),
+    ]);
+    assert.match(zh, /"recurring\.source_tip":\s+"点击跳转至循环任务"/);
+    for (const source of [main, dock, sticky]) {
+        assert.doesNotMatch(source, /recurring\.source_tip[\s\S]{0,160}replace\("\{name\}"/);
+    }
+    assert.match(sticky, /sticky-source-tag source-icon-only/);
+    assert.doesNotMatch(sticky, /data-sticky-action="source"[^>]*>[\s\S]{0,120}source\?\.Title/);
 });

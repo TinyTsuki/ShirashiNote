@@ -17,7 +17,6 @@ import {installWebErrorReporting} from "./weblog.js";
 const todoID = Number(new URLSearchParams(location.search).get("id") || 0);
 let todo = null;
 let i18n = {};
-let recurringTasks = [];
 
 document.documentElement.classList.add("sticky-root");
 installWebErrorReporting("sticky");
@@ -40,7 +39,7 @@ function render() {
     const status = deadlineStatus(todo || {}, t);
     const due = value(todo, "EndAt", "end_at") || value(todo, "DueAt", "due_at");
     const sourceID = Number(value(todo, "SourceRecurringID", "source_recurring_id", 0));
-    const source = recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
+    const sourceTip = t("recurring.source_tip", "点击跳转至循环任务");
     const holidayKey = String(value(todo, "SourceHolidayKey", "source_holiday_key", ""));
     const holidayDate = String(value(todo, "SourceHolidayDate", "source_holiday_date", ""));
     const holidayName = value(todo, "SourceHolidayName", "source_holiday_name", t("holiday.source", "节日订阅"));
@@ -62,7 +61,7 @@ function render() {
           <div class="sticky-meta">
             ${due ? `<span>${icon("calendar", 12)} ${fmtDate(due)}</span>` : ""}
             ${status ? `<span class="sticky-status ${status.kind}">${status.text}</span>` : ""}
-            ${sourceID > 0 ? `<button class="todo-badge repeat sticky-source-tag" data-sticky-action="source" type="button">${icon("repeat", 12)} ${escapeHtml(source?.Title ?? source?.title ?? t("recurring.source", "循环任务"))}</button>` : ""}
+            ${sourceID > 0 ? `<button class="todo-badge repeat sticky-source-tag source-icon-only" data-sticky-action="source" type="button" aria-label="${escapeHtml(sourceTip)}" title="${escapeHtml(sourceTip)}">${icon("repeat", 12)}</button>` : ""}
             ${holidayKey && holidayDate ? `<button class="todo-badge holiday sticky-source-tag" data-sticky-action="holiday-source" type="button">${icon("gift", 12)} ${escapeHtml(holidayName)}</button>` : ""}
           </div>
           <button class="sticky-done-btn ${isDone() ? "done" : ""}" data-sticky-action="toggle" type="button">
@@ -104,9 +103,7 @@ async function handleAction(event) {
 async function boot() {
     applyStoredTheme();
     try {
-        const [locale, templates] = await Promise.all([call("LocaleBundle"), call("ListRecurringTasks")]);
-        i18n = locale || {};
-        recurringTasks = templates || [];
+        i18n = await call("LocaleBundle") || {};
     } catch {
         i18n = {};
     }

@@ -13,6 +13,8 @@ function apply(state) {
     const through = document.getElementById("dockMenuThrough");
     const folded = Boolean(state.folded ?? state.Folded);
     const pinned = Boolean(state.pinned ?? state.Pinned);
+    setMenuItem(document.getElementById("dockMenuExpandAll"), label(state, "expandAll", "Expand all"), "unfold");
+    setMenuItem(document.getElementById("dockMenuCollapseAll"), label(state, "collapseAll", "Collapse all"), "fold");
     setMenuItem(fold, label(state, "fold", "Fold"), folded ? "maximize" : "minimize", folded, true);
     setMenuItem(document.getElementById("dockMenuPin"), label(state, "pin", "Pin"), pinned ? "pinOff" : "pin", pinned, true);
     setMenuItem(document.getElementById("dockMenuClose"), label(state, "close", "Close"), "close");
@@ -39,6 +41,8 @@ async function pullState() {
 window.shirashiDockMenuPull = pullState;
 
 document.getElementById("dockMenuFold")?.addEventListener("click", () => void call("DockMenuToggleFold"));
+document.getElementById("dockMenuExpandAll")?.addEventListener("click", () => void call("DockMenuExpandAll"));
+document.getElementById("dockMenuCollapseAll")?.addEventListener("click", () => void call("DockMenuCollapseAll"));
 document.getElementById("dockMenuPin")?.addEventListener("click", () => void call("DockMenuTogglePin"));
 document.getElementById("dockMenuThrough")?.addEventListener("click", () => void call("DockMenuToggleThrough"));
 document.getElementById("dockMenuClose")?.addEventListener("click", () => void call("DockMenuClose"));

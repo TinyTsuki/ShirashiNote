@@ -15,6 +15,8 @@ import (
 
 // DockMenuState 浮窗右键菜单文案与项数（供独立 popup 窗渲染）。
 type DockMenuState struct {
+	ExpandAll   string `json:"expandAll"`
+	CollapseAll string `json:"collapseAll"`
 	Fold        string `json:"fold"`
 	Pin         string `json:"pin"`
 	Through     string `json:"through,omitempty"`
@@ -38,10 +40,12 @@ func (a *App) dockMenuState() DockMenuState {
 	through := a.floatingClickThrough
 	a.mu.Unlock()
 	st := DockMenuState{
-		Close:     loc.T("dock.menu.close"),
-		Folded:    folded,
-		Pinned:    pinned,
-		ThroughOn: through,
+		ExpandAll:   loc.T("todo.expand_all_cards"),
+		CollapseAll: loc.T("todo.collapse_all_cards"),
+		Close:       loc.T("dock.menu.close"),
+		Folded:      folded,
+		Pinned:      pinned,
+		ThroughOn:   through,
 	}
 	if folded {
 		st.Fold = loc.T("dock.fold_expand_tip")
@@ -148,6 +152,31 @@ func (a *App) DockMenuToggleFold() {
 	a.mu.Unlock()
 	a.SetTaskDockFolded(next)
 	a.notifyDockUI()
+}
+
+func (a *App) setDockCardsExpanded(expanded bool) {
+	application.InvokeAsync(func() {
+		if menu, ok := application.Get().Window.GetByName("dockmenu"); ok {
+			menu.Hide()
+		}
+		if win, ok := application.Get().Window.GetByName("taskdock"); ok {
+			if expanded {
+				win.ExecJS(`window.shirashiDockSetAllExpanded?.(true)`)
+			} else {
+				win.ExecJS(`window.shirashiDockSetAllExpanded?.(false)`)
+			}
+		}
+	})
+}
+
+// DockMenuExpandAll 仅展开浮窗中的子项与备注。
+func (a *App) DockMenuExpandAll() {
+	a.setDockCardsExpanded(true)
+}
+
+// DockMenuCollapseAll 仅折叠浮窗中的子项与备注。
+func (a *App) DockMenuCollapseAll() {
+	a.setDockCardsExpanded(false)
 }
 
 func (a *App) notifyDockUI() {
