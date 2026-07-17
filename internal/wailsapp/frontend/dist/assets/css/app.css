@@ -7731,6 +7731,10 @@ input::-webkit-calendar-picker-indicator {
     min-height: 100%;
 }
 
+.paged-list.has-pagination {
+    grid-template-rows: minmax(0, 1fr) max-content;
+}
+
 .cute-pagination {
     align-items: center;
     align-self: center;

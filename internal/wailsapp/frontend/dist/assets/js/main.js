@@ -422,7 +422,8 @@ function listView() {
     }
     const page = paginate(rows, currentListPage(), state.pageSizes.todo);
     state.pages[state.active] = page.page;
-    return `<div class="paged-list"><div class="todo-list masonry-list">${page.items.map((todo) => todoGroup(todo)).join("")}</div>${cutePagination(page, state.showSinglePagePagination)}</div>`;
+    const pagination = cutePagination(page, state.showSinglePagePagination);
+    return `<div class="paged-list ${pagination ? "has-pagination" : ""}"><div class="todo-list masonry-list">${page.items.map((todo) => todoGroup(todo)).join("")}</div>${pagination}</div>`;
 }
 
 function readSinglePagePaginationPreference(storage = globalThis.localStorage) {

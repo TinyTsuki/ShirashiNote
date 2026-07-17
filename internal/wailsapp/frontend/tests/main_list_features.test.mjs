@@ -22,6 +22,13 @@ test("main todo and recurring lists render configurable themed pagination withou
         /\.cute-pagination\s*\{[^}]*align-self:\s*center;/,
         "pagination itself must opt out of vertical grid stretching",
     );
+    assert.match(main, /const pagination = cutePagination\(page, state\.showSinglePagePagination\)/);
+    assert.match(main, /class="paged-list \$\{pagination \? "has-pagination" : ""\}"/);
+    assert.match(
+        css,
+        /\.paged-list\.has-pagination\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\)\s+max-content;/,
+        "visible pagination must occupy a fixed bottom track without reserving one when hidden",
+    );
     assert.match(main, /state\.todos\.filter[\s\S]*main\.productivity_summary/);
 });
 
