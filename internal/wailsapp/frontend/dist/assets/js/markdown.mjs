@@ -221,6 +221,13 @@ renderer.renderer.rules.s_open = () => "<del>";
 renderer.renderer.rules.s_close = () => "</del>";
 renderer.renderer.rules.table_open = () => '<div class="markdown-table-wrap"><table>';
 renderer.renderer.rules.table_close = () => "</table></div>\n";
+renderer.renderer.rules.image = (tokens, index) => {
+    const token = tokens[index];
+    const source = resolveMarkdownImageSource(token.attrGet("src") || "");
+    const alt = token.content || token.attrGet("alt") || "图片";
+    if (!source) return `<span class="markdown-image-missing">〔图片〕${escapeHtml(alt)}</span>`;
+    return `<button class="markdown-image-button" type="button" data-markdown-image="${escapeAttribute(source)}" data-markdown-image-alt="${escapeAttribute(alt)}" title="点击放大图片"><img src="${escapeAttribute(source)}" alt="${escapeAttribute(alt)}" loading="lazy" decoding="async"></button>`;
+};
 const defaultLinkOpen = renderer.renderer.rules.link_open
     || ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options));
 renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {
@@ -235,6 +242,63 @@ export function renderMarkdownInline(source) {
 
 export function renderMarkdownBlock(source) {
     return renderer.render(stripUnsafeLinks(source));
+}
+
+export function renderMarkdownBlockWithoutImages(source) {
+    const textOnly = String(source ?? "").replace(/!\[([^\]\n]*)]\((?:[^()\n]|\([^()\n]*\))*\)/g, (_match, alt) => `〔图片〕${alt || "未命名图片"}`);
+    return renderer.render(stripUnsafeLinks(textOnly));
+}
+
+export function bindMarkdownImagePreview(root = document) {
+    if (root.documentElement?.dataset.markdownImagePreviewBound === "true") return;
+    if (root.documentElement) root.documentElement.dataset.markdownImagePreviewBound = "true";
+    root.addEventListener("click", (event) => {
+        const button = event.target.closest?.("[data-markdown-image]");
+        if (!button) return;
+        event.preventDefault();
+        call("OpenImagePreview", button.dataset.markdownImage || "", button.dataset.markdownImageAlt || "").catch(() => {});
+    });
+}
+
+export function bindMarkdownImagePaste(textarea, {todoID = 0, onStored = null} = {}) {
+    if (!textarea || textarea.dataset.markdownPasteBound === "true") return;
+    textarea.dataset.markdownPasteBound = "true";
+    textarea.addEventListener("paste", async (event) => {
+        const images = [...(event.clipboardData?.files || [])].filter((file) => String(file.type).startsWith("image/"));
+        if (!images.length) return;
+        event.preventDefault();
+        textarea.classList.add("is-uploading-image");
+        try {
+            for (const file of images) {
+                const encoded = await fileAsBase64(file);
+                const saved = await call("SaveClipboardImage", Number(todoID) || 0, file.name || "clipboard-image", encoded);
+                const placeholder = saved.Placeholder ?? saved.placeholder;
+                const alt = saved.Alt ?? saved.alt ?? "粘贴的图片";
+                insertAtSelection(textarea, `![${escapeMarkdownAlt(alt)}](${placeholder})`);
+                onStored?.(saved);
+            }
+            textarea.dispatchEvent(new Event("input", {bubbles: true}));
+        } catch (error) {
+            textarea.setCustomValidity?.(`图片保存失败：${error?.message || error}`);
+            textarea.reportValidity?.();
+            setTimeout(() => textarea.setCustomValidity?.(""), 1800);
+        } finally {
+            textarea.classList.remove("is-uploading-image");
+        }
+    });
+}
+
+export function resolveMarkdownImageSource(source) {
+    let value = String(source ?? "").trim();
+    try { value = decodeURIComponent(value); } catch {}
+    const prefix = "{data}/";
+    if (value.startsWith(prefix)) {
+        const relative = value.slice(prefix.length).replaceAll("\\", "/");
+        if (!relative.startsWith("images/") || relative.split("/").includes("..")) return "";
+        return `/shirashi-data/${relative.split("/").map(encodeURIComponent).join("/")}`;
+    }
+    if (/^https?:\/\//i.test(value) || value.startsWith("/shirashi-data/images/")) return value;
+    return "";
 }
 
 function stripUnsafeLinks(source) {
@@ -273,3 +337,27 @@ function escapeHtml(value) {
         "'": "&#39;",
     }[character]));
 }
+
+function escapeAttribute(value) { return escapeHtml(value).replace(/`/g, "&#96;"); }
+function escapeMarkdownAlt(value) { return String(value ?? "").replace(/[\]\\]/g, "\\$&"); }
+
+function fileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || "").split(",", 2)[1] || "");
+        reader.onerror = () => reject(reader.error || new Error("read clipboard image failed"));
+        reader.readAsDataURL(file);
+    });
+}
+
+function insertAtSelection(textarea, markdown) {
+    const start = Number(textarea.selectionStart ?? textarea.value.length);
+    const end = Number(textarea.selectionEnd ?? start);
+    const before = textarea.value.slice(0, start);
+    const after = textarea.value.slice(end);
+    const prefix = before && !before.endsWith("\n") ? "\n" : "";
+    const suffix = after && !after.startsWith("\n") ? "\n" : "";
+    const inserted = `${prefix}${markdown}${suffix}`;
+    textarea.setRangeText(inserted, start, end, "end");
+}
+import {call} from "./api.js";

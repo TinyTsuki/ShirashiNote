@@ -70,6 +70,15 @@ func NextRecurringRunAfter(item RecurringTask, after time.Time) time.Time {
 	return next
 }
 
+// NextRecurringRunOnOrAfter 返回不早于 lowerBound 的首个循环点。
+func NextRecurringRunOnOrAfter(item RecurringTask, lowerBound time.Time) time.Time {
+	first := FirstRecurringRun(item)
+	if !first.Before(lowerBound) {
+		return first
+	}
+	return NextRecurringRunAfter(item, lowerBound.Add(-time.Nanosecond))
+}
+
 func recurrenceUnitStep(recurrence Recurrence) (string, int) {
 	switch recurrence {
 	case RecurWeekly:

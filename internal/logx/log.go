@@ -43,7 +43,19 @@ func ApplyWithDir(level model.LogLevel, dataDir string, retentionDays int) {
 	apply(level, dataDir, retentionDays)
 }
 
+func ApplyWithLogDir(level model.LogLevel, logDir string, retentionDays int) {
+	applyToLogDir(level, logDir, retentionDays)
+}
+
 func apply(level model.LogLevel, dataDir string, retentionDays int) {
+	logDir := ""
+	if dataDir != "" {
+		logDir = filepath.Join(dataDir, "logs")
+	}
+	applyToLogDir(level, logDir, retentionDays)
+}
+
+func applyToLogDir(level model.LogLevel, logDir string, retentionDays int) {
 	mu.Lock()
 	defer mu.Unlock()
 	if activeFile != nil {
@@ -86,8 +98,8 @@ func apply(level model.LogLevel, dataDir string, retentionDays int) {
 	}
 
 	var w io.Writer = os.Stderr
-	if dataDir != "" {
-		fw := newDailyFileWriter(filepath.Join(dataDir, "logs"), "shirashi", model.NormalizeLogRetentionDays(retentionDays))
+	if logDir != "" {
+		fw := newDailyFileWriter(logDir, "shirashi", model.NormalizeLogRetentionDays(retentionDays))
 		activeFile = fw
 		w = io.MultiWriter(os.Stderr, fw)
 	}

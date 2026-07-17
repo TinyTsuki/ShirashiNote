@@ -15,7 +15,7 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 13
+const FileSchema = 14
 
 // File JSON 磁盘格式：schema、导出时刻、设置、普通待办与循环模板。
 type File struct {
@@ -122,6 +122,9 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 	for i := range f.RecurringTasks {
 		item := &f.RecurringTasks[i]
 		model.NormalizeRecurringPoint(item)
+		if f.Schema < 14 {
+			migrateLegacyRecurringSchedule(item)
+		}
 		if item.Recurrence == model.RecurNone || !item.Recurrence.Valid() {
 			item.Enabled = false
 			item.Recurrence = model.RecurDaily
@@ -156,6 +159,27 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 		return nil, err
 	}
 	return &f.Settings, nil
+}
+
+func migrateLegacyRecurringSchedule(item *model.RecurringTask) {
+	first := model.FirstRecurringRun(*item)
+	if !first.IsZero() {
+		if item.TaskStartOffsetMins == nil && !item.StartAt.IsZero() {
+			offset := int(item.StartAt.Sub(first).Round(time.Minute) / time.Minute)
+			item.TaskStartOffsetMins = &offset
+		}
+		if item.TaskEndOffsetMins == nil && item.LegacyEndAt != nil {
+			offset := int(item.LegacyEndAt.Sub(first).Round(time.Minute) / time.Minute)
+			item.TaskEndOffsetMins = &offset
+		}
+	}
+	if item.RecurUntil != nil {
+		value := *item.RecurUntil
+		item.EffectiveEndAt = &value
+		item.RecurUntil = nil
+		item.RecurEnd = model.RecurEndNever
+	}
+	item.LegacyEndAt = nil
 }
 
 // ImportPath 读取磁盘文件字节后转调 ImportReader。

@@ -112,11 +112,35 @@ export function bindWindowSurface(windowName, root = document) {
     const name = String(windowName || "").trim();
     if (!name) return;
     windowSurfaceRoots.set(name, root);
+	refreshStorageRestartBadge(root);
     scheduleWindowSurfaceReport();
     if (windowSurfaceResizeBound) return;
     windowSurfaceResizeBound = true;
     window.addEventListener("resize", scheduleWindowSurfaceReport, {passive: true});
 }
+
+export async function refreshStorageRestartBadge(root = document) {
+    try {
+        applyStorageRestartBadge(await call("StoragePathState"), root);
+    } catch {
+        applyStorageRestartBadge(null, root);
+    }
+}
+
+export function applyStorageRestartBadge(pathState, root = document) {
+    root.querySelectorAll?.(".storage-restart-badge").forEach((item) => item.remove());
+    if (!Boolean(pathState?.RestartPending ?? pathState?.restart_pending)) return;
+    const host = root.querySelector?.(".titlebar-left, .sticky-titlebar, .dock-title-brand");
+    if (!host) return;
+    const badge = document.createElement("span");
+    badge.className = "storage-restart-badge";
+    badge.textContent = "待重启";
+    badge.title = "数据路径将在下次启动时迁移并生效";
+    badge.setAttribute("aria-label", badge.title);
+    host.append(badge);
+}
+
+globalThis.window?.addEventListener?.("shirashi-storage-path-change", () => refreshStorageRestartBadge(document));
 
 function scheduleWindowSurfaceReport() {
     if (windowSurfaceFrame) cancelAnimationFrame(windowSurfaceFrame);

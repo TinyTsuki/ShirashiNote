@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -188,6 +189,7 @@ type AppState struct {
 type SettingsViewState struct {
 	Settings model.Settings
 	I18N     loc.Bundle
+	Paths    paths.State
 }
 
 // NewApp 打开默认路径下的 SQLite，失败则返回错误；此时尚未启动 Wails Service（未跑提醒循环）。
@@ -234,11 +236,10 @@ func (a *App) ensureTraceFileLocked() {
 		_ = a.traceFile.Close()
 		a.traceFile = nil
 	}
-	dataDir, err := paths.DataDir()
+	logDir, err := paths.LogDir()
 	if err != nil {
 		return
 	}
-	logDir := filepath.Join(dataDir, "logs")
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		return
 	}
@@ -263,9 +264,9 @@ func (a *App) traceLogf(tag, format string, args ...any) {
 }
 
 func (a *App) applyLogging(set model.Settings) {
-	if dataDir, err := paths.DataDir(); err == nil {
-		logx.ApplyWithDir(set.LogLevel, dataDir, set.LogRetentionDays)
-		cleanupWindowDebugLogs(filepath.Join(dataDir, "logs"), set.LogRetentionDays)
+	if logDir, err := paths.LogDir(); err == nil {
+		logx.ApplyWithLogDir(set.LogLevel, logDir, set.LogRetentionDays)
+		cleanupWindowDebugLogs(logDir, set.LogRetentionDays)
 		return
 	}
 	logx.Apply(set.LogLevel)
@@ -427,7 +428,11 @@ func (a *App) SettingsViewState() (SettingsViewState, error) {
 	if err != nil {
 		return SettingsViewState{}, err
 	}
-	return SettingsViewState{Settings: set, I18N: loc.BundleFor(string(set.UILanguage))}, nil
+	pathState, pathErr := paths.CurrentState()
+	if pathErr != nil {
+		return SettingsViewState{}, pathErr
+	}
+	return SettingsViewState{Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), Paths: pathState}, nil
 }
 
 // SaveSettings 校验并归一化设置后写入数据库；同步更新自动启动、日志级别、提醒策略与任务浮窗 Win32 属性。
@@ -513,15 +518,115 @@ func (a *App) SaveSettings(in model.Settings) (model.Settings, error) {
 
 // OpenLogDirectory 确保日志目录存在，并交给系统文件管理器打开。
 func (a *App) OpenLogDirectory() error {
-	dataDir, err := paths.DataDir()
+	logDir, err := paths.LogDir()
 	if err != nil {
 		return err
 	}
-	logDir := filepath.Join(dataDir, "logs")
-	if err := os.MkdirAll(logDir, 0o755); err != nil {
+	return platform.OpenExplorer(logDir)
+}
+
+func (a *App) StoragePathState() (paths.State, error) {
+	return paths.CurrentState()
+}
+
+func (a *App) ChooseDataDirectory() (paths.State, error) {
+	current, err := paths.CurrentState()
+	if err != nil {
+		return paths.State{}, err
+	}
+	dialog := application.Get().Dialog.OpenFile().
+		SetTitle("选择新的数据存储路径").
+		SetDirectory(current.DataDir).
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true)
+	if win, ok := application.Get().Window.GetByName("settings"); ok {
+		dialog.AttachToWindow(win)
+	}
+	target, err := dialog.PromptForSingleSelection()
+	if err != nil {
+		return paths.State{}, err
+	}
+	if strings.TrimSpace(target) == "" {
+		return current, nil
+	}
+	next, err := paths.ScheduleDataDir(target)
+	if err != nil {
+		return paths.State{}, err
+	}
+	a.notifyStoragePathUI()
+	return next, nil
+}
+
+func (a *App) ChooseLogDirectory() (paths.State, error) {
+	current, err := paths.CurrentState()
+	if err != nil {
+		return paths.State{}, err
+	}
+	dialog := application.Get().Dialog.OpenFile().
+		SetTitle("选择日志存储路径").
+		SetDirectory(current.LogDir).
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true)
+	if win, ok := application.Get().Window.GetByName("settings"); ok {
+		dialog.AttachToWindow(win)
+	}
+	target, err := dialog.PromptForSingleSelection()
+	if err != nil {
+		return paths.State{}, err
+	}
+	if strings.TrimSpace(target) == "" {
+		return current, nil
+	}
+	next, err := paths.SetLogDir(target)
+	if err != nil {
+		return paths.State{}, err
+	}
+	a.traceMu.Lock()
+	if a.traceFile != nil {
+		_ = a.traceFile.Close()
+		a.traceFile = nil
+	}
+	a.traceDate = ""
+	a.traceMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	set, settingsErr := a.store.Settings(ctx)
+	cancel()
+	if settingsErr == nil {
+		a.applyLogging(set)
+	}
+	a.notifyStoragePathUI()
+	return next, nil
+}
+
+func (a *App) RestartApp() error {
+	executable, err := os.Executable()
+	if err != nil {
 		return err
 	}
-	return platform.OpenExplorer(logDir)
+	command := exec.Command(executable, restartWaitPrefix+strconv.Itoa(os.Getpid()))
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go application.Get().Quit()
+	return nil
+}
+
+func (a *App) notifyStoragePathUI() {
+	app := application.Get()
+	if app == nil {
+		return
+	}
+	names := []string{"main", "settings", "editor", "recurring-editor", "taskdock"}
+	for _, id := range a.openTodoStickyIDs() {
+		names = append(names, stickyWindowName(id))
+	}
+	for _, name := range names {
+		if win, ok := app.Window.GetByName(name); ok {
+			win.ExecJS("window.dispatchEvent(new Event('shirashi-storage-path-change'))")
+		}
+	}
 }
 
 // ListTodos 返回全部待办，按未完成优先、优先级与到期时间排序（与存储层一致）。

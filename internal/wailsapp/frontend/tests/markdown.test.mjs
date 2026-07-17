@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {renderMarkdownBlock, renderMarkdownInline} from "../dist/assets/js/markdown.mjs";
+import {renderMarkdownBlock, renderMarkdownBlockWithoutImages, renderMarkdownInline, resolveMarkdownImageSource} from "../dist/assets/js/markdown.mjs";
 
 test("renders supported inline markdown", () => {
     const html = renderMarkdownInline("**bold** *em* ~~gone~~ ==marked== `code` [site](https://example.com)");
@@ -87,4 +87,16 @@ test("renders paragraphs and soft line breaks", () => {
     const html = renderMarkdownBlock("first line\nsecond line\n\nnext");
     assert.match(html, /<p>first line<br\s*\/?>(?:\n)?second line<\/p>/);
     assert.match(html, /<p>next<\/p>/);
+});
+
+test("resolves data placeholders as clickable thumbnails and offers text-only dock output", () => {
+    const source = "![示例图片]({data}/images/todo/7/example.png)";
+    const html = renderMarkdownBlock(source);
+    assert.equal(resolveMarkdownImageSource("{data}/images/todo/7/example.png"), "/shirashi-data/images/todo/7/example.png");
+    assert.match(html, /class="markdown-image-button"/);
+    assert.match(html, /data-markdown-image="\/shirashi-data\/images\/todo\/7\/example.png"/);
+    assert.match(html, /loading="lazy"/);
+    const textOnly = renderMarkdownBlockWithoutImages(source);
+    assert.match(textOnly, /〔图片〕示例图片/);
+    assert.doesNotMatch(textOnly, /<img|markdown-image-button/);
 });

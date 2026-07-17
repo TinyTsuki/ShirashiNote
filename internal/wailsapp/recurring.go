@@ -16,25 +16,28 @@ import (
 )
 
 type RecurringTaskInput struct {
-	ID             int64
-	Title          string
-	Detail         string
-	Priority       int
-	Enabled        bool
-	StartAt        string
-	EndAt          string
-	AllDay         bool
-	ItemColor      string
-	ListBgColor    string
-	Recurrence     string
-	RunTime        string
-	RunWeekday     int
-	RunMonth       int
-	RunDay         int
-	RecurEnd       string
-	RecurUntil     string
-	MaxOccurrences int
-	ReminderRules  []ReminderRuleInput
+	ID                  int64
+	Title               string
+	Detail              string
+	Priority            int
+	Enabled             bool
+	AnchorAt            string
+	EffectiveStartAt    string
+	EffectiveEndAt      string
+	TaskStartOffsetMins *int
+	TaskEndOffsetMins   *int
+	AllDay              bool
+	ItemColor           string
+	ListBgColor         string
+	Recurrence          string
+	RunTime             string
+	RunWeekday          int
+	RunMonth            int
+	RunDay              int
+	RecurEnd            string
+	RecurUntil          string
+	MaxOccurrences      int
+	ReminderRules       []ReminderRuleInput
 }
 
 func (a *App) ListRecurringTasks() ([]model.RecurringTask, error) {
@@ -195,16 +198,27 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 	if title == "" {
 		return model.RecurringTask{}, errors.New("title is required")
 	}
-	startAt, err := parseBrowserTime(input.StartAt)
-	if err != nil || startAt == nil {
-		return model.RecurringTask{}, errors.New("start time is required")
-	}
-	endAt, err := parseBrowserTime(input.EndAt)
+	anchorAt, err := parseBrowserTime(input.AnchorAt)
 	if err != nil {
 		return model.RecurringTask{}, err
 	}
-	if endAt != nil && endAt.Before(*startAt) {
-		return model.RecurringTask{}, errors.New("end time cannot be before start time")
+	if anchorAt == nil {
+		now := time.Now()
+		anchorAt = &now
+	}
+	effectiveStartAt, err := parseBrowserTime(input.EffectiveStartAt)
+	if err != nil {
+		return model.RecurringTask{}, err
+	}
+	effectiveEndAt, err := parseBrowserTime(input.EffectiveEndAt)
+	if err != nil {
+		return model.RecurringTask{}, err
+	}
+	if effectiveStartAt != nil && effectiveEndAt != nil && effectiveEndAt.Before(*effectiveStartAt) {
+		return model.RecurringTask{}, errors.New("effective end cannot be before effective start")
+	}
+	if input.TaskStartOffsetMins != nil && input.TaskEndOffsetMins != nil && *input.TaskEndOffsetMins < *input.TaskStartOffsetMins {
+		return model.RecurringTask{}, errors.New("task end offset cannot be before start offset")
 	}
 	recurrence := model.Recurrence(input.Recurrence)
 	if recurrence == model.RecurNone || !recurrence.Valid() {
@@ -232,11 +246,15 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 	if err != nil {
 		return model.RecurringTask{}, err
 	}
-	todo := model.Todo{DueAt: startAt, EndAt: endAt, ReminderRules: reminderRules}
+	todo := model.Todo{ReminderRules: reminderRules}
+	todo.DueAt, todo.EndAt = model.GeneratedRecurringTodoRange(model.RecurringTask{TaskStartOffsetMins: input.TaskStartOffsetMins, TaskEndOffsetMins: input.TaskEndOffsetMins}, time.Now())
 	model.SyncReminderRules(&todo)
 	for i := range todo.ReminderRules {
 		rule := &todo.ReminderRules[i]
-		if rule.Enabled && (rule.Kind == model.ReminderBeforeEnd || rule.Kind == model.ReminderAfterEnd) && endAt == nil {
+		if rule.Enabled && (rule.Kind == model.ReminderBeforeStart || rule.Kind == model.ReminderAfterStart) && input.TaskStartOffsetMins == nil {
+			return model.RecurringTask{}, errors.New("start time is required for this reminder")
+		}
+		if rule.Enabled && (rule.Kind == model.ReminderBeforeEnd || rule.Kind == model.ReminderAfterEnd) && input.TaskEndOffsetMins == nil {
 			return model.RecurringTask{}, errors.New("end time is required for this reminder")
 		}
 		rule.ID = 0
@@ -246,7 +264,8 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 	}
 	item := model.RecurringTask{
 		ID: input.ID, Title: title, Detail: strings.TrimSpace(input.Detail), Priority: priority,
-		Enabled: input.Enabled, StartAt: *startAt, EndAt: endAt, AllDay: input.AllDay,
+		Enabled: input.Enabled, StartAt: *anchorAt, EffectiveStartAt: effectiveStartAt, EffectiveEndAt: effectiveEndAt,
+		TaskStartOffsetMins: cloneIntPtr(input.TaskStartOffsetMins), TaskEndOffsetMins: cloneIntPtr(input.TaskEndOffsetMins), AllDay: input.AllDay,
 		ItemColor: strings.TrimSpace(input.ItemColor), ListBgColor: strings.TrimSpace(input.ListBgColor),
 		ReminderRules: todo.ReminderRules, Recurrence: recurrence,
 		RunTime: strings.TrimSpace(input.RunTime), RunWeekday: input.RunWeekday, RunMonth: input.RunMonth, RunDay: input.RunDay,
@@ -256,17 +275,37 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 	if err := model.ValidateRecurringPoint(item); err != nil {
 		return model.RecurringTask{}, err
 	}
-	next := model.FirstRecurringRun(item)
+	lowerBound := time.Now()
+	if item.EffectiveStartAt != nil && item.EffectiveStartAt.After(lowerBound) {
+		lowerBound = *item.EffectiveStartAt
+	}
+	next := model.NextRecurringRunOnOrAfter(item, lowerBound)
 	item.NextRunAt = &next
 	return item, nil
 }
 
 func recurringScheduleEqual(a, b model.RecurringTask) bool {
-	return a.StartAt.Equal(b.StartAt) && timePtrEqual(a.EndAt, b.EndAt) &&
+	return a.StartAt.Equal(b.StartAt) && timePtrEqual(a.EffectiveStartAt, b.EffectiveStartAt) && timePtrEqual(a.EffectiveEndAt, b.EffectiveEndAt) &&
+		intPtrEqual(a.TaskStartOffsetMins, b.TaskStartOffsetMins) && intPtrEqual(a.TaskEndOffsetMins, b.TaskEndOffsetMins) &&
 		a.Recurrence == b.Recurrence && a.RunTime == b.RunTime &&
 		a.RunWeekday == b.RunWeekday && a.RunMonth == b.RunMonth && a.RunDay == b.RunDay &&
 		a.RecurEnd == b.RecurEnd &&
 		timePtrEqual(a.RecurUntil, b.RecurUntil) && a.MaxOccurrences == b.MaxOccurrences
+}
+
+func cloneIntPtr(value *int) *int {
+	if value == nil {
+		return nil
+	}
+	out := *value
+	return &out
+}
+
+func intPtrEqual(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func timePtrEqual(a, b *time.Time) bool {

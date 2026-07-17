@@ -9,7 +9,7 @@ import {
 import {icon} from "./icons.js";
 import {edgePeekMarkup, installEdgeAssist} from "./edge_assist.js";
 import {applyI18n, t} from "./i18n.js";
-import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
+import {bindMarkdownImagePreview, renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {stickyContentModel} from "./view_state.mjs";
 import {installWebErrorReporting} from "./weblog.js";
@@ -23,6 +23,7 @@ document.documentElement.classList.add("sticky-root");
 installWebErrorReporting("sticky");
 installFirstClickBridge(`sticky-${todoID}`);
 installEdgeAssist(`sticky-${todoID}`);
+bindMarkdownImagePreview(document);
 
 function value(source, pascal, snake, fallback = "") {
     return source?.[pascal] ?? source?.[snake] ?? fallback;

@@ -18,7 +18,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 13
+	currentSchema    = 14
 )
 
 type Store struct {
@@ -163,6 +163,11 @@ CREATE TABLE IF NOT EXISTS recurring_tasks (
 	enabled INTEGER NOT NULL DEFAULT 1,
 	start_at TEXT NOT NULL,
 	end_at TEXT,
+	effective_start_at TEXT,
+	effective_end_at TEXT,
+	task_start_offset_mins INTEGER,
+	task_end_offset_mins INTEGER,
+	schedule_model INTEGER NOT NULL DEFAULT 1,
 	all_day INTEGER NOT NULL DEFAULT 0,
 	item_color TEXT NOT NULL DEFAULT '',
 	list_bg_color TEXT NOT NULL DEFAULT '',
@@ -303,6 +308,24 @@ CREATE TABLE IF NOT EXISTS calendar_sync_state (
 			return err
 		}
 	}
+	recurringScheduleCols := []struct {
+		name     string
+		alterSQL string
+	}{
+		{"effective_start_at", `ALTER TABLE recurring_tasks ADD COLUMN effective_start_at TEXT`},
+		{"effective_end_at", `ALTER TABLE recurring_tasks ADD COLUMN effective_end_at TEXT`},
+		{"task_start_offset_mins", `ALTER TABLE recurring_tasks ADD COLUMN task_start_offset_mins INTEGER`},
+		{"task_end_offset_mins", `ALTER TABLE recurring_tasks ADD COLUMN task_end_offset_mins INTEGER`},
+		{"schedule_model", `ALTER TABLE recurring_tasks ADD COLUMN schedule_model INTEGER NOT NULL DEFAULT 0`},
+	}
+	for _, column := range recurringScheduleCols {
+		if err := s.ensureRecurringColumn(ctx, column.name, column.alterSQL); err != nil {
+			return err
+		}
+	}
+	if err := s.migrateRecurringScheduleModel(ctx); err != nil {
+		return err
+	}
 	extraCols := []struct {
 		name     string
 		alterSQL string
@@ -344,6 +367,62 @@ CREATE TABLE IF NOT EXISTS calendar_sync_state (
 		WHERE reminder_kind IS NOT NULL AND TRIM(reminder_kind) != '' AND reminder_kind != 'none'
 		  AND NOT EXISTS (SELECT 1 FROM todo_reminders WHERE todo_reminders.todo_id = todos.id)`)
 	return s.ensureSchemaMeta(ctx)
+}
+
+func (s *Store) migrateRecurringScheduleModel(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,start_at,end_at,recurrence,run_time,run_weekday,run_month,run_day,recur_end_mode,recur_until FROM recurring_tasks WHERE schedule_model=0`)
+	if err != nil {
+		return err
+	}
+	type legacyRecurring struct {
+		id                           int64
+		startAt, endAt, recurUntil   sql.NullString
+		recurrence, runTime          string
+		runWeekday, runMonth, runDay int
+		recurEnd                     string
+	}
+	var items []legacyRecurring
+	for rows.Next() {
+		var item legacyRecurring
+		if err := rows.Scan(&item.id, &item.startAt, &item.endAt, &item.recurrence, &item.runTime, &item.runWeekday, &item.runMonth, &item.runDay, &item.recurEnd, &item.recurUntil); err != nil {
+			rows.Close()
+			return err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, legacy := range items {
+		anchor, err := time.Parse(time.RFC3339, legacy.startAt.String)
+		if err != nil {
+			continue
+		}
+		item := model.RecurringTask{StartAt: anchor, Recurrence: model.Recurrence(legacy.recurrence), RunTime: legacy.runTime, RunWeekday: legacy.runWeekday, RunMonth: legacy.runMonth, RunDay: legacy.runDay}
+		model.NormalizeRecurringPoint(&item)
+		firstRun := model.FirstRecurringRun(item)
+		startOffset := int(anchor.Sub(firstRun).Round(time.Minute) / time.Minute)
+		var endOffset any
+		if legacy.endAt.Valid {
+			if value, err := time.Parse(time.RFC3339, legacy.endAt.String); err == nil {
+				endOffset = int(value.Sub(firstRun).Round(time.Minute) / time.Minute)
+			}
+		}
+		var effectiveEnd any
+		recurEnd := legacy.recurEnd
+		if model.RecurEndMode(recurEnd) == model.RecurEndUntil && legacy.recurUntil.Valid {
+			if value, err := time.Parse(time.RFC3339, legacy.recurUntil.String); err == nil {
+				local := value.In(time.Local)
+				endOfDay := time.Date(local.Year(), local.Month(), local.Day(), 23, 59, 59, int(time.Second-time.Nanosecond), local.Location())
+				effectiveEnd = endOfDay.UTC().Format(time.RFC3339)
+				recurEnd = string(model.RecurEndNever)
+			}
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE recurring_tasks SET effective_end_at=?,task_start_offset_mins=?,task_end_offset_mins=?,schedule_model=1,recur_end_mode=?,recur_until=NULL WHERE id=?`, effectiveEnd, startOffset, endOffset, recurEnd, legacy.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) ensureReminderColumn(ctx context.Context, name, alterSQL string) error {
@@ -1546,9 +1625,9 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		if item.UpdatedAt.IsZero() {
 			updated = nowFn
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(id,title,detail,priority,enabled,start_at,end_at,all_day,item_color,list_bg_color,recurrence,run_time,run_weekday,run_month,run_day,recur_end_mode,recur_until,max_occurrences,occurrences,next_run_at,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			item.ID, item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(id,title,detail,priority,enabled,start_at,end_at,effective_start_at,effective_end_at,task_start_offset_mins,task_end_offset_mins,schedule_model,all_day,item_color,list_bg_color,recurrence,run_time,run_weekday,run_month,run_day,recur_end_mode,recur_until,max_occurrences,occurrences,next_run_at,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			item.ID, item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), nil, formatTimePtr(item.EffectiveStartAt), formatTimePtr(item.EffectiveEndAt), formatIntPtr(item.TaskStartOffsetMins), formatIntPtr(item.TaskEndOffsetMins), 1, boolToInt(item.AllDay),
 			item.ItemColor, item.ListBgColor, string(item.Recurrence), item.RunTime, item.RunWeekday, item.RunMonth, item.RunDay, string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 			formatTimePtr(item.NextRunAt), created, updated,
 		); err != nil {

@@ -14,7 +14,9 @@ test("editor markdown preview contains wide content and gives code blocks their 
 test("todo detail keeps its chrome fixed while only markdown content scrolls", () => {
     assert.match(css, /\.todo-detail-dialog\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*overflow:\s*hidden;/s);
     assert.match(css, /\.todo-detail-preview\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow:\s*auto;/s);
-    assert.match(main, /class="control-btn close" data-detail-close/);
+    assert.doesNotMatch(main, /class="control-btn close" data-detail-close/);
+    assert.match(main, /class="cancel-btn" data-detail-close/);
+    assert.match(main, /class="primary-btn" data-detail-edit/);
 });
 
 test("markdown scroll containers share the application scrollbar theme", () => {

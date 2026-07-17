@@ -8,7 +8,7 @@ import (
 	"vanilla.xin/shirashi/internal/model"
 )
 
-const recurringSelectCols = `id, title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, run_time, run_weekday, run_month, run_day, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at`
+const recurringSelectCols = `id, title, detail, priority, enabled, start_at, effective_start_at, effective_end_at, task_start_offset_mins, task_end_offset_mins, all_day, item_color, list_bg_color, recurrence, run_time, run_weekday, run_month, run_day, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at`
 
 func scanRecurringReminderRule(sc interface{ Scan(dest ...any) error }) (model.ReminderRule, error) {
 	var out model.ReminderRule
@@ -79,10 +79,11 @@ func scanRecurringTask(sc interface{ Scan(dest ...any) error }) (model.Recurring
 	var out model.RecurringTask
 	var enabled, allDay int
 	var startAt, createdAt, updatedAt string
-	var endAt, recurUntil, nextRunAt sql.NullString
+	var effectiveStartAt, effectiveEndAt, recurUntil, nextRunAt sql.NullString
+	var taskStartOffset, taskEndOffset sql.NullInt64
 	var recurrence, recurEnd string
 	if err := sc.Scan(
-		&out.ID, &out.Title, &out.Detail, &out.Priority, &enabled, &startAt, &endAt, &allDay,
+		&out.ID, &out.Title, &out.Detail, &out.Priority, &enabled, &startAt, &effectiveStartAt, &effectiveEndAt, &taskStartOffset, &taskEndOffset, &allDay,
 		&out.ItemColor, &out.ListBgColor, &recurrence, &out.RunTime, &out.RunWeekday, &out.RunMonth, &out.RunDay, &recurEnd, &recurUntil,
 		&out.MaxOccurrences, &out.Occurrences, &nextRunAt, &createdAt, &updatedAt,
 	); err != nil {
@@ -99,7 +100,16 @@ func scanRecurringTask(sc interface{ Scan(dest ...any) error }) (model.Recurring
 		out.StartAt = parsed
 	}
 	model.NormalizeRecurringPoint(&out)
-	parseRFC3339Ptr(endAt, &out.EndAt)
+	parseRFC3339Ptr(effectiveStartAt, &out.EffectiveStartAt)
+	parseRFC3339Ptr(effectiveEndAt, &out.EffectiveEndAt)
+	if taskStartOffset.Valid {
+		value := int(taskStartOffset.Int64)
+		out.TaskStartOffsetMins = &value
+	}
+	if taskEndOffset.Valid {
+		value := int(taskEndOffset.Int64)
+		out.TaskEndOffsetMins = &value
+	}
 	parseRFC3339Ptr(recurUntil, &out.RecurUntil)
 	parseRFC3339Ptr(nextRunAt, &out.NextRunAt)
 	if parsed, err := time.Parse(time.RFC3339, createdAt); err == nil {
@@ -163,9 +173,9 @@ func (s *Store) InsertRecurringTask(ctx context.Context, item model.RecurringTas
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, run_time, run_weekday, run_month, run_day, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
+	res, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(title, detail, priority, enabled, start_at, end_at, effective_start_at, effective_end_at, task_start_offset_mins, task_end_offset_mins, schedule_model, all_day, item_color, list_bg_color, recurrence, run_time, run_weekday, run_month, run_day, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), nil, formatTimePtr(item.EffectiveStartAt), formatTimePtr(item.EffectiveEndAt), formatIntPtr(item.TaskStartOffsetMins), formatIntPtr(item.TaskEndOffsetMins), 1, boolToInt(item.AllDay),
 		item.ItemColor, item.ListBgColor, string(item.Recurrence), item.RunTime, item.RunWeekday, item.RunMonth, item.RunDay, string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 		formatTimePtr(next), now, now,
 	)
@@ -194,8 +204,8 @@ func (s *Store) UpdateRecurringTask(ctx context.Context, item model.RecurringTas
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE recurring_tasks SET title=?, detail=?, priority=?, enabled=?, start_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, run_time=?, run_weekday=?, run_month=?, run_day=?, recur_end_mode=?, recur_until=?, max_occurrences=?, occurrences=?, next_run_at=?, updated_at=? WHERE id=?`,
-		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
+	if _, err := tx.ExecContext(ctx, `UPDATE recurring_tasks SET title=?, detail=?, priority=?, enabled=?, start_at=?, end_at=NULL, effective_start_at=?, effective_end_at=?, task_start_offset_mins=?, task_end_offset_mins=?, schedule_model=1, all_day=?, item_color=?, list_bg_color=?, recurrence=?, run_time=?, run_weekday=?, run_month=?, run_day=?, recur_end_mode=?, recur_until=?, max_occurrences=?, occurrences=?, next_run_at=?, updated_at=? WHERE id=?`,
+		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EffectiveStartAt), formatTimePtr(item.EffectiveEndAt), formatIntPtr(item.TaskStartOffsetMins), formatIntPtr(item.TaskEndOffsetMins), boolToInt(item.AllDay),
 		item.ItemColor, item.ListBgColor, string(item.Recurrence), item.RunTime, item.RunWeekday, item.RunMonth, item.RunDay, string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 		formatTimePtr(item.NextRunAt), now, item.ID,
 	); err != nil {
@@ -290,6 +300,11 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 		return false, err
 	}
 	scheduled := *item.NextRunAt
+	if item.EffectiveStartAt != nil && scheduled.Before(*item.EffectiveStartAt) {
+		next := model.NextRecurringRunOnOrAfter(item, *item.EffectiveStartAt)
+		_, err := s.db.ExecContext(ctx, `UPDATE recurring_tasks SET next_run_at=?, updated_at=? WHERE id=?`, next.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339), item.ID)
+		return false, err
+	}
 	if recurringPastUntil(item, scheduled) || (item.RecurEnd == model.RecurEndCount && item.MaxOccurrences > 0 && item.Occurrences >= item.MaxOccurrences) {
 		_, err := s.db.ExecContext(ctx, `UPDATE recurring_tasks SET enabled=0, next_run_at=NULL, updated_at=? WHERE id=?`, now.UTC().Format(time.RFC3339), item.ID)
 		return false, err
@@ -306,13 +321,7 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 	}
 	created := false
 	if exists == 0 {
-		firstRun := model.FirstRecurringRun(item)
-		generatedStart := scheduled.Add(item.StartAt.Sub(firstRun))
-		var endAt *time.Time
-		if duration := item.Duration(); duration > 0 {
-			end := generatedStart.Add(duration)
-			endAt = &end
-		}
+		generatedStart, endAt := model.GeneratedRecurringTodoRange(item, now)
 		rules := make([]model.ReminderRule, len(item.ReminderRules))
 		copy(rules, item.ReminderRules)
 		for i := range rules {
@@ -323,7 +332,7 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 		}
 		generatedTodo := model.Todo{
 			Title: item.Title, Detail: item.Detail, Priority: item.Priority,
-			DueAt: &generatedStart, EndAt: endAt, AllDay: item.AllDay,
+			DueAt: generatedStart, EndAt: endAt, AllDay: item.AllDay,
 			ItemColor: item.ItemColor, ListBgColor: item.ListBgColor,
 			RecurEnd: model.RecurEndNever, ReminderRules: rules,
 			SourceRecurringID: item.ID, SourceRecurringAt: &scheduled,
@@ -375,6 +384,9 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 }
 
 func recurringPastUntil(item model.RecurringTask, candidate time.Time) bool {
+	if item.EffectiveEndAt != nil && candidate.After(*item.EffectiveEndAt) {
+		return true
+	}
 	if item.RecurEnd != model.RecurEndUntil || item.RecurUntil == nil {
 		return false
 	}
@@ -382,4 +394,11 @@ func recurringPastUntil(item model.RecurringTask, candidate time.Time) bool {
 	localCandidate := candidate.In(time.Local)
 	endOfDay := time.Date(until.Year(), until.Month(), until.Day(), 23, 59, 59, int(time.Second-time.Nanosecond), time.Local)
 	return localCandidate.After(endOfDay)
+}
+
+func formatIntPtr(value *int) any {
+	if value == nil {
+		return nil
+	}
+	return *value
 }

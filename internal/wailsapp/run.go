@@ -3,7 +3,12 @@ package wailsapp
 
 import (
 	"embed"
+	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -14,6 +19,7 @@ import (
 	"vanilla.xin/shirashi/internal/loc"
 	"vanilla.xin/shirashi/internal/logx"
 	"vanilla.xin/shirashi/internal/meta"
+	"vanilla.xin/shirashi/internal/paths"
 	"vanilla.xin/shirashi/internal/platform"
 )
 
@@ -21,11 +27,16 @@ import (
 var frontend embed.FS
 
 const autostartArg = "--shirashi-autostart"
+const restartWaitPrefix = "--shirashi-wait-pid="
 const windowsAppUserModelID = "Shirashi"
 
 // Run 创建 App 服务、配置单实例与资源服务，打开主窗口并进入事件循环；阻塞直到应用退出。
 func Run() error {
 	disableExternalFrontendServer()
+	waitForRestartParent(os.Args)
+	if _, err := paths.Prepare(); err != nil {
+		return err
+	}
 	platform.SetCurrentProcessAppUserModelID(windowsAppUserModelID)
 	autostartLaunch := isAutostartLaunch(os.Args)
 	service, err := NewApp()
@@ -55,7 +66,7 @@ func Run() error {
 			application.NewService(service),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.BundledAssetFileServer(frontend),
+			Handler: userDataAssetHandler(application.BundledAssetFileServer(frontend)),
 		},
 	})
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -116,6 +127,62 @@ func Run() error {
 	setupTray(app, service)
 	setupDockMenu(app)
 	return app.Run()
+}
+
+func userDataAssetHandler(fallback http.Handler) http.Handler {
+	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		const prefix = "/shirashi-data/"
+		if !strings.HasPrefix(request.URL.Path, prefix) {
+			fallback.ServeHTTP(response, request)
+			return
+		}
+		dataDir, err := paths.DataDir()
+		if err != nil {
+			http.NotFound(response, request)
+			return
+		}
+		fullPath, ok := resolveUserDataAssetPath(request.URL.Path, dataDir)
+		if !ok {
+			http.NotFound(response, request)
+			return
+		}
+		info, err := os.Stat(fullPath)
+		if err != nil || info.IsDir() {
+			http.NotFound(response, request)
+			return
+		}
+		response.Header().Set("Cache-Control", "private, max-age=3600")
+		http.ServeFile(response, request, fullPath)
+	})
+}
+
+func resolveUserDataAssetPath(requestPath, dataDir string) (string, bool) {
+	const prefix = "/shirashi-data/"
+	relative, err := url.PathUnescape(strings.TrimPrefix(requestPath, prefix))
+	if err != nil {
+		return "", false
+	}
+	relative = filepath.Clean(filepath.FromSlash(relative))
+	if relative == "." || relative == "" || filepath.IsAbs(relative) || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	if relative != "images" && !strings.HasPrefix(relative, "images"+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.Join(dataDir, relative), true
+}
+
+func waitForRestartParent(args []string) {
+	for _, arg := range args[1:] {
+		if !strings.HasPrefix(arg, restartWaitPrefix) {
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimPrefix(arg, restartWaitPrefix))
+		if err == nil && pid > 0 {
+			platform.WaitForProcessExit(pid, 15*time.Second)
+		}
+		return
+	}
 }
 
 func syncMainWindowState(win application.Window) {

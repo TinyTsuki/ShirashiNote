@@ -5,7 +5,7 @@ import "time"
 // RecurringOccurrencePreview 描述循环点以及该次生成待办的实际日期范围。
 type RecurringOccurrencePreview struct {
 	RunAt   time.Time  `json:"run_at"`
-	StartAt time.Time  `json:"start_at"`
+	StartAt *time.Time `json:"start_at,omitempty"`
 	EndAt   *time.Time `json:"end_at,omitempty"`
 }
 
@@ -15,16 +15,10 @@ func PreviewRecurringOccurrences(item RecurringTask, limit int) []RecurringOccur
 		return nil
 	}
 	limit = min(limit, 12)
-	firstRun := FirstRecurringRun(item)
 	runAt := *item.NextRunAt
 	out := make([]RecurringOccurrencePreview, 0, limit)
 	for len(out) < limit && recurringOccurrenceAllowed(item, runAt, item.Occurrences+len(out)) {
-		startAt := runAt.Add(item.StartAt.Sub(firstRun))
-		var endAt *time.Time
-		if item.EndAt != nil {
-			value := startAt.Add(item.EndAt.Sub(item.StartAt))
-			endAt = &value
-		}
+		startAt, endAt := GeneratedRecurringTodoRange(item, runAt)
 		out = append(out, RecurringOccurrencePreview{RunAt: runAt, StartAt: startAt, EndAt: endAt})
 		runAt = NextRecurringRunAfter(item, runAt)
 	}
@@ -32,6 +26,12 @@ func PreviewRecurringOccurrences(item RecurringTask, limit int) []RecurringOccur
 }
 
 func recurringOccurrenceAllowed(item RecurringTask, runAt time.Time, completed int) bool {
+	if item.EffectiveStartAt != nil && runAt.Before(*item.EffectiveStartAt) {
+		return false
+	}
+	if item.EffectiveEndAt != nil && runAt.After(*item.EffectiveEndAt) {
+		return false
+	}
 	if item.RecurEnd == RecurEndCount && item.MaxOccurrences > 0 && completed >= item.MaxOccurrences {
 		return false
 	}

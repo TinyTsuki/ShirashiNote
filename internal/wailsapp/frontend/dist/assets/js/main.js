@@ -16,7 +16,7 @@ import {
 import {emojiIcon, icon, mascotIcon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMasonryResize, captureMasonrySnapshot, scheduleMasonry} from "./masonry.js";
-import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
+import {bindMarkdownImagePreview, renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {shouldOpenStickyFromDrag} from "./dragout.mjs";
 import {todoContextExpansionActions} from "./menu.mjs";
 import {
@@ -60,6 +60,7 @@ import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
 installFirstClickBridge("main");
+bindMarkdownImagePreview(document);
 
 const rememberedCardExpansion = readCardExpansion();
 const TODO_PAGE_SIZE = 12;
@@ -641,7 +642,7 @@ function todoBadges(todo) {
         const source = state.recurringTasks.find((item) => Number(item.ID ?? item.id) === sourceID);
         const sourceName = source?.Title ?? source?.title ?? t("recurring.source", "循环任务");
         const tip = t("recurring.source_tip", "跳转至循环任务：{name}").replace("{name}", sourceName);
-        badges.push(`<button class="todo-badge repeat todo-source-tag" data-action="recurring-source" data-id="${sourceID}" type="button" data-tooltip="${escapeAttr(tip)}">${icon("repeat", 12)} ${escapeHtml(sourceName)}</button>`);
+        badges.push(`<button class="todo-badge repeat todo-source-tag source-icon-only" data-action="recurring-source" data-id="${sourceID}" type="button" aria-label="${escapeAttr(tip)}" data-tooltip="${escapeAttr(tip)}">${icon("repeat", 12)}</button>`);
     }
     const holidayKey = String(todo.SourceHolidayKey ?? todo.source_holiday_key ?? "");
     const holidayDate = String(todo.SourceHolidayDate ?? todo.source_holiday_date ?? "");
@@ -1038,8 +1039,8 @@ function holidayEventDetails() {
             return `<li><span>${escapeHtml(`${dayText} ${rule.TimeOfDay ?? rule.time_of_day ?? "10:00"}`)}</span><strong>${escapeHtml(actions || t("holiday.no_action", "未选择动作"))}</strong></li>`;
         }).join("")}</ol>`
         : `<div class="holiday-detail-empty">${t("holiday.not_configured", "未提醒")}</div>`;
-    return `<div class="holiday-detail-modal todo-detail-modal" role="presentation"><article class="holiday-detail-dialog" role="dialog" aria-modal="true">
-      <header class="holiday-detail-head"><div><em>${escapeHtml(holidayKindLabel(kind))}</em><h3>${escapeHtml(name)}</h3><span>${escapeHtml(dayType)} · ${escapeHtml(weekday)}</span></div><button class="control-btn close" data-action="holiday-detail-close" type="button" title="${t("window.close", "关闭")}">${icon("close", 12)}</button></header>
+    return `<div class="holiday-detail-modal todo-detail-modal" role="presentation"><article class="holiday-detail-dialog entity-detail-dialog cute-detail-dialog" role="dialog" aria-modal="true">
+      <header class="holiday-detail-head"><div><em>${escapeHtml(holidayKindLabel(kind))}</em><h3>${escapeHtml(name)}</h3><span>${escapeHtml(dayType)} · ${escapeHtml(weekday)}</span></div></header>
       <div class="holiday-detail-scroll"><div class="holiday-detail-grid"><div><span>${t("holiday.solar_date", "公历日期")}</span><strong>${escapeHtml(date || "—")}</strong></div><div><span>${t("holiday.lunar_date", "农历日期")}</span><strong>${escapeHtml(lunar || "—")}</strong></div><div><span>${t("holiday.days_off", "休假天数")}</span><strong>${daysOff ? t("holiday.days_count", "{n} 天").replace("{n}", String(daysOff)) : "—"}</strong></div><div><span>${t("holiday.year_scope.title", "适用年份")}</span><strong>${escapeHtml(holidayYearScopeSummary(event))}</strong></div></div>
       <section class="holiday-detail-section"><header><strong>${t("holiday.reminder_rules", "提醒规则")}</strong><span>${rules.length ? t("holiday.configured_times", "已设置 {n} 个时间").replace("{n}", String(rules.length)) : t("holiday.not_configured", "未提醒")}</span></header>${ruleList}</section>
       ${seriesKey ? `<section class="holiday-series holiday-detail-section"><strong>${t("holiday.next_dates", "未来五年日期")}</strong><div>${series}</div></section>` : ""}</div>
@@ -1164,14 +1165,14 @@ function recurringDetailModal() {
                 const runAt = entry.RunAt ?? entry.run_at;
                 const startAt = entry.StartAt ?? entry.start_at;
                 const endAt = entry.EndAt ?? entry.end_at;
-                const taskRange = endAt ? `${fmtDate(startAt, Boolean(item.AllDay ?? item.all_day), langCode())} — ${fmtDate(endAt, Boolean(item.AllDay ?? item.all_day), langCode())}` : fmtDate(startAt, Boolean(item.AllDay ?? item.all_day), langCode());
+                const taskRange = startAt && endAt ? `${fmtDate(startAt, Boolean(item.AllDay ?? item.all_day), langCode())} — ${fmtDate(endAt, Boolean(item.AllDay ?? item.all_day), langCode())}` : startAt ? fmtDate(startAt, Boolean(item.AllDay ?? item.all_day), langCode()) : endAt ? fmtDate(endAt, Boolean(item.AllDay ?? item.all_day), langCode()) : t("todo.no_date", "未设置日期");
                 return `<li><span class="recurring-preview-index">${index + 1}</span><div><strong>${escapeHtml(taskRange)}</strong><small>${t("recurring.preview_created_at", "创建时间：{time}").replace("{time}", escapeHtml(fmtDate(runAt, false, langCode())))}</small></div></li>`;
             }).join("")}</ol>`
             : `<div class="recurring-preview-empty">${t("recurring.preview_empty", "当前规则没有更多待生成任务")}</div>`;
-    return `<div class="recurring-detail-modal todo-detail-modal" role="presentation"><article class="recurring-detail-dialog" role="dialog" aria-modal="true">
-      <header><div><span class="recurring-kicker">${escapeHtml(repeatLabel(recurrence))}</span><h2 class="markdown-inline">${renderMarkdownInline(title)}</h2><p>${enabled ? t("recurring.preview_enabled", "已启用，等待下一循环点") : t("recurring.preview_disabled", "当前已停用")}</p></div><button class="control-btn close" data-action="recurring-detail-close" type="button" title="${t("window.close", "关闭")}">${icon("close", 12)}</button></header>
+    return `<div class="recurring-detail-modal todo-detail-modal" role="presentation"><article class="recurring-detail-dialog entity-detail-dialog cute-detail-dialog" role="dialog" aria-modal="true">
+      <header><div><span class="recurring-kicker">${escapeHtml(repeatLabel(recurrence))}</span><h2 class="markdown-inline">${renderMarkdownInline(title)}</h2><p>${enabled ? t("recurring.preview_enabled", "已启用，等待下一循环点") : t("recurring.preview_disabled", "当前已停用")}</p></div></header>
       <div class="recurring-detail-scroll">
-        <div class="recurring-fact-grid"><div><span>${t("recurring.frequency", "频率")}</span><strong>${escapeHtml(repeatLabel(recurrence))}</strong></div><div><span>${t("recurring.point.title", "循环点")}</span><strong>${escapeHtml(recurringPointText(item))}</strong></div><div><span>${t("recurring.task_range", "任务日期范围")}</span><strong>${escapeHtml(range)}</strong></div><div><span>${t("recurring.end_title", "循环何时结束")}</span><strong>${escapeHtml(endRule)}</strong></div><div><span>${t("recurring.generated", "已生成")}</span><strong>${occurrences}${t("recurring.times", "次")}</strong></div><div><span>${t("holiday.reminder_rules", "提醒规则")}</span><strong>${reminders.length}${t("todo.unit.items", "项")}</strong></div></div>
+        <div class="recurring-fact-grid"><div><span>${t("recurring.frequency", "频率")}</span><strong>${escapeHtml(repeatLabel(recurrence))}</strong></div><div><span>${t("recurring.point.title", "循环点")}</span><strong>${escapeHtml(recurringPointText(item))}</strong></div><div><span>${t("recurring.task_range", "生成任务相对时段")}</span><strong>${escapeHtml(range)}</strong></div><div><span>${t("recurring.effective_range", "循环有效期")}</span><strong>${escapeHtml(endRule)}</strong></div><div><span>${t("recurring.generated", "已生成")}</span><strong>${occurrences}${t("recurring.times", "次")}</strong></div><div><span>${t("holiday.reminder_rules", "提醒规则")}</span><strong>${reminders.length}${t("todo.unit.items", "项")}</strong></div></div>
         ${detail ? `<section class="recurring-detail-note"><strong>${t("editor.detail", "备注")}</strong><div class="markdown-block">${renderMarkdownBlock(detail)}</div></section>` : ""}
         <section class="recurring-preview-section"><header><strong>${t("recurring.preview_title", "后续任务时间")}</strong><span>${t("recurring.preview_hint", "预览不会创建待办，也不会改变循环次数")}</span></header>${preview}</section>
       </div>
@@ -1190,20 +1191,33 @@ function recurringPointText(item) {
 }
 
 function recurringEndText(item) {
-    const mode = item.RecurEnd ?? item.recur_end ?? "never";
-    if (mode === "until") return `${t("recurring.end_until", "到指定日期")} · ${fmtDate(item.RecurUntil ?? item.recur_until, true, langCode())}`;
-    if (mode === "count") return `${t("recurring.end_count", "生成指定次数")} · ${Number(item.MaxOccurrences ?? item.max_occurrences ?? 0)}${t("recurring.times", "次")}`;
-    return t("recurring.end_never", "一直循环");
+    const start = item.EffectiveStartAt ?? item.effective_start_at;
+    const end = item.EffectiveEndAt ?? item.effective_end_at;
+    const count = Number(item.MaxOccurrences ?? item.max_occurrences ?? 0);
+    const parts = [];
+    if (start && end) parts.push(`${fmtDate(start, false, langCode())} — ${fmtDate(end, false, langCode())}`);
+    else if (start) parts.push(`${t("editor.start_time", "开始")} ${fmtDate(start, false, langCode())}`);
+    else if (end) parts.push(`${t("editor.end_time", "结束")} ${fmtDate(end, false, langCode())}`);
+    if (count > 0) parts.push(`${t("recurring.end_count", "最多生成")} ${count}${t("recurring.times", "次")}`);
+    return parts.join(" · ") || t("recurring.end_never", "永久有效");
 }
 
 function recurringTaskRangeText(item) {
-    const start = item.StartAt ?? item.start_at;
-    const end = item.EndAt ?? item.end_at;
-    const allDay = Boolean(item.AllDay ?? item.all_day);
-    if (start && end) return `${fmtDate(start, allDay, langCode())} — ${fmtDate(end, allDay, langCode())}`;
-    if (start) return fmtDate(start, allDay, langCode());
-    if (end) return fmtDate(end, allDay, langCode());
-    return t("todo.no_date", "未设置日期");
+    const start = item.TaskStartOffsetMins ?? item.task_start_offset_mins;
+    const end = item.TaskEndOffsetMins ?? item.task_end_offset_mins;
+    const text = (value) => {
+        if (value === null || value === undefined || value === "") return "";
+        const total = Math.abs(Number(value) || 0);
+        const days = Math.floor(total / 1440);
+        const hours = Math.floor((total % 1440) / 60);
+        const minutes = total % 60;
+        const amount = [days ? `${days}天` : "", hours ? `${hours}小时` : "", minutes || (!days && !hours) ? `${minutes}分钟` : ""].filter(Boolean).join("");
+        return `${Number(value) < 0 ? t("recurring.offset_before", "创建前") : t("recurring.offset_after", "创建后")}${amount}`;
+    };
+    const startText = text(start);
+    const endText = text(end);
+    if (startText && endText) return `${startText} — ${endText}`;
+    return startText || endText || t("todo.no_date", "不设置任务时段");
 }
 
 function settingValue(source, pascalKey, snakeKey, fallback) {
@@ -1952,10 +1966,9 @@ function showTodoDetail(id) {
     const layer = document.createElement("div");
     layer.className = "todo-detail-modal";
     layer.innerHTML = `
-    <article class="todo-detail-dialog">
+    <article class="todo-detail-dialog entity-detail-dialog cute-detail-dialog">
       <header>
         <span class="priority-tag ${priority.cls}">${emojiIcon(priority.emoji, 15)} ${priority.label}</span>
-        <button class="control-btn close" data-detail-close type="button" title="${t("window.close", "Close")}" aria-label="${t("window.close", "Close")}">${icon("close", 12)}</button>
       </header>
       <h2 class="markdown-inline">${renderMarkdownInline(todo.Title ?? todo.title ?? "")}</h2>
       <div class="todo-detail-dialog-meta">
@@ -1965,8 +1978,8 @@ function showTodoDetail(id) {
       </div>
       <div class="markdown-block todo-detail-preview">${detail ? renderMarkdownBlock(detail) : `<p>${escapeHtml(t("editor.detail_ph", "Notes (optional)"))}</p>`}</div>
       <footer>
-        <button class="cancel-btn" data-detail-close type="button">${t("settings.cancel", "Cancel")}</button>
-        <button class="outline-btn" data-detail-edit type="button">${t("todo.edit", "编辑")}</button>
+        <button class="cancel-btn" data-detail-close type="button">${t("settings.cancel", "取消")}</button>
+        <button class="primary-btn" data-detail-edit type="button">${icon("edit", 12)} ${t("todo.edit", "编辑")}</button>
       </footer>
     </article>`;
     (document.querySelector(".main-window") || document.body).appendChild(layer);

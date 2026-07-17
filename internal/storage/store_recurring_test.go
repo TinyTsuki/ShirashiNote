@@ -18,10 +18,10 @@ func TestGenerateDueRecurringCreatesTaggedTodoOnce(t *testing.T) {
 	defer store.Close()
 
 	now := time.Date(2026, 7, 15, 9, 30, 0, 0, time.Local)
-	end := now.Add(45 * time.Minute)
+	startOffset, endOffset := 30, 75
 	template := model.RecurringTask{
 		Title: "晨会", Detail: "同步 **进度**", Priority: 2, Enabled: true,
-		StartAt: now.Add(-time.Minute), EndAt: &end, Recurrence: model.RecurDaily,
+		StartAt: now.Add(-time.Minute), TaskStartOffsetMins: &startOffset, TaskEndOffsetMins: &endOffset, Recurrence: model.RecurDaily,
 		RecurEnd: model.RecurEndNever, ItemColor: "#EC407A",
 		ReminderRules: []model.ReminderRule{{
 			Kind: model.ReminderAfterStart, OffsetMins: 10,
@@ -46,16 +46,17 @@ func TestGenerateDueRecurringCreatesTaggedTodoOnce(t *testing.T) {
 	if len(todos) != 1 || todos[0].SourceRecurringID != id {
 		t.Fatalf("generated todos = %#v, want source recurring id %d", todos, id)
 	}
-	if todos[0].DueAt == nil || !todos[0].DueAt.Equal(template.StartAt) {
-		t.Fatalf("generated due = %v, want %v", todos[0].DueAt, template.StartAt)
+	wantStart := now.Add(30 * time.Minute)
+	if todos[0].DueAt == nil || !todos[0].DueAt.Equal(wantStart) {
+		t.Fatalf("generated due = %v, want %v", todos[0].DueAt, wantStart)
 	}
-	if todos[0].EndAt == nil || todos[0].EndAt.Sub(*todos[0].DueAt) != 46*time.Minute {
-		t.Fatalf("generated duration = %v, want 46m", todos[0].EndAt.Sub(*todos[0].DueAt))
+	if todos[0].EndAt == nil || todos[0].EndAt.Sub(*todos[0].DueAt) != 45*time.Minute {
+		t.Fatalf("generated duration = %v, want 45m", todos[0].EndAt.Sub(*todos[0].DueAt))
 	}
 	if len(todos[0].ReminderRules) != 1 || todos[0].ReminderRules[0].Kind != model.ReminderAfterStart || todos[0].ReminderRules[0].NextAt == nil {
 		t.Fatalf("generated reminders = %#v, want copied active rule", todos[0].ReminderRules)
 	}
-	wantReminderAt := template.StartAt.Add(10 * time.Minute)
+	wantReminderAt := wantStart.Add(10 * time.Minute)
 	if !todos[0].ReminderRules[0].NextAt.Equal(wantReminderAt) {
 		t.Fatalf("generated reminder at = %v, want %v", todos[0].ReminderRules[0].NextAt, wantReminderAt)
 	}
@@ -88,9 +89,10 @@ func TestRecurringPointPersistsSeparatelyFromDateRange(t *testing.T) {
 	defer store.Close()
 
 	start := time.Date(2026, 7, 17, 14, 0, 0, 0, time.Local)
+	startOffset := 90
 	id, err := store.InsertRecurringTask(ctx, model.RecurringTask{
 		Title: "周报", Enabled: true, StartAt: start, Recurrence: model.RecurWeekly,
-		RunTime: "08:30", RunWeekday: 1, RunMonth: 7, RunDay: 17, RecurEnd: model.RecurEndNever,
+		RunTime: "08:30", RunWeekday: 1, RunMonth: 7, RunDay: 17, RecurEnd: model.RecurEndNever, TaskStartOffsetMins: &startOffset,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -114,8 +116,38 @@ func TestRecurringPointPersistsSeparatelyFromDateRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(todos) != 1 || todos[0].DueAt == nil || !todos[0].DueAt.Equal(start) {
-		t.Fatalf("generated task range start = %#v, want %v", todos, start)
+	want := firstRun.Add(90 * time.Minute)
+	if len(todos) != 1 || todos[0].DueAt == nil || !todos[0].DueAt.Equal(want) {
+		t.Fatalf("generated task range start = %#v, want %v", todos, want)
+	}
+}
+
+func TestGenerateDueRecurringSkipsOutsideEffectiveRange(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(filepath.Join(t.TempDir(), "recurring-effective.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	run := time.Date(2026, 7, 17, 9, 0, 0, 0, time.Local)
+	effectiveStart := run.Add(24 * time.Hour)
+	id, err := store.InsertRecurringTask(ctx, model.RecurringTask{
+		Title: "有效期任务", Enabled: true, StartAt: run, EffectiveStartAt: &effectiveStart,
+		Recurrence: model.RecurDaily, RunTime: "09:00", RecurEnd: model.RecurEndNever, NextRunAt: &run,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generated, err := store.GenerateDueRecurringTasks(ctx, run); err != nil || generated != 0 {
+		t.Fatalf("generated before effective range = %d, %v; want 0, nil", generated, err)
+	}
+	item, err := store.GetRecurringTask(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.NextRunAt == nil || item.NextRunAt.Before(effectiveStart) {
+		t.Fatalf("next run = %v, want at or after %v", item.NextRunAt, effectiveStart)
 	}
 }
 

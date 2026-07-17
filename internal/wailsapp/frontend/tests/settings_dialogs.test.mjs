@@ -79,3 +79,22 @@ test("prewarmed settings reload their persisted state before reuse", async () =>
     assert.match(settings, /addEventListener\("shirashi-reload-settings"[\s\S]*?reloadSettingsViewState/);
     assert.match(settings, /async function reloadSettingsViewState[\s\S]*?callWithTimeout\("SettingsViewState", 5000\)/);
 });
+
+test("storage paths expose deferred data migration, immediate log selection, and restart state", async () => {
+    const [settings, api, backend] = await Promise.all([
+        readFile(new URL("../dist/assets/js/settings.js", import.meta.url), "utf8"),
+        readFile(new URL("../dist/assets/js/api.js", import.meta.url), "utf8"),
+        readFile(new URL("../../app.go", import.meta.url), "utf8"),
+    ]);
+    assert.match(settings, /data-settings-action="choose-data-directory"/);
+    assert.match(settings, /data-settings-action="choose-log-directory"/);
+    assert.match(settings, /call\("ChooseDataDirectory"\)/);
+    assert.match(settings, /cancelLabel:\s*t\("settings\.not_now", "现在不"\)/);
+    assert.match(settings, /call\("RestartApp"\)/);
+    assert.match(settings, /settings\.restart_pending[\s\S]*等待应用重启/);
+    assert.match(api, /className = "storage-restart-badge"/);
+    assert.match(api, /数据路径将在下次启动时迁移并生效/);
+    assert.match(backend, /func \(a \*App\) StoragePathState/);
+    assert.match(backend, /func \(a \*App\) ChooseDataDirectory/);
+    assert.match(backend, /func \(a \*App\) RestartApp/);
+});

@@ -20,7 +20,7 @@ import {
 } from "./api.js";
 import {emojiIcon, icon} from "./icons.js";
 import {applyI18n, t} from "./i18n.js";
-import {renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
+import {bindMarkdownImagePaste, bindMarkdownImagePreview, renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {bindDatePickerButtons} from "./lunar_picker.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
 import {detailEditorHeightStyle, normalizeDetailEditorHeight} from "./view_state.mjs";
@@ -34,6 +34,7 @@ import {
 
 installWebErrorReporting("editor");
 installFirstClickBridge("editor");
+bindMarkdownImagePreview(document);
 
 const panels = new Set();
 let todo = blankTodo();
@@ -277,6 +278,7 @@ function bindEvents() {
         render({preserveScroll: true, skipSync: true});
     }));
     document.querySelector("#editorForm").addEventListener("submit", save);
+    bindMarkdownImagePaste(document.querySelector("#detail"), {todoID: Number(todo.ID ?? todo.id ?? 0)});
     document.querySelector("[data-action='close']").addEventListener("click", () => call("HideAuxWindow", "editor"));
 }
 
