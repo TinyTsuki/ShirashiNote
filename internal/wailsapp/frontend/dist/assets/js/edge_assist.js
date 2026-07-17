@@ -8,7 +8,7 @@ const EDGE_PEEK_LONG_PRESS_MS = 360;
 let peekPress = null;
 let peekDragActive = false;
 let suppressPeekClickUntil = 0;
-let peekMoveQueued = false;
+let peekDragLoopToken = 0;
 
 export function edgePeekMarkup() {
     const label = revealLabel();
@@ -73,6 +73,7 @@ function beginEdgePeekPress(event) {
         if (!started || !peekPress || peekPress.token !== token) return;
         peekDragActive = true;
         tab.classList.add("dragging");
+        runEdgePeekDragLoop(++peekDragLoopToken);
     }, EDGE_PEEK_LONG_PRESS_MS);
 }
 
@@ -81,12 +82,14 @@ function moveEdgePeekPress(event) {
     if (!peekDragActive) return;
     event.preventDefault();
     event.stopPropagation();
-    if (peekMoveQueued) return;
-    peekMoveQueued = true;
-    requestAnimationFrame(() => {
-        peekMoveQueued = false;
-        if (peekDragActive && assistedWindowName) call("MoveEdgePeekDrag", assistedWindowName).catch(() => {});
-    });
+}
+
+async function runEdgePeekDragLoop(token) {
+    while (peekDragActive && token === peekDragLoopToken && assistedWindowName) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (!peekDragActive || token !== peekDragLoopToken || !assistedWindowName) return;
+        await call("MoveEdgePeekDrag", assistedWindowName).catch(() => {});
+    }
 }
 
 function finishEdgePeekPress(event) {
@@ -100,6 +103,7 @@ function finishEdgePeekPress(event) {
     event.preventDefault();
     event.stopPropagation();
     peekDragActive = false;
+    peekDragLoopToken += 1;
     suppressPeekClickUntil = performance.now() + 800;
     call("EndEdgePeekDrag", assistedWindowName).catch(() => {});
 }

@@ -54,6 +54,9 @@ test("dock and sticky windows share the edge-peek controller", async () => {
     assert.match(controller, /addEventListener\("click"[\s\S]*?edgePeekTarget\(event\)/);
     assert.match(controller, /function beginEdgePeekPress\(event\)[\s\S]*?edgePeekTarget\(event\)/);
     assert.doesNotMatch(controller, /Math\.hypot\(|distance\s*>\s*8/);
+    assert.match(controller, /async function runEdgePeekDragLoop\(token\)[\s\S]*?while \(peekDragActive[\s\S]*?await call\("MoveEdgePeekDrag", assistedWindowName\)/);
+    const moveHandler = controller.match(/function moveEdgePeekPress\(event\) \{[\s\S]*?\n\}/)?.[0] || "";
+    assert.doesNotMatch(moveHandler, /MoveEdgePeekDrag/);
     assert.doesNotMatch(controller, /icon\("leaf"/);
 
     for (const file of ["assets/js/dock.js", "assets/js/sticky.js"]) {

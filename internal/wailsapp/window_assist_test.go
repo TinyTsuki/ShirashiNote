@@ -71,6 +71,26 @@ func TestMoveEdgePeekFullBoundsKeepsCapsuleAlongWorkArea(t *testing.T) {
 	}
 }
 
+func TestWindowAssistSnapResultKeepsNativeReleaseEdgeTolerance(t *testing.T) {
+	work := windowplace.Rect{X: 0, Y: 0, Width: 1920, Height: 1040}
+	tests := []struct {
+		name string
+		rect windowplace.Rect
+		want windowplace.SnapEdge
+	}{
+		{name: "left", rect: windowplace.Rect{X: 7, Y: 180, Width: 320, Height: 260}, want: windowplace.SnapEdgeLeft},
+		{name: "right", rect: windowplace.Rect{X: 1593, Y: 180, Width: 320, Height: 260}, want: windowplace.SnapEdgeRight},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := windowAssistSnapResult(test.rect, work, nil, true, false)
+			if got.ScreenEdge != test.want {
+				t.Fatalf("screen edge = %v, want %v", got.ScreenEdge, test.want)
+			}
+		})
+	}
+}
+
 func TestPhysicalPointToDIPUsesOwningMonitorScale(t *testing.T) {
 	screens := []*application.Screen{{
 		ScaleFactor:    1.5,
