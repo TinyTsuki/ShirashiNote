@@ -8,7 +8,7 @@ import (
 	"vanilla.xin/shirashi/internal/model"
 )
 
-const recurringSelectCols = `id, title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at`
+const recurringSelectCols = `id, title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, run_time, run_weekday, run_month, run_day, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at`
 
 func scanRecurringReminderRule(sc interface{ Scan(dest ...any) error }) (model.ReminderRule, error) {
 	var out model.ReminderRule
@@ -83,7 +83,7 @@ func scanRecurringTask(sc interface{ Scan(dest ...any) error }) (model.Recurring
 	var recurrence, recurEnd string
 	if err := sc.Scan(
 		&out.ID, &out.Title, &out.Detail, &out.Priority, &enabled, &startAt, &endAt, &allDay,
-		&out.ItemColor, &out.ListBgColor, &recurrence, &recurEnd, &recurUntil,
+		&out.ItemColor, &out.ListBgColor, &recurrence, &out.RunTime, &out.RunWeekday, &out.RunMonth, &out.RunDay, &recurEnd, &recurUntil,
 		&out.MaxOccurrences, &out.Occurrences, &nextRunAt, &createdAt, &updatedAt,
 	); err != nil {
 		return out, err
@@ -98,6 +98,7 @@ func scanRecurringTask(sc interface{ Scan(dest ...any) error }) (model.Recurring
 	if parsed, err := time.Parse(time.RFC3339, startAt); err == nil {
 		out.StartAt = parsed
 	}
+	model.NormalizeRecurringPoint(&out)
 	parseRFC3339Ptr(endAt, &out.EndAt)
 	parseRFC3339Ptr(recurUntil, &out.RecurUntil)
 	parseRFC3339Ptr(nextRunAt, &out.NextRunAt)
@@ -150,20 +151,22 @@ func (s *Store) GetRecurringTask(ctx context.Context, id int64) (model.Recurring
 }
 
 func (s *Store) InsertRecurringTask(ctx context.Context, item model.RecurringTask) (int64, error) {
+	model.NormalizeRecurringPoint(&item)
 	now := time.Now().UTC().Format(time.RFC3339)
 	next := item.NextRunAt
 	if next == nil {
-		next = &item.StartAt
+		first := model.FirstRecurringRun(item)
+		next = &first
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(title, detail, priority, enabled, start_at, end_at, all_day, item_color, list_bg_color, recurrence, run_time, run_weekday, run_month, run_day, recur_end_mode, recur_until, max_occurrences, occurrences, next_run_at, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
-		item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
+		item.ItemColor, item.ListBgColor, string(item.Recurrence), item.RunTime, item.RunWeekday, item.RunMonth, item.RunDay, string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 		formatTimePtr(next), now, now,
 	)
 	if err != nil {
@@ -184,15 +187,16 @@ func (s *Store) InsertRecurringTask(ctx context.Context, item model.RecurringTas
 }
 
 func (s *Store) UpdateRecurringTask(ctx context.Context, item model.RecurringTask) error {
+	model.NormalizeRecurringPoint(&item)
 	now := time.Now().UTC().Format(time.RFC3339)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE recurring_tasks SET title=?, detail=?, priority=?, enabled=?, start_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, recur_end_mode=?, recur_until=?, max_occurrences=?, occurrences=?, next_run_at=?, updated_at=? WHERE id=?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE recurring_tasks SET title=?, detail=?, priority=?, enabled=?, start_at=?, end_at=?, all_day=?, item_color=?, list_bg_color=?, recurrence=?, run_time=?, run_weekday=?, run_month=?, run_day=?, recur_end_mode=?, recur_until=?, max_occurrences=?, occurrences=?, next_run_at=?, updated_at=? WHERE id=?`,
 		item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
-		item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
+		item.ItemColor, item.ListBgColor, string(item.Recurrence), item.RunTime, item.RunWeekday, item.RunMonth, item.RunDay, string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 		formatTimePtr(item.NextRunAt), now, item.ID,
 	); err != nil {
 		return err
@@ -210,7 +214,7 @@ func (s *Store) SetRecurringTaskEnabled(ctx context.Context, id int64, enabled b
 	}
 	item.Enabled = enabled
 	if enabled && item.NextRunAt == nil {
-		next := model.NextDueAfter(item.StartAt, item.Recurrence, now)
+		next := model.NextRecurringRunAfter(item, now)
 		item.NextRunAt = &next
 	}
 	return s.UpdateRecurringTask(ctx, item)
@@ -302,9 +306,11 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 	}
 	created := false
 	if exists == 0 {
+		firstRun := model.FirstRecurringRun(item)
+		generatedStart := scheduled.Add(item.StartAt.Sub(firstRun))
 		var endAt *time.Time
 		if duration := item.Duration(); duration > 0 {
-			end := scheduled.Add(duration)
+			end := generatedStart.Add(duration)
 			endAt = &end
 		}
 		rules := make([]model.ReminderRule, len(item.ReminderRules))
@@ -317,7 +323,7 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 		}
 		generatedTodo := model.Todo{
 			Title: item.Title, Detail: item.Detail, Priority: item.Priority,
-			DueAt: &scheduled, EndAt: endAt, AllDay: item.AllDay,
+			DueAt: &generatedStart, EndAt: endAt, AllDay: item.AllDay,
 			ItemColor: item.ItemColor, ListBgColor: item.ListBgColor,
 			RecurEnd: model.RecurEndNever, ReminderRules: rules,
 			SourceRecurringID: item.ID, SourceRecurringAt: &scheduled,
@@ -350,7 +356,7 @@ func (s *Store) generateRecurringTask(ctx context.Context, item model.RecurringT
 	if created {
 		occurrences++
 	}
-	next := model.NextDueAfter(scheduled, item.Recurrence, now)
+	next := model.NextRecurringRunAfter(item, now)
 	enabled := true
 	if item.RecurEnd == model.RecurEndCount && item.MaxOccurrences > 0 && occurrences >= item.MaxOccurrences {
 		enabled = false

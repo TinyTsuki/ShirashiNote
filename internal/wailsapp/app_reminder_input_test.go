@@ -10,7 +10,7 @@ func TestTodoFromInputAllowsDisabledReminderWithoutSchedule(t *testing.T) {
 	_, err := todoFromInput(TodoInput{
 		Title:        "keep disabled reminder",
 		ReminderKind: string(model.ReminderBeforeStart),
-		ReminderRules: []model.ReminderRule{{
+		ReminderRules: []ReminderRuleInput{{
 			Kind:    model.ReminderBeforeStart,
 			Desktop: true,
 			Enabled: false,
@@ -26,7 +26,7 @@ func TestTodoFromInputStillRequiresScheduleForEnabledReminder(t *testing.T) {
 	_, err := todoFromInput(TodoInput{
 		Title:        "enabled reminder",
 		ReminderKind: string(model.ReminderBeforeStart),
-		ReminderRules: []model.ReminderRule{{
+		ReminderRules: []ReminderRuleInput{{
 			Kind:    model.ReminderBeforeStart,
 			Desktop: true,
 			Enabled: true,

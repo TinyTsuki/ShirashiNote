@@ -12,3 +12,12 @@ test("recurring editor uses the todo editor shell and tool panel order", () => {
         assert.match(source, new RegExp(`toolButton\\(\\"${panel}\\"`));
     }
 });
+
+test("recurring editor renders frequency-specific point controls separately from the date range", () => {
+    assert.match(source, /recurringPointMarkup\(\)/);
+    assert.match(source, /id="recurringRunTime"/);
+    assert.match(source, /id="recurringRunWeekday"/);
+    assert.match(source, /id="recurringRunMonth"/);
+    assert.match(source, /id="recurringRunDay"/);
+    assert.ok(source.indexOf("${recurringPointMarkup()}") < source.indexOf('toolButton("date"'));
+});

@@ -15,7 +15,7 @@ import (
 	"vanilla.xin/shirashi/internal/storage"
 )
 
-const FileSchema = 12
+const FileSchema = 13
 
 // File JSON 磁盘格式：schema、导出时刻、设置、普通待办与循环模板。
 type File struct {
@@ -121,6 +121,7 @@ func ImportReader(ctx context.Context, st *storage.Store, r io.Reader) (*model.S
 	}
 	for i := range f.RecurringTasks {
 		item := &f.RecurringTasks[i]
+		model.NormalizeRecurringPoint(item)
 		if item.Recurrence == model.RecurNone || !item.Recurrence.Valid() {
 			item.Enabled = false
 			item.Recurrence = model.RecurDaily

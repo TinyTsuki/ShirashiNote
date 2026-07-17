@@ -16,6 +16,10 @@ type RecurringTask struct {
 	ListBgColor    string         `json:"list_bg_color,omitempty"`
 	ReminderRules  []ReminderRule `json:"reminder_rules,omitempty"`
 	Recurrence     Recurrence     `json:"recurrence"`
+	RunTime        string         `json:"run_time"`
+	RunWeekday     int            `json:"run_weekday,omitempty"`
+	RunMonth       int            `json:"run_month,omitempty"`
+	RunDay         int            `json:"run_day,omitempty"`
 	RecurEnd       RecurEndMode   `json:"recur_end"`
 	RecurUntil     *time.Time     `json:"recur_until,omitempty"`
 	MaxOccurrences int            `json:"max_occurrences,omitempty"`

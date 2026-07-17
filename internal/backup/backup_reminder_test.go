@@ -50,8 +50,8 @@ func TestImportSchema6EnablesLegacyReminderRules(t *testing.T) {
 }
 
 func TestFileSchemaIncludesReminderState(t *testing.T) {
-	if FileSchema != 12 {
-		t.Fatalf("FileSchema = %d, want 12", FileSchema)
+	if FileSchema != 13 {
+		t.Fatalf("FileSchema = %d, want 13", FileSchema)
 	}
 }
 

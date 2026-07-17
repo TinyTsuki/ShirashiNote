@@ -52,13 +52,30 @@ export function buildHolidaySettings(eventKeys, enabled, rules, yearScope = {}) 
     if (!keys.length) throw new Error("Select at least one holiday");
     const normalized = (rules?.length ? rules : [defaultHolidayRule()]).map(normalizeRule);
     const scope = normalizeHolidayYearScope(yearScope);
-    return keys.map((EventKey) => ({
-        EventKey,
-        Enabled: Boolean(enabled),
-        ...scope,
-        Years: [...scope.Years],
-        Rules: normalized.map((rule) => ({...rule})),
-    }));
+    return keys.map((EventKey) => {
+        const Rules = normalized.map((rule) => ({...rule}));
+        const rules = Rules.map((rule) => ({
+            offset_days: rule.OffsetDays,
+            time_of_day: rule.TimeOfDay,
+            notify: rule.Notify,
+            create_todo: rule.CreateTodo,
+            enabled: rule.Enabled,
+        }));
+        return {
+            EventKey,
+            Enabled: Boolean(enabled),
+            ...scope,
+            Years: [...scope.Years],
+            Rules,
+            event_key: EventKey,
+            enabled: Boolean(enabled),
+            year_mode: scope.YearMode,
+            year_start: scope.YearStart,
+            year_count: scope.YearCount,
+            years: [...scope.Years],
+            rules,
+        };
+    });
 }
 
 export function toggleHolidaySelection(selected, eventKey, checked) {

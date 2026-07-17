@@ -27,10 +27,14 @@ type RecurringTaskInput struct {
 	ItemColor      string
 	ListBgColor    string
 	Recurrence     string
+	RunTime        string
+	RunWeekday     int
+	RunMonth       int
+	RunDay         int
 	RecurEnd       string
 	RecurUntil     string
 	MaxOccurrences int
-	ReminderRules  []model.ReminderRule
+	ReminderRules  []ReminderRuleInput
 }
 
 func (a *App) ListRecurringTasks() ([]model.RecurringTask, error) {
@@ -68,10 +72,11 @@ func (a *App) SaveRecurringTask(input RecurringTaskInput) (model.RecurringTask, 
 			item.NextRunAt = existing.NextRunAt
 		} else {
 			item.Occurrences = 0
-			item.NextRunAt = &item.StartAt
+			next := model.FirstRecurringRun(item)
+			item.NextRunAt = &next
 		}
 		if item.Enabled && item.NextRunAt == nil {
-			next := model.NextDueAfter(item.StartAt, item.Recurrence, time.Now())
+			next := model.NextRecurringRunAfter(item, time.Now())
 			item.NextRunAt = &next
 		}
 		if err := a.store.UpdateRecurringTask(ctx, item); err != nil {
@@ -212,7 +217,11 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 		return model.RecurringTask{}, errors.New("recurrence count must be positive")
 	}
 	priority := min(max(input.Priority, 0), 3)
-	todo := model.Todo{DueAt: startAt, EndAt: endAt, ReminderRules: input.ReminderRules}
+	reminderRules, err := reminderRulesFromInput(input.ReminderRules, false)
+	if err != nil {
+		return model.RecurringTask{}, err
+	}
+	todo := model.Todo{DueAt: startAt, EndAt: endAt, ReminderRules: reminderRules}
 	model.SyncReminderRules(&todo)
 	for i := range todo.ReminderRules {
 		rule := &todo.ReminderRules[i]
@@ -224,18 +233,28 @@ func recurringTaskFromInput(input RecurringTaskInput) (model.RecurringTask, erro
 		rule.FiredAt = nil
 		rule.NextAt = nil
 	}
-	return model.RecurringTask{
+	item := model.RecurringTask{
 		ID: input.ID, Title: title, Detail: strings.TrimSpace(input.Detail), Priority: priority,
 		Enabled: input.Enabled, StartAt: *startAt, EndAt: endAt, AllDay: input.AllDay,
 		ItemColor: strings.TrimSpace(input.ItemColor), ListBgColor: strings.TrimSpace(input.ListBgColor),
-		ReminderRules: todo.ReminderRules, Recurrence: recurrence, RecurEnd: endMode, RecurUntil: until, MaxOccurrences: input.MaxOccurrences,
-		NextRunAt: startAt,
-	}, nil
+		ReminderRules: todo.ReminderRules, Recurrence: recurrence,
+		RunTime: strings.TrimSpace(input.RunTime), RunWeekday: input.RunWeekday, RunMonth: input.RunMonth, RunDay: input.RunDay,
+		RecurEnd: endMode, RecurUntil: until, MaxOccurrences: input.MaxOccurrences,
+	}
+	model.NormalizeRecurringPoint(&item)
+	if err := model.ValidateRecurringPoint(item); err != nil {
+		return model.RecurringTask{}, err
+	}
+	next := model.FirstRecurringRun(item)
+	item.NextRunAt = &next
+	return item, nil
 }
 
 func recurringScheduleEqual(a, b model.RecurringTask) bool {
 	return a.StartAt.Equal(b.StartAt) && timePtrEqual(a.EndAt, b.EndAt) &&
-		a.Recurrence == b.Recurrence && a.RecurEnd == b.RecurEnd &&
+		a.Recurrence == b.Recurrence && a.RunTime == b.RunTime &&
+		a.RunWeekday == b.RunWeekday && a.RunMonth == b.RunMonth && a.RunDay == b.RunDay &&
+		a.RecurEnd == b.RecurEnd &&
 		timePtrEqual(a.RecurUntil, b.RecurUntil) && a.MaxOccurrences == b.MaxOccurrences
 }
 

@@ -18,7 +18,7 @@ import (
 
 const (
 	schemaKeyVersion = "schema_version"
-	currentSchema    = 12
+	currentSchema    = 13
 )
 
 type Store struct {
@@ -167,6 +167,10 @@ CREATE TABLE IF NOT EXISTS recurring_tasks (
 	item_color TEXT NOT NULL DEFAULT '',
 	list_bg_color TEXT NOT NULL DEFAULT '',
 	recurrence TEXT NOT NULL,
+	run_time TEXT NOT NULL DEFAULT '',
+	run_weekday INTEGER NOT NULL DEFAULT 0,
+	run_month INTEGER NOT NULL DEFAULT 0,
+	run_day INTEGER NOT NULL DEFAULT 0,
 	recur_end_mode TEXT NOT NULL DEFAULT 'never',
 	recur_until TEXT,
 	max_occurrences INTEGER NOT NULL DEFAULT 0,
@@ -285,6 +289,20 @@ CREATE TABLE IF NOT EXISTS calendar_sync_state (
 			return err
 		}
 	}
+	recurringPointCols := []struct {
+		name     string
+		alterSQL string
+	}{
+		{"run_time", `ALTER TABLE recurring_tasks ADD COLUMN run_time TEXT NOT NULL DEFAULT ''`},
+		{"run_weekday", `ALTER TABLE recurring_tasks ADD COLUMN run_weekday INTEGER NOT NULL DEFAULT 0`},
+		{"run_month", `ALTER TABLE recurring_tasks ADD COLUMN run_month INTEGER NOT NULL DEFAULT 0`},
+		{"run_day", `ALTER TABLE recurring_tasks ADD COLUMN run_day INTEGER NOT NULL DEFAULT 0`},
+	}
+	for _, column := range recurringPointCols {
+		if err := s.ensureRecurringColumn(ctx, column.name, column.alterSQL); err != nil {
+			return err
+		}
+	}
 	extraCols := []struct {
 		name     string
 		alterSQL string
@@ -343,6 +361,18 @@ func (s *Store) ensureReminderColumn(ctx context.Context, name, alterSQL string)
 func (s *Store) ensureHolidaySettingColumn(ctx context.Context, name, alterSQL string) error {
 	var n int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('holiday_event_settings') WHERE name=?`, name).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		_, err := s.db.ExecContext(ctx, alterSQL)
+		return err
+	}
+	return nil
+}
+
+func (s *Store) ensureRecurringColumn(ctx context.Context, name, alterSQL string) error {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('recurring_tasks') WHERE name=?`, name).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 {
@@ -1507,6 +1537,7 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		}
 	}
 	for _, item := range recurringTasks {
+		model.NormalizeRecurringPoint(&item)
 		created := item.CreatedAt.UTC().Format(time.RFC3339)
 		if item.CreatedAt.IsZero() {
 			created = nowFn
@@ -1515,10 +1546,10 @@ func (s *Store) ReplaceAllData(ctx context.Context, st model.Settings, todos []m
 		if item.UpdatedAt.IsZero() {
 			updated = nowFn
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(id,title,detail,priority,enabled,start_at,end_at,all_day,item_color,list_bg_color,recurrence,recur_end_mode,recur_until,max_occurrences,occurrences,next_run_at,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recurring_tasks(id,title,detail,priority,enabled,start_at,end_at,all_day,item_color,list_bg_color,recurrence,run_time,run_weekday,run_month,run_day,recur_end_mode,recur_until,max_occurrences,occurrences,next_run_at,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			item.ID, item.Title, item.Detail, item.Priority, boolToInt(item.Enabled), item.StartAt.UTC().Format(time.RFC3339), formatTimePtr(item.EndAt), boolToInt(item.AllDay),
-			item.ItemColor, item.ListBgColor, string(item.Recurrence), string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
+			item.ItemColor, item.ListBgColor, string(item.Recurrence), item.RunTime, item.RunWeekday, item.RunMonth, item.RunDay, string(item.RecurEnd), formatTimePtr(item.RecurUntil), item.MaxOccurrences, item.Occurrences,
 			formatTimePtr(item.NextRunAt), created, updated,
 		); err != nil {
 			return err

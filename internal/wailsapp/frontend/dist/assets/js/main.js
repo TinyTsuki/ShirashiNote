@@ -843,12 +843,12 @@ function holidayDimensionSelector() {
     const next = `<button class="holiday-date-step" data-holiday-date-step="1" type="button" title="${t("calendar.next", "下一个")}">${icon("chevronRight", 15)}</button>`;
     let control = "";
     if (unit === "year") {
-        control = `<label class="holiday-year-input"><input id="holidayYearInput" type="number" min="1900" max="2100" value="${year}" aria-label="${t("calendar.year", "年份")}"/><span>${t("calendar.year_suffix", "年")}</span></label>`;
+        control = `<label class="holiday-period-field holiday-period-year"><input id="holidayYearInput" type="number" min="1900" max="2100" value="${year}" aria-label="${t("calendar.year", "年份")}"/><span>${t("calendar.year_suffix", "年")}</span></label>`;
     } else if (unit === "month") {
-        control = `<label class="holiday-year-input"><input id="holidayMonthYear" type="number" min="1900" max="2100" value="${year}" aria-label="${t("calendar.year", "年份")}"/><span>${t("calendar.year_suffix", "年")}</span></label><select id="holidayMonthInput" aria-label="${t("holiday.month", "月份")}">${Array.from({length: 12}, (_, index) => `<option value="${index + 1}" ${month === index + 1 ? "selected" : ""}>${index + 1}${t("holiday.month_unit", "月")}</option>`).join("")}</select>`;
+        control = `<label class="holiday-period-field holiday-period-year"><input id="holidayMonthYear" type="number" min="1900" max="2100" value="${year}" aria-label="${t("calendar.year", "年份")}"/><span>${t("calendar.year_suffix", "年")}</span></label><span class="holiday-period-field holiday-period-month"><select id="holidayMonthInput" aria-label="${t("holiday.month", "月份")}">${Array.from({length: 12}, (_, index) => `<option value="${index + 1}" ${month === index + 1 ? "selected" : ""}>${index + 1}${t("holiday.month_unit", "月")}</option>`).join("")}</select></span>`;
     } else {
         const id = `holiday${unit === "week" ? "Week" : "Day"}Date`;
-        control = `<span class="schedule-control holiday-anchor-control"><input id="${id}" type="hidden" data-holiday-anchor-date data-schedule-kind="date" data-empty-label="${t("calendar.select_date", "选择日期")}" value="${escapeAttr(state.holidayDate)}"/><button class="schedule-picker-trigger" data-solar-target="${id}" type="button"><span data-schedule-display></span><span class="schedule-picker-icon">${icon("calendar", 13)}</span></button></span>`;
+        control = `<span class="schedule-control holiday-anchor-control holiday-period-field"><input id="${id}" type="hidden" data-holiday-anchor-date data-schedule-kind="date" data-empty-label="${t("calendar.select_date", "选择日期")}" value="${escapeAttr(state.holidayDate)}"/><button class="schedule-picker-trigger" data-solar-target="${id}" type="button"><span data-schedule-display></span><span class="schedule-picker-icon">${icon("calendar", 13)}</span></button></span>`;
     }
     return `<div class="holiday-dimension-picker" data-holiday-dimension="${unit}">${previous}<div class="holiday-dimension-control">${control}</div>${next}</div>`;
 }

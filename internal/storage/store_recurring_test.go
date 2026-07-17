@@ -79,6 +79,46 @@ func TestGenerateDueRecurringCreatesTaggedTodoOnce(t *testing.T) {
 	}
 }
 
+func TestRecurringPointPersistsSeparatelyFromDateRange(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(filepath.Join(t.TempDir(), "recurring-point.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	start := time.Date(2026, 7, 17, 14, 0, 0, 0, time.Local)
+	id, err := store.InsertRecurringTask(ctx, model.RecurringTask{
+		Title: "周报", Enabled: true, StartAt: start, Recurrence: model.RecurWeekly,
+		RunTime: "08:30", RunWeekday: 1, RunMonth: 7, RunDay: 17, RecurEnd: model.RecurEndNever,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.GetRecurringTask(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RunTime != "08:30" || got.RunWeekday != 1 || got.RunMonth != 7 || got.RunDay != 17 {
+		t.Fatalf("recurring point = %#v", got)
+	}
+	if !got.StartAt.Equal(start) {
+		t.Fatalf("StartAt = %v, want independent range start %v", got.StartAt, start)
+	}
+	firstRun := model.FirstRecurringRun(got)
+	if generated, err := store.GenerateDueRecurringTasks(ctx, firstRun); err != nil || generated != 1 {
+		t.Fatalf("GenerateDueRecurringTasks = %d, %v; want 1, nil", generated, err)
+	}
+	todos, err := store.ListTodos(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 1 || todos[0].DueAt == nil || !todos[0].DueAt.Equal(start) {
+		t.Fatalf("generated task range start = %#v, want %v", todos, start)
+	}
+}
+
 func TestGenerateDueRecurringDisablesCountLimitedTemplate(t *testing.T) {
 	ctx := context.Background()
 	store, err := Open(filepath.Join(t.TempDir(), "recurring-count.db"))

@@ -43,6 +43,26 @@ CREATE TABLE todo_reminders (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE recurring_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 1,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  start_at TEXT NOT NULL,
+  end_at TEXT,
+  all_day INTEGER NOT NULL DEFAULT 0,
+  item_color TEXT NOT NULL DEFAULT '',
+  list_bg_color TEXT NOT NULL DEFAULT '',
+  recurrence TEXT NOT NULL,
+  recur_end_mode TEXT NOT NULL DEFAULT 'never',
+  recur_until TEXT,
+  max_occurrences INTEGER NOT NULL DEFAULT 0,
+  occurrences INTEGER NOT NULL DEFAULT 0,
+  next_run_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 INSERT INTO todos(id, title, due_at, created_at, updated_at)
 VALUES(1, 'legacy', '2026-07-16T09:00:00Z', '2026-07-15T09:00:00Z', '2026-07-15T09:00:00Z');
 INSERT INTO todo_reminders(id, todo_id, kind, offset_mins, desktop, dialog, next_at, created_at, updated_at)
@@ -66,8 +86,8 @@ VALUES(3, 1, 'before_start', 15, 1, 0, '2026-07-16T08:45:00Z', '2026-07-15T09:00
 	if err := store.db.QueryRow(`SELECT v FROM settings WHERE k='schema_version'`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != "12" {
-		t.Fatalf("schema_version = %q, want 12", version)
+	if version != "13" {
+		t.Fatalf("schema_version = %q, want 13", version)
 	}
 	var enabled int
 	var firedAt sql.NullString
@@ -76,6 +96,15 @@ VALUES(3, 1, 'before_start', 15, 1, 0, '2026-07-16T08:45:00Z', '2026-07-15T09:00
 	}
 	if enabled != 1 || firedAt.Valid {
 		t.Fatalf("migrated state = enabled:%d fired_at:%v", enabled, firedAt)
+	}
+	for _, column := range []string{"run_time", "run_weekday", "run_month", "run_day"} {
+		var count int
+		if err := store.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('recurring_tasks') WHERE name=?`, column).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 {
+			t.Fatalf("recurring column %q count = %d, want 1", column, count)
+		}
 	}
 }
 

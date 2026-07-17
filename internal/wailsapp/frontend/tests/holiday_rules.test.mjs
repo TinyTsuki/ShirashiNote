@@ -56,3 +56,14 @@ test("copies reminder year scope into every batch setting", () => {
     assert.equal(settings[0].YearStart, 2028);
     assert.notEqual(settings[0].Years, settings[1].Years);
 });
+
+test("holiday settings include the JSON field names consumed by the Wails binding", () => {
+    const [setting] = buildHolidaySettings(["solar_term:立秋"], true, [
+        {OffsetDays: -1, TimeOfDay: "09:30", Notify: true, CreateTodo: false, Enabled: true},
+    ]);
+    assert.equal(setting.event_key, "solar_term:立秋");
+    assert.equal(setting.enabled, true);
+    assert.equal(setting.year_mode, "all");
+    assert.equal(setting.rules[0].offset_days, -1);
+    assert.equal(setting.rules[0].time_of_day, "09:30");
+});

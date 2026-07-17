@@ -3822,6 +3822,95 @@ html.sticky-root body,
     box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.recurring-point-card {
+    background: color-mix(in srgb, var(--accent) 3%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+    border-radius: 12px;
+    display: grid;
+    gap: 11px;
+    padding: 12px 14px;
+}
+
+.recurring-point-head {
+    align-items: center;
+    color: var(--accent);
+    display: flex;
+    gap: 8px;
+}
+
+.recurring-point-head strong,
+.recurring-point-head small {
+    display: block;
+}
+
+.recurring-point-head small {
+    color: var(--muted);
+    font-size: calc(9px * var(--content-font-scale, 1));
+    font-weight: 500;
+    margin-top: 2px;
+}
+
+.recurring-point-grid {
+    display: grid;
+    gap: 9px;
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+
+.recurring-point-field {
+    color: var(--muted);
+    display: grid;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    font-weight: 700;
+    gap: 5px;
+    min-width: 0;
+}
+
+.recurring-point-field > input,
+.recurring-point-field .custom-select-control,
+.recurring-number-unit {
+    background: var(--input, var(--panel));
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--input-text, var(--text));
+    height: 36px;
+    min-height: 36px;
+    width: 100%;
+}
+
+.recurring-point-field > input {
+    outline: 0;
+    padding: 6px 9px;
+}
+
+.recurring-point-field > input:focus,
+.recurring-number-unit:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.recurring-number-unit {
+    align-items: center;
+    display: flex;
+    overflow: hidden;
+}
+
+.recurring-number-unit input {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+    outline: 0;
+    padding: 6px 4px 6px 9px;
+}
+
+.recurring-number-unit b {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    padding-right: 9px;
+}
+
 .form-error {
     background: color-mix(in srgb, var(--urgent) 10%, var(--panel));
     border: 1px solid color-mix(in srgb, var(--urgent) 34%, var(--line));
@@ -7397,24 +7486,24 @@ input::-webkit-calendar-picker-indicator {
     gap: 5px;
 }
 
-.holiday-year-input {
+.holiday-period-field {
     align-items: center;
     background: var(--card, var(--bg));
     border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
     border-radius: 7px;
     color: var(--muted);
     display: inline-flex;
-    height: 28px;
+    height: 30px;
     overflow: hidden;
     padding-right: 7px;
 }
 
-.holiday-year-input:focus-within {
+.holiday-period-field:focus-within {
     border-color: var(--accent);
     box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
-.holiday-year-input input {
+.holiday-period-year input {
     background: transparent;
     border: 0;
     color: var(--text);
@@ -7430,13 +7519,26 @@ input::-webkit-calendar-picker-indicator {
     min-width: 82px;
 }
 
+.holiday-period-month {
+    min-width: 84px;
+    overflow: visible;
+    padding: 0;
+}
+
+.holiday-period-month > .custom-select,
+.holiday-period-month .custom-select-control {
+    height: 100%;
+    min-height: 100%;
+    width: 100%;
+}
+
 .holiday-anchor-control {
     min-width: 132px;
 }
 
 .holiday-anchor-control .schedule-picker-trigger {
-    height: 28px;
-    min-height: 28px;
+    height: 100%;
+    min-height: 100%;
 }
 
 .holiday-year-scope {

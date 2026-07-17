@@ -158,7 +158,20 @@ type TodoInput struct {
 	ReminderOffsetMins int
 	ReminderDesktop    bool
 	ReminderDialog     bool
-	ReminderRules      []model.ReminderRule `json:"reminder_rules"`
+	ReminderRules      []ReminderRuleInput `json:"reminder_rules"`
+}
+
+// ReminderRuleInput 避免 Wails 在绑定阶段直接把空字符串解析为 time.Time。
+type ReminderRuleInput struct {
+	ID         int64
+	TodoID     int64 `json:"todo_id"`
+	Kind       model.ReminderKind
+	OffsetMins int `json:"offset_mins"`
+	Desktop    bool
+	Dialog     bool
+	Enabled    bool
+	FiredAt    string `json:"fired_at"`
+	NextAt     string `json:"next_at"`
 }
 
 // AppState 是主界面初始化时一次性拉取的聚合状态：待办、循环模板、设置、文案与浮窗标记。
@@ -1894,6 +1907,10 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 	if parentID < 0 {
 		parentID = 0
 	}
+	reminderRules, err := reminderRulesFromInput(in.ReminderRules, true)
+	if err != nil {
+		return model.Todo{}, err
+	}
 	td := model.Todo{
 		ID:                 in.ID,
 		ParentID:           parentID,
@@ -1911,7 +1928,7 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 		ReminderOffsetMins: in.ReminderOffsetMins,
 		ReminderDesktop:    in.ReminderDesktop,
 		ReminderDialog:     in.ReminderDialog,
-		ReminderRules:      in.ReminderRules,
+		ReminderRules:      reminderRules,
 	}
 	if td.Priority < 0 {
 		td.Priority = 0
@@ -1963,6 +1980,25 @@ func todoFromInput(in TodoInput) (model.Todo, error) {
 		}
 	}
 	return td, nil
+}
+
+func reminderRulesFromInput(inputs []ReminderRuleInput, preserveFired bool) ([]model.ReminderRule, error) {
+	rules := make([]model.ReminderRule, 0, len(inputs))
+	for _, input := range inputs {
+		rule := model.ReminderRule{
+			ID: input.ID, TodoID: input.TodoID, Kind: input.Kind, OffsetMins: input.OffsetMins,
+			Desktop: input.Desktop, Dialog: input.Dialog, Enabled: input.Enabled,
+		}
+		if preserveFired && !rule.Enabled && strings.TrimSpace(input.FiredAt) != "" {
+			firedAt, err := parseBrowserTime(input.FiredAt)
+			if err != nil {
+				return nil, err
+			}
+			rule.FiredAt = firedAt
+		}
+		rules = append(rules, rule)
+	}
+	return rules, nil
 }
 
 func normalizeAllDayBounds(td *model.Todo) {

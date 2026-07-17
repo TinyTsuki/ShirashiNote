@@ -10,9 +10,9 @@ func TestRecurringTaskFromInputNormalizesReminderTemplate(t *testing.T) {
 	item, err := recurringTaskFromInput(RecurringTaskInput{
 		Title: "每日回顾", Enabled: true, StartAt: "2026-07-16T09:00",
 		Recurrence: "daily", RecurEnd: "never",
-		ReminderRules: []model.ReminderRule{{
+		ReminderRules: []ReminderRuleInput{{
 			ID: 8, TodoID: 9, Kind: model.ReminderBeforeStart, OffsetMins: -15,
-			Desktop: true, Enabled: true,
+			Desktop: true, Enabled: true, FiredAt: "",
 		}},
 	})
 	if err != nil {
@@ -31,7 +31,7 @@ func TestRecurringTaskFromInputRequiresEndForEndReminder(t *testing.T) {
 	_, err := recurringTaskFromInput(RecurringTaskInput{
 		Title: "每日回顾", Enabled: true, StartAt: "2026-07-16T09:00",
 		Recurrence: "daily", RecurEnd: "never",
-		ReminderRules: []model.ReminderRule{{
+		ReminderRules: []ReminderRuleInput{{
 			Kind: model.ReminderBeforeEnd, OffsetMins: 15, Desktop: true, Enabled: true,
 		}},
 	})
