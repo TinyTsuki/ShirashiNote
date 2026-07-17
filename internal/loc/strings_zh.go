@@ -558,6 +558,8 @@ var stringsZH = map[string]string{
 	"pagination.total":             "共 {n} 项",
 	"pagination.show_single_page":  "显示分页",
 	"pagination.hide_single_page":  "隐藏分页",
+	"pagination.per_page":          "每页",
+	"pagination.items":             "项",
 	"todo.list_menu_title":         "列表显示",
 	"todo.expand_all_cards":        "展开全部子项与内容",
 	"todo.collapse_all_cards":      "折叠全部子项与内容",

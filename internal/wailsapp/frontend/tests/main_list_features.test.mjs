@@ -4,16 +4,19 @@ import test from "node:test";
 
 const dist = new URL("../dist/", import.meta.url);
 
-test("main todo and recurring lists render themed pagination while full-data stats remain outside paging", async () => {
+test("main todo and recurring lists render configurable themed pagination without a decorative svg", async () => {
     const [main, css] = await Promise.all([
         readFile(new URL("assets/js/main.js", dist), "utf8"),
         readFile(new URL("assets/css/app.css", dist), "utf8"),
     ]);
-    assert.match(main, /paginate\(rows, currentListPage\(\), TODO_PAGE_SIZE\)/);
-    assert.match(main, /paginate\(state\.recurringTasks, currentListPage\(\), RECURRING_PAGE_SIZE\)/);
+    assert.match(main, /paginate\(rows, currentListPage\(\), state\.pageSizes\.todo\)/);
+    assert.match(main, /paginate\(state\.recurringTasks, currentListPage\(\), state\.pageSizes\.recurring\)/);
     assert.match(main, /class="cute-pagination"/);
+    assert.match(main, /data-page-size=/);
+    assert.doesNotMatch(main, /pagination-sprout/);
     assert.doesNotMatch(main, /if \(!page \|\| page\.totalPages <= 1\) return ""/);
     assert.match(css, /\.cute-pagination\s*\{/);
+    assert.match(css, /\.pagination-size-control\s*\{/);
     assert.match(main, /state\.todos\.filter[\s\S]*main\.productivity_summary/);
 });
 

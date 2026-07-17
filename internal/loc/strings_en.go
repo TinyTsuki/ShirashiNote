@@ -560,6 +560,8 @@ var stringsEN = map[string]string{
 	"pagination.total":             "{n} items",
 	"pagination.show_single_page":  "Show pagination",
 	"pagination.hide_single_page":  "Hide pagination",
+	"pagination.per_page":          "Per page",
+	"pagination.items":             "items",
 	"todo.list_menu_title":         "List display",
 	"todo.expand_all_cards":        "Expand all subtasks and details",
 	"todo.collapse_all_cards":      "Collapse all subtasks and details",

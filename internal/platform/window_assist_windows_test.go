@@ -93,6 +93,71 @@ func TestEdgePeekRegionCoversEntireVisualCapsule(t *testing.T) {
 	}
 }
 
+func TestClipEdgePeekRegionToOwningScreenAtAdjacentMonitorSeam(t *testing.T) {
+	tests := []struct {
+		name   string
+		edge   string
+		region NativeWindowRect
+		window NativeWindowRect
+		screen NativeWindowRect
+		want   NativeWindowRect
+	}{
+		{
+			name:   "screen B left edge hides spill on screen A",
+			edge:   "left",
+			region: NativeWindowRect{Left: 349, Top: 123, Right: 389, Bottom: 177},
+			window: NativeWindowRect{Left: 1555, Top: 0, Right: 1955, Bottom: 300},
+			screen: NativeWindowRect{Left: 1920, Top: 0, Right: 3840, Bottom: 1080},
+			want:   NativeWindowRect{Left: 365, Top: 123, Right: 389, Bottom: 177},
+		},
+		{
+			name:   "negative screen A right edge hides spill on screen B",
+			edge:   "right",
+			region: NativeWindowRect{Left: 12, Top: 123, Right: 52, Bottom: 177},
+			window: NativeWindowRect{Left: -36, Top: 0, Right: 364, Bottom: 300},
+			screen: NativeWindowRect{Left: -1920, Top: 0, Right: 0, Bottom: 1080},
+			want:   NativeWindowRect{Left: 12, Top: 123, Right: 36, Bottom: 177},
+		},
+		{
+			name:   "lower screen top edge hides spill on upper screen",
+			edge:   "top",
+			region: NativeWindowRect{Left: 173, Top: 249, Right: 227, Bottom: 289},
+			window: NativeWindowRect{Left: 0, Top: 816, Right: 400, Bottom: 1116},
+			screen: NativeWindowRect{Left: 0, Top: 1080, Right: 1920, Bottom: 2160},
+			want:   NativeWindowRect{Left: 173, Top: 264, Right: 227, Bottom: 289},
+		},
+		{
+			name:   "upper screen bottom edge hides spill on lower screen",
+			edge:   "bottom",
+			region: NativeWindowRect{Left: 173, Top: 12, Right: 227, Bottom: 52},
+			window: NativeWindowRect{Left: 0, Top: 1044, Right: 400, Bottom: 1344},
+			screen: NativeWindowRect{Left: 0, Top: 0, Right: 1920, Bottom: 1080},
+			want:   NativeWindowRect{Left: 173, Top: 12, Right: 227, Bottom: 36},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			probe, valid := edgePeekMonitorProbe(test.region, test.window, test.edge)
+			if !valid || probe.Left < test.screen.Left || probe.Left >= test.screen.Right || probe.Top < test.screen.Top || probe.Top >= test.screen.Bottom {
+				t.Fatalf("monitor probe = %+v, %v, want point inside %+v", probe, valid, test.screen)
+			}
+			got, ok := clipEdgePeekRegionToScreen(test.region, test.window, test.screen)
+			if !ok || got != test.want {
+				t.Fatalf("clipped edge peek region = %+v, %v, want %+v, true", got, ok, test.want)
+			}
+		})
+	}
+}
+
+func TestEdgePeekRegionScalesAtMixedDPI(t *testing.T) {
+	insets := windowplace.Insets{Left: 18, Top: 18, Right: 18, Bottom: 18}
+	got, ok := edgePeekRegionRect(600, 450, "left", insets, 144)
+	want := NativeWindowRect{Left: 523, Top: 184, Right: 583, Bottom: 265}
+	if !ok || got != want {
+		t.Fatalf("150%% edge peek region = %+v, %v, want %+v, true", got, ok, want)
+	}
+}
+
 func TestCursorAtWorkTopPullsVisibleSurfaceToBoundary(t *testing.T) {
 	work := windowplace.Rect{X: 0, Y: 40, Width: 1600, Height: 900}
 	surface := windowplace.Rect{X: 120, Y: 47, Width: 360, Height: 280}

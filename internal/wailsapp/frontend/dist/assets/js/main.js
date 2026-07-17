@@ -54,7 +54,7 @@ import {installWebErrorReporting} from "./weblog.js";
 import {syncAccessibilityFromSettings} from "./accessibility.mjs";
 import {dismissQuoteForToday, isQuoteDismissedToday, quoteForDate} from "./daily_quote.mjs";
 import {bindSchedulePickers} from "./schedule_picker.mjs";
-import {pageTokens, paginate} from "./pagination.mjs";
+import {normalizePageSize, pageSizeOptions, pageTokens, paginate} from "./pagination.mjs";
 import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./card_expansion.mjs";
 
 window.__shirashiBootStarted = true;
@@ -64,9 +64,8 @@ bindMarkdownImagePreview(document);
 
 const MAIN_EXPANSION_SCOPE = "main";
 const SINGLE_PAGE_PAGINATION_KEY = "shirashi.todo-single-page-pagination.v1";
+const PAGINATION_PAGE_SIZE_KEY = "shirashi.pagination-page-size.v1";
 const rememberedCardExpansion = readCardExpansion(MAIN_EXPANSION_SCOPE);
-const TODO_PAGE_SIZE = 12;
-const RECURRING_PAGE_SIZE = 9;
 
 const state = {
     todos: [],
@@ -80,6 +79,7 @@ const state = {
     expandedParents: rememberedCardExpansion.subtasks,
     expandedDetails: rememberedCardExpansion.details,
     showSinglePagePagination: readSinglePagePaginationPreference(),
+    pageSizes: readPaginationPageSizes(),
     pages: {all: 1, today: 1, upcoming: 1, done: 1, recurring: 1},
     calendar: null,
     calendarYear: new Date().getFullYear(),
@@ -420,7 +420,7 @@ function listView() {
     if (!rows.length) {
         return `<div class="empty-state">${mascotIcon(48)}<strong>${t("main.empty.title", "这一栏空空如也哦~")}</strong><span>${t("main.empty.hint", "点击 “记下一笔” 添加今天需要完成的白芷笺吧！")}</span></div>`;
     }
-    const page = paginate(rows, currentListPage(), TODO_PAGE_SIZE);
+    const page = paginate(rows, currentListPage(), state.pageSizes.todo);
     state.pages[state.active] = page.page;
     return `<div class="paged-list"><div class="todo-list masonry-list">${page.items.map((todo) => todoGroup(todo)).join("")}</div>${cutePagination(page, state.showSinglePagePagination)}</div>`;
 }
@@ -438,6 +438,26 @@ function writeSinglePagePaginationPreference(visible, storage = globalThis.local
         storage?.setItem?.(SINGLE_PAGE_PAGINATION_KEY, visible ? "visible" : "hidden");
     } catch {
         // 当前窗口仍保留内存设置。
+    }
+}
+
+function readPaginationPageSizes(storage = globalThis.localStorage) {
+    try {
+        const stored = JSON.parse(storage?.getItem?.(PAGINATION_PAGE_SIZE_KEY) || "{}");
+        return {
+            todo: normalizePageSize("todo", stored.todo),
+            recurring: normalizePageSize("recurring", stored.recurring),
+        };
+    } catch {
+        return {todo: normalizePageSize("todo"), recurring: normalizePageSize("recurring")};
+    }
+}
+
+function writePaginationPageSizes(storage = globalThis.localStorage) {
+    try {
+        storage?.setItem?.(PAGINATION_PAGE_SIZE_KEY, JSON.stringify(state.pageSizes));
+    } catch {
+        // 当前窗口仍保留本轮选择。
     }
 }
 
@@ -1117,7 +1137,14 @@ function currentListPage() {
     return Math.max(1, Number(state.pages[state.active]) || 1);
 }
 
-function cutePagination(page, showSinglePage = true) {
+function paginationPageSizeControl(scope, current) {
+    const label = t("pagination.per_page", "每页");
+    const itemLabel = t("pagination.items", "项");
+    const options = pageSizeOptions(scope).map((size) => `<option value="${size}" ${size === current ? "selected" : ""}>${size} ${itemLabel}</option>`).join("");
+    return `<label class="pagination-size-control"><span>${label}</span><select data-page-size="${scope}" aria-label="${label}">${options}</select></label>`;
+}
+
+function cutePagination(page, showSinglePage = true, scope = "todo") {
     if (!page) return "";
     if (page.totalPages <= 1 && !showSinglePage) return "";
     const buttons = pageTokens(page.page, page.totalPages).map((token) => {
@@ -1126,9 +1153,10 @@ function cutePagination(page, showSinglePage = true) {
     }).join("");
     return `<nav class="cute-pagination" aria-label="${t("pagination.label", "列表分页")}">
       <button class="pagination-step" data-list-page="${page.page - 1}" type="button" ${page.page <= 1 ? "disabled" : ""} title="${t("pagination.previous", "上一页")}">${icon("chevronLeft", 13)}</button>
-      <span class="pagination-sprout" aria-hidden="true">${mascotIcon(18)}</span>${buttons}
+      ${buttons}
       <button class="pagination-step" data-list-page="${page.page + 1}" type="button" ${page.page >= page.totalPages ? "disabled" : ""} title="${t("pagination.next", "下一页")}">${icon("chevronRight", 13)}</button>
       <span class="pagination-total">${t("pagination.total", "共 {n} 项").replace("{n}", String(page.total))}</span>
+      ${paginationPageSizeControl(scope, page.pageSize)}
     </nav>`;
 }
 
@@ -1136,9 +1164,9 @@ function recurringView() {
     if (!state.recurringTasks.length) {
         return `<section class="panel recurring-panel"><div class="empty-state recurring-empty">${icon("clock", 42)}<strong>${t("recurring.empty", "还没有循环任务")}</strong><span>${t("recurring.empty_hint", "设置循环点后，白芷笺会自动创建普通待办。")}</span></div></section>`;
     }
-    const page = paginate(state.recurringTasks, currentListPage(), RECURRING_PAGE_SIZE);
+    const page = paginate(state.recurringTasks, currentListPage(), state.pageSizes.recurring);
     state.pages.recurring = page.page;
-    return `<section class="panel recurring-panel"><div class="recurring-grid">${page.items.map(recurringCard).join("")}</div>${cutePagination(page)}</section>`;
+    return `<section class="panel recurring-panel"><div class="recurring-grid">${page.items.map(recurringCard).join("")}</div>${cutePagination(page, true, "recurring")}</section>`;
 }
 
 function recurringCard(item) {
@@ -1318,6 +1346,16 @@ function bindEvents() {
     document.querySelectorAll("[data-list-page]").forEach((button) => button.addEventListener("click", () => {
         if (button.disabled) return;
         state.pages[state.active] = Math.max(1, Number(button.dataset.listPage) || 1);
+        render();
+    }));
+    document.querySelectorAll("[data-page-size]").forEach((select) => select.addEventListener("change", () => {
+        const scope = select.dataset.pageSize === "recurring" ? "recurring" : "todo";
+        const next = normalizePageSize(scope, select.value);
+        if (state.pageSizes[scope] === next) return;
+        state.pageSizes[scope] = next;
+        if (scope === "recurring") state.pages.recurring = 1;
+        else ["all", "today", "upcoming", "done"].forEach((key) => { state.pages[key] = 1; });
+        writePaginationPageSizes();
         render();
     }));
     document.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", handleAction));
@@ -1809,7 +1847,7 @@ function openTodoListContextMenuFromEvent(event) {
     const menu = document.createElement("div");
     menu.className = "todo-context-menu todo-list-context-menu";
     menu.setAttribute("role", "menu");
-    const page = paginate(filteredRootTodos(), currentListPage(), TODO_PAGE_SIZE);
+    const page = paginate(filteredRootTodos(), currentListPage(), state.pageSizes.todo);
     const paginationAction = page.total > 0 && page.totalPages <= 1
         ? `<button data-list-context-action="${state.showSinglePagePagination ? "hide-single-page-pagination" : "show-single-page-pagination"}" type="button"><span class="todo-context-icon">${icon("layout", 15)}</span>${state.showSinglePagePagination ? t("pagination.hide_single_page", "隐藏分页") : t("pagination.show_single_page", "显示分页")}</button>`
         : "";
@@ -2035,7 +2073,7 @@ function focusTodoById(id, retry = true) {
     if (root?.ID) {
         state.expandedParents.add(Number(root.ID));
         const rootIndex = filteredRootTodos().findIndex((item) => Number(item.ID ?? item.id) === Number(root.ID));
-        if (rootIndex >= 0) state.pages.all = Math.floor(rootIndex / TODO_PAGE_SIZE) + 1;
+        if (rootIndex >= 0) state.pages.all = Math.floor(rootIndex / state.pageSizes.todo) + 1;
         persistCardExpansion();
     }
     render();
@@ -2061,7 +2099,7 @@ function focusRecurringById(id, retry = true) {
     }
     state.active = "recurring";
     const recurringIndex = state.recurringTasks.findIndex((item) => Number(item.ID ?? item.id) === Number(id));
-    if (recurringIndex >= 0) state.pages.recurring = Math.floor(recurringIndex / RECURRING_PAGE_SIZE) + 1;
+    if (recurringIndex >= 0) state.pages.recurring = Math.floor(recurringIndex / state.pageSizes.recurring) + 1;
     render();
     requestAnimationFrame(() => {
         const target = document.querySelector(`[data-recurring-id="${id}"]`);

@@ -7792,10 +7792,28 @@ input::-webkit-calendar-picker-indicator {
     white-space: nowrap;
 }
 
-.pagination-sprout {
+.pagination-size-control {
     align-items: center;
+    color: var(--muted);
     display: inline-flex;
-    margin: 0 2px 0 1px;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    gap: 5px;
+    margin-left: 3px;
+    white-space: nowrap;
+}
+
+.pagination-size-control > select,
+.pagination-size-control .custom-select {
+    min-width: 72px;
+    width: auto;
+}
+
+.pagination-size-control .custom-select-control {
+    background: color-mix(in srgb, var(--input, var(--panel)) 92%, var(--accent) 8%);
+    border-radius: 999px;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    min-height: 28px;
+    padding: 4px 9px;
 }
 
 .holiday-detail-modal,
@@ -8000,8 +8018,12 @@ input::-webkit-calendar-picker-indicator {
     }
 
     .pagination-total {
-        flex-basis: 100%;
+        margin-left: 3px;
         text-align: center;
+    }
+
+    .pagination-size-control {
+        margin-left: 0;
     }
 
     .holiday-detail-grid,

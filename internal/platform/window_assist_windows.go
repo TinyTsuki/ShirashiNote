@@ -522,6 +522,42 @@ func edgePeekRegionRect(width, height int32, edge string, physicalInsets windowp
 	return out, true
 }
 
+func clipEdgePeekRegionToScreen(region, windowRect, screenRect NativeWindowRect) (NativeWindowRect, bool) {
+	absolute := NativeWindowRect{
+		Left: windowRect.Left + region.Left, Top: windowRect.Top + region.Top,
+		Right: windowRect.Left + region.Right, Bottom: windowRect.Top + region.Bottom,
+	}
+	absolute.Left = max(absolute.Left, screenRect.Left)
+	absolute.Top = max(absolute.Top, screenRect.Top)
+	absolute.Right = min(absolute.Right, screenRect.Right)
+	absolute.Bottom = min(absolute.Bottom, screenRect.Bottom)
+	if absolute.Right <= absolute.Left || absolute.Bottom <= absolute.Top {
+		return NativeWindowRect{}, false
+	}
+	return NativeWindowRect{
+		Left: absolute.Left - windowRect.Left, Top: absolute.Top - windowRect.Top,
+		Right: absolute.Right - windowRect.Left, Bottom: absolute.Bottom - windowRect.Top,
+	}, true
+}
+
+func edgePeekMonitorProbe(region, windowRect NativeWindowRect, edge string) (NativeWindowRect, bool) {
+	x := windowRect.Left + (region.Left+region.Right)/2
+	y := windowRect.Top + (region.Top+region.Bottom)/2
+	switch edge {
+	case "left":
+		x = windowRect.Left + region.Right - 1
+	case "right":
+		x = windowRect.Left + region.Left
+	case "top":
+		y = windowRect.Top + region.Bottom - 1
+	case "bottom":
+		y = windowRect.Top + region.Top
+	default:
+		return NativeWindowRect{}, false
+	}
+	return NativeWindowRect{Left: x, Top: y, Right: x + 1, Bottom: y + 1}, true
+}
+
 // ApplyEdgePeekRegion 只保留贴边标签附近的原生命中与绘制区域。
 func ApplyEdgePeekRegion(hwnd uintptr, edge string, insets windowplace.Insets) {
 	hwnd = RootWindowHandle(hwnd)
@@ -546,6 +582,21 @@ func ApplyEdgePeekRegion(hwnd uintptr, edge string, insets windowplace.Insets) {
 	if !ok {
 		ClearWindowRegion(hwnd)
 		return
+	}
+	windowRect := NativeWindowRect{Left: rect.Left, Top: rect.Top, Right: rect.Right, Bottom: rect.Bottom}
+	if probe, valid := edgePeekMonitorProbe(region, windowRect, edge); valid {
+		if monitor, _, _ := procMonitorFromRectAssist.Call(uintptr(unsafe.Pointer(&probe)), monitorDefaultToNearest); monitor != 0 {
+			info := monitorInfoAssist{Size: uint32(unsafe.Sizeof(monitorInfoAssist{}))}
+			if found, _, _ := procGetMonitorInfoAssist.Call(monitor, uintptr(unsafe.Pointer(&info))); found != 0 {
+				screenRect := NativeWindowRect{Left: info.Monitor.Left, Top: info.Monitor.Top, Right: info.Monitor.Right, Bottom: info.Monitor.Bottom}
+				if clipped, visible := clipEdgePeekRegionToScreen(region, windowRect, screenRect); visible {
+					region = clipped
+				} else {
+					ClearWindowRegion(hwnd)
+					return
+				}
+			}
+		}
 	}
 	// GDI 圆角区域没有抗锯齿；只裁出紧凑透明矩形，让 WebView 内的 SVG/CSS 绘制平滑胶囊。
 	hrgn, _, _ := procCreateRectRgn.Call(uintptr(region.Left), uintptr(region.Top), uintptr(region.Right), uintptr(region.Bottom))

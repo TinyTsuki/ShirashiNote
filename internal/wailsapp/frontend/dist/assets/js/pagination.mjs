@@ -1,3 +1,18 @@
+const PAGE_SIZE_OPTIONS = {
+    todo: [6, 12, 24, 48],
+    recurring: [6, 9, 18, 36],
+};
+
+export function pageSizeOptions(scope = "todo") {
+    return [...(PAGE_SIZE_OPTIONS[scope] || PAGE_SIZE_OPTIONS.todo)];
+}
+
+export function normalizePageSize(scope, value) {
+    const options = pageSizeOptions(scope);
+    const size = Math.floor(Number(value));
+    return options.includes(size) ? size : options[1];
+}
+
 export function paginate(items, page = 1, pageSize = 12) {
     const source = Array.isArray(items) ? items : [];
     const size = Math.max(1, Math.floor(Number(pageSize)) || 12);
