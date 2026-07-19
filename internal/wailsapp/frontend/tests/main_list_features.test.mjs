@@ -25,6 +25,11 @@ test("main todo and recurring lists render configurable themed pagination withou
     assert.match(main, /const pagination = cutePagination\(page, state\.showSinglePagePagination\)/);
     assert.match(main, /class="paged-list \$\{pagination \? "has-pagination" : ""\}"/);
     assert.match(
+        main,
+        /function recurringView\(\)[\s\S]*?const pagination = cutePagination\(page, state\.showSinglePagePagination, "recurring"\)[\s\S]*?class="panel recurring-panel paged-list \$\{pagination \? "has-pagination" : ""\}"/,
+        "recurring pagination must share the persisted visibility preference and fixed bottom layout",
+    );
+    assert.match(
         css,
         /\.paged-list\.has-pagination\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\)\s+max-content;/,
         "visible pagination must occupy a fixed bottom track without reserving one when hidden",
@@ -64,6 +69,11 @@ test("main and dock expose list-area expand and collapse all menus", async () =>
     assert.match(main, /querySelector\("\.content"\)[\s\S]*?openTodoListContextMenuFromEvent/);
     assert.match(main, /showSinglePagePagination/);
     assert.match(main, /hide-single-page-pagination|show-single-page-pagination/);
+    assert.match(
+        main,
+        /openTodoListContextMenuFromEvent[\s\S]*?state\.active === "recurring"[\s\S]*?state\.recurringTasks/,
+        "the recurring list must expose the same single-page pagination switch",
+    );
     assert.match(dockMenuHTML, /dockMenuExpandAll/);
     assert.match(dockMenuHTML, /dockMenuCollapseAll/);
     assert.match(dockMenu, /DockMenuExpandAll/);

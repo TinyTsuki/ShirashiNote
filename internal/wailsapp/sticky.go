@@ -196,13 +196,33 @@ func todoStickyBounds(app *application.App, state model.TodoSticky, drop *window
 		point = windowplace.NearPoint(work, size, *drop, windowplace.Point{X: 24, Y: 24})
 	} else if state.Width >= stickyMinWidth && state.Height >= stickyMinHeight {
 		stored := windowplace.Point{X: state.X, Y: state.Y}
-		work, ok := windowplace.ScreenContainingPoint(works, stored)
-		if !ok {
-			work = fallback
-		}
-		point = windowplace.Clamp(work, size, stored)
+		point = restoreTodoStickyPoint(works, fallback, size, stored)
 	}
 	return application.Rect{X: point.X, Y: point.Y, Width: width, Height: height}
+}
+
+func restoreTodoStickyPoint(works []windowplace.Rect, fallback windowplace.Rect, size windowplace.Size, stored windowplace.Point) windowplace.Point {
+	work := fallback
+	storedRect := windowplace.Rect{X: stored.X, Y: stored.Y, Width: size.Width, Height: size.Height}
+	bestArea := 0
+	for _, candidate := range works {
+		left := max(storedRect.X, candidate.X)
+		top := max(storedRect.Y, candidate.Y)
+		right := min(storedRect.X+storedRect.Width, candidate.X+candidate.Width)
+		bottom := min(storedRect.Y+storedRect.Height, candidate.Y+candidate.Height)
+		area := max(0, right-left) * max(0, bottom-top)
+		if area > bestArea {
+			bestArea = area
+			work = candidate
+		}
+	}
+	if bestArea == 0 {
+		return windowplace.Clamp(work, size, stored)
+	}
+	if bestArea*2 >= storedRect.Width*storedRect.Height {
+		return stored
+	}
+	return windowplace.Clamp(work, size, stored)
 }
 
 func screenWorkAreaAtPoint(app *application.App, point windowplace.Point) (windowplace.Rect, bool) {

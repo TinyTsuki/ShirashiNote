@@ -1167,7 +1167,8 @@ function recurringView() {
     }
     const page = paginate(state.recurringTasks, currentListPage(), state.pageSizes.recurring);
     state.pages.recurring = page.page;
-    return `<section class="panel recurring-panel"><div class="recurring-grid">${page.items.map(recurringCard).join("")}</div>${cutePagination(page, true, "recurring")}</section>`;
+    const pagination = cutePagination(page, state.showSinglePagePagination, "recurring");
+    return `<section class="panel recurring-panel paged-list ${pagination ? "has-pagination" : ""}"><div class="recurring-grid">${page.items.map(recurringCard).join("")}</div>${pagination}</section>`;
 }
 
 function recurringCard(item) {
@@ -1840,7 +1841,9 @@ async function openHolidayDetail(key) {
 }
 
 function openTodoListContextMenuFromEvent(event) {
-    if (!["all", "today", "upcoming", "done"].includes(state.active)) return;
+    const todoList = ["all", "today", "upcoming", "done"].includes(state.active);
+    const recurringList = state.active === "recurring";
+    if (!todoList && !recurringList) return;
     if (event.target.closest(".todo-card,.todo-sub-row,button,a,input,select,textarea")) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1848,14 +1851,18 @@ function openTodoListContextMenuFromEvent(event) {
     const menu = document.createElement("div");
     menu.className = "todo-context-menu todo-list-context-menu";
     menu.setAttribute("role", "menu");
-    const page = paginate(filteredRootTodos(), currentListPage(), state.pageSizes.todo);
+    const page = recurringList
+        ? paginate(state.recurringTasks, currentListPage(), state.pageSizes.recurring)
+        : paginate(filteredRootTodos(), currentListPage(), state.pageSizes.todo);
     const paginationAction = page.total > 0 && page.totalPages <= 1
         ? `<button data-list-context-action="${state.showSinglePagePagination ? "hide-single-page-pagination" : "show-single-page-pagination"}" type="button"><span class="todo-context-icon">${icon("layout", 15)}</span>${state.showSinglePagePagination ? t("pagination.hide_single_page", "隐藏分页") : t("pagination.show_single_page", "显示分页")}</button>`
         : "";
+    const expansionActions = todoList ? `
+      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部内容")}</button>
+      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部内容")}</button>` : "";
     menu.innerHTML = `
       <div class="todo-context-title">${t("todo.list_menu_title", "列表显示")}</div>
-      <button data-list-context-action="expand-all-cards" type="button"><span class="todo-context-icon">${icon("unfold", 15)}</span>${t("todo.expand_all_cards", "展开全部内容")}</button>
-      <button data-list-context-action="collapse-all-cards" type="button"><span class="todo-context-icon">${icon("fold", 15)}</span>${t("todo.collapse_all_cards", "折叠全部内容")}</button>
+      ${expansionActions}
       ${paginationAction}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8))}px`;
