@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"vanilla.xin/shirashi/internal/paths"
 )
 
@@ -103,6 +105,30 @@ func (a *App) OpenImagePreview(source, alt string) error {
 	query := url.Values{"src": []string{source}, "alt": []string{strings.TrimSpace(alt)}}
 	openSingletonWindow("image-preview", "图片预览", "/image-preview.html?"+query.Encode(), 900, 680)
 	return nil
+}
+
+// ToggleImagePreviewFullscreen 切换图片预览的原生全屏状态。
+func (a *App) ToggleImagePreviewFullscreen() bool {
+	win, ok := application.Get().Window.GetByName("image-preview")
+	if !ok {
+		return false
+	}
+	win.SetIgnoreMouseEvents(false)
+	if win.IsFullscreen() {
+		win.UnFullscreen()
+		applySimulatedWindowFrame(win, true)
+		return false
+	}
+	win.Fullscreen()
+	return true
+}
+
+// IsImagePreviewFullscreen 返回图片预览当前是否处于原生全屏。
+func (a *App) IsImagePreviewFullscreen() bool {
+	if win, ok := application.Get().Window.GetByName("image-preview"); ok {
+		return win.IsFullscreen()
+	}
+	return false
 }
 
 func validImagePreviewSource(source string) bool {

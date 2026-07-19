@@ -6,11 +6,15 @@ import {installWebErrorReporting} from "./weblog.js";
 const params = new URLSearchParams(location.search);
 const source = params.get("src") || "";
 const alt = params.get("alt") || "图片预览";
+const PREVIEW_MODE_KEY = "shirashi.image-preview-mode.v1";
 let scale = 1;
 let rotation = 0;
 let offsetX = 0;
 let offsetY = 0;
 let dragging = null;
+let previewMode = localStorage.getItem(PREVIEW_MODE_KEY) === "light" ? "light" : "dark";
+let fullscreen = false;
+let fullscreenSyncTimer = 0;
 
 installWebErrorReporting("image-preview");
 installFirstClickBridge("image-preview");
@@ -20,7 +24,11 @@ document.querySelector("#imagePreviewApp").innerHTML = `
   <section class="window image-preview-window window-capture-target" data-window-capture-target>
     <header class="titlebar">
       <div class="titlebar-left">${icon("image", 16)}<div class="titlebar-title">${escapeHtml(alt || "图片预览")}</div></div>
-      <div class="titlebar-actions window-controls"><button class="control-btn close" data-action="close" type="button" title="关闭">${icon("close", 12)}</button></div>
+      <div class="titlebar-actions window-controls">
+        <button class="control-btn" data-action="preview-mode" type="button"></button>
+        <button class="control-btn" data-action="fullscreen" type="button"></button>
+        <button class="control-btn close" data-action="close" type="button" title="关闭">${icon("close", 12)}</button>
+      </div>
     </header>
     <div class="image-preview-stage" data-image-stage>
       <img class="image-preview-media" data-image-media src="${escapeAttr(source)}" alt="${escapeAttr(alt)}" draggable="false"/>
@@ -41,6 +49,30 @@ document.querySelector("#imagePreviewApp").innerHTML = `
 
 const stage = document.querySelector("[data-image-stage]");
 const media = document.querySelector("[data-image-media]");
+
+function setPreviewMode(mode) {
+    previewMode = mode === "light" ? "light" : "dark";
+    localStorage.setItem(PREVIEW_MODE_KEY, previewMode);
+    document.documentElement.dataset.imagePreviewMode = previewMode;
+    const button = document.querySelector('[data-action="preview-mode"]');
+    if (button) {
+        const nextDark = previewMode === "light";
+        button.innerHTML = icon(nextDark ? "moon" : "sun", 13);
+        button.title = nextDark ? "切换为暗色背景" : "切换为亮色背景";
+        button.setAttribute("aria-label", button.title);
+    }
+}
+
+function syncFullscreen(value) {
+    fullscreen = Boolean(value);
+    document.documentElement.classList.toggle("image-preview-fullscreen", fullscreen);
+    const button = document.querySelector('[data-action="fullscreen"]');
+    if (button) {
+        button.innerHTML = icon(fullscreen ? "fullscreenExit" : "maximize", 13);
+        button.title = fullscreen ? "退出全屏" : "全屏预览";
+        button.setAttribute("aria-label", button.title);
+    }
+}
 
 function updateTransform() {
     media.style.transform = `translate(${offsetX}px, ${offsetY}px) rotate(${rotation}deg) scale(${scale})`;
@@ -94,15 +126,36 @@ stage.addEventListener("pointerup", (event) => {
 
 document.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
     const action = button.dataset.action;
-    if (action === "close") return call("HideAuxWindow", "image-preview");
+    if (action === "close") {
+        syncFullscreen(false);
+        return call("HideAuxWindow", "image-preview");
+    }
+    if (action === "fullscreen") return syncFullscreen(await call("ToggleImagePreviewFullscreen"));
+    if (action === "preview-mode") return setPreviewMode(previewMode === "light" ? "dark" : "light");
     if (action === "zoom-in") zoom(1.2);
     if (action === "zoom-out") zoom(1 / 1.2);
     if (action === "fit") fitImage();
     if (action === "actual") { scale = 1; offsetX = offsetY = 0; updateTransform(); }
     if (action === "rotate") { rotation = (rotation + 90) % 360; fitImage(); }
 }));
-window.addEventListener("resize", fitImage);
+stage.addEventListener("dblclick", () => call("ToggleImagePreviewFullscreen").then(syncFullscreen).catch(() => {}));
+window.addEventListener("resize", () => {
+    fitImage();
+    window.clearTimeout(fullscreenSyncTimer);
+    fullscreenSyncTimer = window.setTimeout(() => {
+        call("IsImagePreviewFullscreen").then(syncFullscreen).catch(() => {});
+    }, 80);
+});
+window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        if (fullscreen) call("ToggleImagePreviewFullscreen").then(syncFullscreen).catch(() => {});
+        else call("HideAuxWindow", "image-preview");
+    }
+    if (event.key.toLowerCase() === "f") call("ToggleImagePreviewFullscreen").then(syncFullscreen).catch(() => {});
+});
 bindWindowResizeHandles(document, "image-preview");
+setPreviewMode(previewMode);
+call("IsImagePreviewFullscreen").then(syncFullscreen).catch(() => syncFullscreen(false));
 
 function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[character]));

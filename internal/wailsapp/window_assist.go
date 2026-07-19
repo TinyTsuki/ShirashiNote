@@ -480,6 +480,7 @@ func (a *App) tryHideEdgeWindow(name string, generation uint64) {
 	edge := state.edge
 	insets := state.insets
 	hidden := hiddenEdgeBounds(full, state.work, edge, platform.ExpandWindowSurfaceInsets(hwnd, insets))
+	platform.ClearAttachedWindowRelations(hwnd)
 	state.hidden = true
 	state.adjusting = true
 	state.expected = hidden

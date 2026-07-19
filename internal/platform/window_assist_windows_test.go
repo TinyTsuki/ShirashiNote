@@ -324,6 +324,9 @@ func TestWindowAttachmentRegistryCleansDestroyedLinkOnly(t *testing.T) {
 	if got := registry.descendants(3); len(got) != 1 || got[0] != 4 {
 		t.Fatalf("surviving subtree = %v, want [4]", got)
 	}
+	if got := registry.descendants(2); len(got) != 0 {
+		t.Fatalf("removed window still has attachment relations: %v", got)
+	}
 }
 
 func TestAttachmentTargetRequiresSelectedAdjacentAppSurface(t *testing.T) {

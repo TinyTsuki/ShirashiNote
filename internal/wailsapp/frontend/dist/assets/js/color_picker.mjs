@@ -12,11 +12,30 @@ function defaultStorage() {
 
 export function normalizeHexColor(value, fallback = "#EC407A") {
     const text = String(value || "").trim();
-    if (/^#[0-9a-f]{6}$/i.test(text)) return text.toUpperCase();
-    if (/^#[0-9a-f]{3}$/i.test(text)) {
+    if (/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(text)) return text.toUpperCase();
+    if (/^#[0-9a-f]{3}(?:[0-9a-f])?$/i.test(text)) {
         return `#${text.slice(1).split("").map((part) => part + part).join("")}`.toUpperCase();
     }
-    return fallback.toUpperCase();
+    const safeFallback = String(fallback || "").trim();
+    return /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(safeFallback) ? safeFallback.toUpperCase() : "#EC407A";
+}
+
+export function opaqueHexColor(value) {
+    return normalizeHexColor(value).slice(0, 7);
+}
+
+export function colorAlphaPercent(value) {
+    const color = normalizeHexColor(value);
+    if (color.length !== 9) return 100;
+    return Math.round(parseInt(color.slice(7, 9), 16) * 100 / 255);
+}
+
+export function withColorAlpha(value, percent) {
+    const rgb = opaqueHexColor(value);
+    const normalized = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+    if (normalized >= 100) return rgb;
+    const alpha = Math.round(normalized * 255 / 100).toString(16).padStart(2, "0").toUpperCase();
+    return `${rgb}${alpha}`;
 }
 
 export function normalizeCustomColors(values, presets = []) {
@@ -25,7 +44,7 @@ export function normalizeCustomColors(values, presets = []) {
     const colors = [];
     for (const value of Array.isArray(values) ? values : []) {
         const text = String(value || "").trim();
-        if (!/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(text)) continue;
+        if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text)) continue;
         const color = normalizeHexColor(text);
         if (presetSet.has(color) || seen.has(color)) continue;
         seen.add(color);
@@ -67,7 +86,8 @@ export function colorPickerMarkup({value, colors, translate, customColors}) {
       <div class="color-picker-custom-panel" data-color-custom-panel hidden>
         <span class="color-picker-custom-preview" style="--color:${current}" aria-hidden="true"></span>
         <span class="color-picker-value">${current}</span>
-        <label class="color-picker-native">${icon("palette", 15)}<span>${translate("editor.color_open_custom", "打开调色盘")}</span><input data-color-native type="color" value="${current}"/></label>
+        <label class="color-picker-native">${icon("palette", 15)}<span>${translate("editor.color_open_custom", "打开调色盘")}</span><input data-color-native type="color" value="${opaqueHexColor(current)}"/></label>
+        <label class="color-picker-alpha"><span>${translate("editor.color_alpha", "不透明度")}</span><input data-color-alpha type="range" min="0" max="100" step="1" value="${colorAlphaPercent(current)}"/><output data-color-alpha-value>${colorAlphaPercent(current)}%</output></label>
         <button class="color-picker-confirm" data-color-custom-confirm type="button">${icon("check", 14)}<span>${translate("dialog.confirm", "确定")}</span></button>
       </div>
     </div>`;
@@ -79,6 +99,7 @@ export function bindColorPicker(root, {onChange, translate = (_key, fallback) =>
     const palette = picker.querySelector("[data-color-picker-palette]");
     const customPanel = picker.querySelector("[data-color-custom-panel]");
     const nativeInput = picker.querySelector("[data-color-native]");
+    const alphaInput = picker.querySelector("[data-color-alpha]");
     const confirmButton = picker.querySelector("[data-color-custom-confirm]");
     const presets = Array.from(palette.querySelectorAll("[data-color-preset]"), (button) => button.dataset.colorPreset);
     const storage = defaultStorage();
@@ -90,7 +111,10 @@ export function bindColorPicker(root, {onChange, translate = (_key, fallback) =>
         const label = picker.querySelector(".color-picker-value");
         if (label) label.textContent = pendingColor;
         picker.querySelector(".color-picker-custom-preview")?.style.setProperty("--color", pendingColor);
-        if (nativeInput) nativeInput.value = pendingColor;
+        if (nativeInput) nativeInput.value = opaqueHexColor(pendingColor);
+        if (alphaInput) alphaInput.value = String(colorAlphaPercent(pendingColor));
+        const alphaValue = picker.querySelector("[data-color-alpha-value]");
+        if (alphaValue) alphaValue.textContent = `${colorAlphaPercent(pendingColor)}%`;
     };
     const setCustomOpen = (open) => {
         customPanel.hidden = !open;
@@ -128,7 +152,8 @@ export function bindColorPicker(root, {onChange, translate = (_key, fallback) =>
         onChange?.(color);
     };
 
-    nativeInput?.addEventListener("input", () => updateCustomPreview(nativeInput.value));
+    nativeInput?.addEventListener("input", () => updateCustomPreview(withColorAlpha(nativeInput.value, colorAlphaPercent(pendingColor))));
+    alphaInput?.addEventListener("input", () => updateCustomPreview(withColorAlpha(pendingColor, alphaInput.value)));
     confirmButton?.addEventListener("click", () => {
         const color = normalizeHexColor(pendingColor);
         if (!presets.includes(color)) {

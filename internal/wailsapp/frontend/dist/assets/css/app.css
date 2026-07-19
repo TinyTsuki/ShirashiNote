@@ -2009,12 +2009,50 @@ section.window-capture-target {
     padding: 4px !important;
 }
 
-.image-preview-window { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.image-preview-window {
+    --preview-stage: #14161a;
+    --preview-toolbar: #1d2026;
+    --preview-control: #292d35;
+    --preview-text: #f4f4f5;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-height: none;
+    max-width: none;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+html[data-image-preview-mode="light"] .image-preview-window {
+    --preview-stage: #f1f3f5;
+    --preview-toolbar: #ffffff;
+    --preview-control: #f4f4f5;
+    --preview-text: #3f3f46;
+}
+
+html[data-image-preview-mode="dark"] .image-preview-window {
+    --preview-stage: #14161a;
+    --preview-toolbar: #1d2026;
+    --preview-control: #292d35;
+    --preview-text: #f4f4f5;
+}
+
+.image-preview-window .titlebar {
+    background: var(--preview-toolbar);
+    color: var(--preview-text);
+}
+
+.image-preview-window .titlebar-title,
+.image-preview-window .control-btn {
+    color: var(--preview-text);
+}
+
 .image-preview-stage {
     align-items: center;
     background:
         radial-gradient(circle at 16% 18%, color-mix(in srgb, var(--accent) 9%, transparent) 0 52px, transparent 53px),
-        color-mix(in srgb, var(--input) 82%, var(--panel));
+        var(--preview-stage);
     cursor: grab;
     display: flex;
     flex: 1;
@@ -2031,7 +2069,7 @@ section.window-capture-target {
 .image-preview-loading { color: var(--muted); position: absolute; }
 .image-preview-toolbar {
     align-items: center;
-    background: var(--panel);
+    background: var(--preview-toolbar);
     border-top: 1px solid var(--card-border);
     display: flex;
     justify-content: space-between;
@@ -2041,10 +2079,10 @@ section.window-capture-target {
 .image-preview-tools { display: flex; gap: 6px; }
 .image-preview-tools button {
     align-items: center;
-    background: var(--surface-soft);
+    background: var(--preview-control);
     border: 1px solid transparent;
     border-radius: 999px;
-    color: var(--text);
+    color: var(--preview-text);
     display: inline-flex;
     height: 32px;
     justify-content: center;
@@ -2052,7 +2090,23 @@ section.window-capture-target {
     padding: 0 11px;
 }
 .image-preview-tools button:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
-.image-preview-scale { color: var(--muted); font-variant-numeric: tabular-nums; }
+.image-preview-scale { color: color-mix(in srgb, var(--preview-text) 68%, transparent); font-variant-numeric: tabular-nums; }
+
+html.image-preview-fullscreen .standalone-page {
+    padding: 0;
+}
+
+html.image-preview-fullscreen section.image-preview-window.window-capture-target {
+    --window-capture-inset: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+}
+
+html.image-preview-fullscreen .image-preview-window .resize-edge {
+    display: none;
+}
 
 .recurring-effective-card {
     background: color-mix(in srgb, var(--panel) 92%, var(--accent-soft));
@@ -4773,7 +4827,9 @@ input.reminder-enabled:checked + .reminder-switch-track > span {
 }
 
 .color-dot {
-    background: var(--color);
+    background:
+        linear-gradient(var(--color), var(--color)),
+        conic-gradient(#e4e4e7 25%, #fff 0 50%, #e4e4e7 0 75%, #fff 0) 0 0 / 10px 10px;
     border: 2px solid transparent;
     border-radius: 999px;
     height: 30px;
@@ -4869,7 +4925,9 @@ input.reminder-enabled:checked + .reminder-switch-track > span {
 }
 
 .color-picker-custom-preview {
-    background: var(--color);
+    background:
+        linear-gradient(var(--color), var(--color)),
+        conic-gradient(#e4e4e7 25%, #fff 0 50%, #e4e4e7 0 75%, #fff 0) 0 0 / 9px 9px;
     border: 2px solid var(--card, #fff);
     border-radius: 50%;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color) 34%, var(--line));
@@ -4882,6 +4940,29 @@ input.reminder-enabled:checked + .reminder-switch-track > span {
     font-size: calc(11px * var(--content-font-scale, 1));
     font-weight: 800;
     letter-spacing: 0.03em;
+}
+
+.color-picker-alpha {
+    align-items: center;
+    color: var(--muted);
+    display: grid;
+    font-size: calc(10px * var(--content-font-scale, 1));
+    gap: 8px;
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(80px, 1fr) 38px;
+}
+
+.color-picker-alpha input[type="range"] {
+    accent-color: var(--accent);
+    min-height: 22px;
+    padding: 0;
+    width: 100%;
+}
+
+.color-picker-alpha output {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 
 .color-picker-native {
@@ -6177,10 +6258,49 @@ html.reminder-root body.reminder-window-page {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.custom-theme-colors input[type="color"] {
+.custom-theme-color {
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--card-border, var(--line)));
+    border-radius: 10px;
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    min-width: 0;
+    padding: 9px;
+}
+
+.custom-theme-color legend {
+    color: var(--muted);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    padding: 0 3px;
+}
+
+.custom-theme-color > input[type="color"] {
     cursor: pointer;
+    min-height: 38px;
     padding: 4px;
     width: 100%;
+}
+
+.custom-theme-alpha {
+    align-items: center;
+    display: grid !important;
+    gap: 6px;
+    grid-template-columns: auto minmax(52px, 1fr) 34px;
+}
+
+.custom-theme-alpha input[type="range"] {
+    accent-color: var(--accent);
+    min-height: 22px;
+    padding: 0;
+    width: 100%;
+}
+
+.custom-theme-alpha output {
+    color: var(--text);
+    font-size: calc(10px * var(--content-font-scale, 1));
+    font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 
 .custom-theme-dark {

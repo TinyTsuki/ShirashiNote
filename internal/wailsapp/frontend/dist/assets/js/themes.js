@@ -1,4 +1,5 @@
 import {applyAccessibility} from "./accessibility.mjs";
+import {normalizeHexColor} from "./color_picker.mjs";
 import {installCustomSelects} from "./custom_select.mjs";
 
 export const DEFAULT_THEME_ID = "sakura";
@@ -83,26 +84,37 @@ function palette(id, name, accent, urgent, chrome, bg, sidebar, text, dark, mute
 }
 
 function colorMix(a, b, t) {
-    const pa = hexRgb(a);
-    const pb = hexRgb(b);
+    const pa = hexRgba(a);
+    const pb = hexRgba(b);
     if (!pa || !pb) return b;
     const mix = (x, y) => Math.round(x + (y - x) * t);
-    return `#${[mix(pa.r, pb.r), mix(pa.g, pb.g), mix(pa.b, pb.b)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    return rgbaHex(mix(pa.r, pb.r), mix(pa.g, pb.g), mix(pa.b, pb.b), mix(pa.a, pb.a));
 }
 
-function hexRgb(hex) {
-    const raw = hex.replace("#", "");
-    if (raw.length !== 6) return null;
+function hexRgba(hex) {
+    const raw = String(hex || "").replace("#", "");
+    if (raw.length !== 6 && raw.length !== 8) return null;
     return {
         r: parseInt(raw.slice(0, 2), 16),
         g: parseInt(raw.slice(2, 4), 16),
         b: parseInt(raw.slice(4, 6), 16),
+        a: raw.length === 8 ? parseInt(raw.slice(6, 8), 16) : 255,
     };
 }
 
+function rgbaHex(r, g, b, a = 255) {
+    const parts = [r, g, b, a].map((value) => Math.max(0, Math.min(255, value)).toString(16).padStart(2, "0").toUpperCase());
+    return `#${parts.slice(0, a >= 255 ? 3 : 4).join("")}`;
+}
+
+function colorWithOpacity(value, opacity) {
+    const parsed = hexRgba(value);
+    if (!parsed) return value;
+    return rgbaHex(parsed.r, parsed.g, parsed.b, Math.round(parsed.a * opacity));
+}
+
 function normalizeHex(value, fallback) {
-    const raw = String(value || "").trim().toUpperCase();
-    return /^#[0-9A-F]{6}$/.test(raw) ? raw : fallback;
+    return normalizeHexColor(value, fallback);
 }
 
 export function normalizeCustomTheme(input = {}) {
@@ -213,7 +225,7 @@ export function applyTheme(theme) {
     root.style.colorScheme = theme.dark ? "dark" : "light";
     const vars = {
         accent: theme.accent,
-        "accent-soft": `${theme.mint || theme.accent}33`,
+        "accent-soft": colorWithOpacity(theme.mint || theme.accent, 0.2),
         mint: theme.mint || theme.accent,
         urgent: theme.urgent,
         chrome: theme.chrome,

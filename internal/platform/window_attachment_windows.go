@@ -133,3 +133,8 @@ func AttachedWindowDescendants(hwnd uintptr) []uintptr {
 func DetachAttachedWindow(hwnd uintptr) {
 	attachedWindows.detach(RootWindowHandle(hwnd))
 }
+
+// ClearAttachedWindowRelations 解除窗口作为跟随者或锚点建立的全部吸附关系。
+func ClearAttachedWindowRelations(hwnd uintptr) {
+	attachedWindows.remove(RootWindowHandle(hwnd))
+}

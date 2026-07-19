@@ -40,3 +40,5 @@ func ApplyEdgePeekRegion(_ uintptr, _ string, _ windowplace.Insets) {}
 func AttachedWindowDescendants(_ uintptr) []uintptr { return nil }
 
 func DetachAttachedWindow(_ uintptr) {}
+
+func ClearAttachedWindowRelations(_ uintptr) {}

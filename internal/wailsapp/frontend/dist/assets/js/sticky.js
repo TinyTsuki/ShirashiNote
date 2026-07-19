@@ -7,7 +7,7 @@ import {
     windowResizeHandlesMarkup,
 } from "./api.js";
 import {icon} from "./icons.js";
-import {edgePeekMarkup, installEdgeAssist} from "./edge_assist.js";
+import {edgePeekMarkup, installEdgeAssist, setEdgePeekTooltip} from "./edge_assist.js";
 import {applyI18n, t} from "./i18n.js";
 import {bindMarkdownImagePreview, renderMarkdownBlock, renderMarkdownInline} from "./markdown.mjs";
 import {applyStoredTheme, watchThemeChanges} from "./themes.js";
@@ -71,6 +71,7 @@ function render() {
         ${windowResizeHandlesMarkup()}
         ${edgePeekMarkup()}
       </section>`;
+    setEdgePeekTooltip(content.title);
     document.querySelectorAll("[data-sticky-action]").forEach((button) => {
         button.addEventListener("click", handleAction);
     });

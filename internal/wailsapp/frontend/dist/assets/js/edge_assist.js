@@ -4,6 +4,7 @@ import {t} from "./i18n.js";
 let assistedWindowName = "";
 let installed = false;
 let revealMode = "click";
+let peekTooltip = "";
 const EDGE_PEEK_LONG_PRESS_MS = 360;
 let peekPress = null;
 let peekDragActive = false;
@@ -11,7 +12,7 @@ let suppressPeekClickUntil = 0;
 let peekDragLoopToken = 0;
 
 export function edgePeekMarkup() {
-    const label = revealLabel();
+    const label = tooltipLabel();
     return `<button class="edge-peek-tab" data-no-activate="true" type="button" aria-label="${label}" title="${label}">
       <span class="edge-peek-mascot" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false">
@@ -27,6 +28,11 @@ export function edgePeekMarkup() {
       </span>
       <span class="edge-peek-sparkle" aria-hidden="true"><svg viewBox="0 0 8 8" focusable="false"><path d="M4 0c.35 2.2 1.8 3.65 4 4-2.2.35-3.65 1.8-4 4C3.65 5.8 2.2 4.35 0 4 2.2 3.65 3.65 2.2 4 0Z"/></svg></span>
     </button>`;
+}
+
+export function setEdgePeekTooltip(value) {
+    peekTooltip = String(value || "").trim();
+    updateEdgePeekLabel();
 }
 
 export function installEdgeAssist(windowName) {
@@ -139,12 +145,7 @@ function applyEdgeState(state) {
     document.documentElement.classList.toggle("edge-peek-active", hidden && Boolean(edge));
     if (hidden && edge) document.documentElement.dataset.edgePeek = edge;
     else delete document.documentElement.dataset.edgePeek;
-    const tab = document.querySelector(".edge-peek-tab");
-    if (tab) {
-        const label = revealLabel();
-        tab.title = label;
-        tab.setAttribute("aria-label", label);
-    }
+    updateEdgePeekLabel();
 }
 
 function refreshEdgeState() {
@@ -160,4 +161,15 @@ function revealLabel() {
     return revealMode === "hover"
         ? t("edge_peek.reveal_hover", "悬停呼出窗口")
         : t("edge_peek.reveal_click", "点击呼出窗口");
+}
+
+function tooltipLabel() {
+    return peekTooltip || revealLabel();
+}
+
+function updateEdgePeekLabel() {
+    const tab = document.querySelector(".edge-peek-tab");
+    if (!tab) return;
+    tab.title = tooltipLabel();
+    tab.setAttribute("aria-label", peekTooltip ? `${peekTooltip} · ${revealLabel()}` : revealLabel());
 }

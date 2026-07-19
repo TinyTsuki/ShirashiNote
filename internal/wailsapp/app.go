@@ -848,6 +848,9 @@ func (a *App) HideAuxWindow(name string) {
 	case "editor", "recurring-editor", "settings", "image-preview":
 		invokeWindowAsync("HideAuxWindow", func() {
 			if win, ok := application.Get().Window.GetByName(name); ok {
+				if name == "image-preview" && win.IsFullscreen() {
+					win.UnFullscreen()
+				}
 				win.Hide()
 			}
 		})

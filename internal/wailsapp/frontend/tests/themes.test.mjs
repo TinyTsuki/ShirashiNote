@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -24,6 +25,31 @@ test("normalizes a custom theme into a complete palette", () => {
     assert.equal(theme.accent, "#3A7D5D");
     assert.equal(theme.bg, "#F4FAF6");
     assert.equal(theme.card.startsWith("#"), true);
+});
+
+test("custom themes preserve alpha channels in core and derived colors", () => {
+    const theme = normalizeCustomTheme({
+        id: "custom-glass",
+        name: "玻璃",
+        accent: "#3a7d5d80",
+        bg: "#f4faf6cc",
+        text: "#183126e6",
+        urgent: "#c65a5a99",
+        dark: false,
+    });
+    assert.equal(theme.accent, "#3A7D5D80");
+    assert.equal(theme.bg, "#F4FAF6CC");
+    assert.equal(theme.text, "#183126E6");
+    assert.equal(theme.urgent, "#C65A5A99");
+    assert.match(theme.sidebar, /^#[0-9A-F]{8}$/);
+});
+
+test("custom theme editor exposes alpha controls for every core color", async () => {
+    const source = await readFile(new URL("../dist/assets/js/main.js", import.meta.url), "utf8");
+    for (const id of ["customThemeAccent", "customThemeBG", "customThemeText", "customThemeUrgent"]) {
+        assert.match(source, new RegExp(`${id}Alpha`));
+    }
+    assert.match(source, /accent: withColorAlpha\(document\.querySelector\("#customThemeAccent"\)[\s\S]*?#customThemeAccentAlpha/);
 });
 
 test("saves, resolves and deletes custom themes", () => {

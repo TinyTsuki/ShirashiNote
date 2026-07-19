@@ -35,7 +35,10 @@ test("settings navigation separates window behavior, appearance, notifications, 
 });
 
 test("dock and sticky windows share the edge-peek controller", async () => {
-    const controller = await readFile(new URL("assets/js/edge_assist.js", distURL), "utf8");
+    const [controller, sticky] = await Promise.all([
+        readFile(new URL("assets/js/edge_assist.js", distURL), "utf8"),
+        readFile(new URL("assets/js/sticky.js", distURL), "utf8"),
+    ]);
     assert.match(controller, /bindWindowSurface\(assistedWindowName\)/);
     assert.match(controller, /window\.addEventListener\("shirashi-edge-peek"/);
     assert.match(controller, /call\("WindowAssistState", assistedWindowName\)/);
@@ -45,6 +48,8 @@ test("dock and sticky windows share the edge-peek controller", async () => {
     assert.match(controller, /addEventListener\("shirashi-settings-change", refreshEdgeState\)/);
     assert.match(controller, /class="edge-peek-mascot"/);
     assert.match(controller, /class="edge-peek-eye"/);
+    assert.match(controller, /export function setEdgePeekTooltip/);
+    assert.match(sticky, /setEdgePeekTooltip\(content\.title\)/);
     assert.match(controller, /BeginEdgePeekDrag/);
     assert.match(controller, /MoveEdgePeekDrag/);
     assert.match(controller, /EndEdgePeekDrag/);
@@ -67,6 +72,33 @@ test("dock and sticky windows share the edge-peek controller", async () => {
         assert.match(source, /edgePeekMarkup/);
         assert.match(source, /installEdgeAssist/);
     }
+});
+
+test("image preview supports fullscreen and independent light or dark viewing", async () => {
+    const [frontend, backend, css] = await Promise.all([
+        readFile(new URL("../dist/assets/js/image_preview.js", import.meta.url), "utf8"),
+        readFile(new URL("../../images.go", import.meta.url), "utf8"),
+        readFile(new URL("../dist/assets/css/app.css", import.meta.url), "utf8"),
+    ]);
+    assert.match(frontend, /data-action="fullscreen"/);
+    assert.match(frontend, /ToggleImagePreviewFullscreen/);
+    assert.match(frontend, /data-action="preview-mode"/);
+    assert.match(frontend, /dataImagePreviewMode|imagePreviewMode/);
+    assert.match(backend, /func \(a \*App\) ToggleImagePreviewFullscreen\(\) bool/);
+    assert.match(css, /data-image-preview-mode="light"/);
+    assert.match(css, /data-image-preview-mode="dark"/);
+    assert.match(css, /image-preview-fullscreen/);
+});
+
+test("entering capsule mode clears all application window attachments", async () => {
+    const [backend, platform, stub] = await Promise.all([
+        readFile(new URL("../../window_assist.go", import.meta.url), "utf8"),
+        readFile(new URL("../../../platform/window_attachment_windows.go", import.meta.url), "utf8"),
+        readFile(new URL("../../../platform/window_assist_stub.go", import.meta.url), "utf8"),
+    ]);
+    assert.match(backend, /ClearAttachedWindowRelations\(hwnd\)[\s\S]*?state\.hidden = true/);
+    assert.match(platform, /func ClearAttachedWindowRelations\(hwnd uintptr\)/);
+    assert.match(stub, /func ClearAttachedWindowRelations\(_ uintptr\)/);
 });
 
 test("reopening a sticky clears stale capsule state before showing it", async () => {

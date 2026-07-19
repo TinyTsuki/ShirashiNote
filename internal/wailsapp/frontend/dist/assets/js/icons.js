@@ -25,6 +25,7 @@ const paths = {
     layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/>',
     list: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
     maximize: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="M9 21H3v-6"/><path d="m3 21 7-7"/>',
+    fullscreenExit: '<path d="M9 3v6H3"/><path d="m3 9 6-6"/><path d="M15 21v-6h6"/><path d="m21 15-6 6"/>',
     minimize: '<path d="M5 12h14"/>',
     minus: '<path d="M5 12h14"/>',
     more: '<circle cx="5" cy="12" r="1.45" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.45" fill="currentColor" stroke="none"/>',

@@ -56,6 +56,7 @@ import {dismissQuoteForToday, isQuoteDismissedToday, quoteForDate} from "./daily
 import {bindSchedulePickers} from "./schedule_picker.mjs";
 import {normalizePageSize, pageSizeOptions, pageTokens, paginate} from "./pagination.mjs";
 import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./card_expansion.mjs";
+import {colorAlphaPercent, normalizeHexColor, opaqueHexColor, withColorAlpha} from "./color_picker.mjs";
 
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
@@ -802,16 +803,21 @@ function customThemeDialog() {
     if (!state.customThemeEditor) return "";
     const base = state.customThemeEditor.id ? state.customThemeEditor : currentTheme();
     const value = (key, fallback) => escapeAttr(state.customThemeEditor[key] ?? base?.[key] ?? fallback);
+    const colorControl = (id, key, label, fallback) => {
+        const color = normalizeHexColor(state.customThemeEditor[key] ?? base?.[key] ?? fallback, fallback);
+        const alpha = colorAlphaPercent(color);
+        return `<fieldset class="custom-theme-color"><legend>${label}</legend><input id="${id}" type="color" value="${opaqueHexColor(color)}"/><label class="custom-theme-alpha"><span>${t("editor.color_alpha", "不透明度")}</span><input id="${id}Alpha" data-theme-alpha="${id}" type="range" min="0" max="100" step="1" value="${alpha}"/><output data-theme-alpha-value="${id}">${alpha}%</output></label></fieldset>`;
+    };
     return `<div class="modal-layer custom-theme-layer"><section class="editor-modal custom-theme-modal" role="dialog" aria-modal="true">
       <header class="custom-theme-head"><div><strong>${state.customThemeEditor.id ? t("theme.custom_edit", "编辑自定义主题") : t("theme.custom_create", "创建自定义主题")}</strong><span>${t("theme.custom_hint", "选择核心颜色，其余界面层级会自动生成。")}</span></div></header>
       <form class="custom-theme-form" id="customThemeForm">
         <input id="customThemeID" type="hidden" value="${value("id", "")}"/>
         <label class="custom-theme-name"><span>${t("theme.name", "主题名称")}</span><input id="customThemeName" type="text" maxlength="40" value="${value("name", "我的主题")}" autocomplete="off" required/></label>
         <div class="custom-theme-colors">
-          <label><span>${t("theme.accent", "强调色")}</span><input id="customThemeAccent" type="color" value="${value("accent", "#54BAB9")}"/></label>
-          <label><span>${t("theme.background", "背景色")}</span><input id="customThemeBG" type="color" value="${value("bg", "#F7FAF9")}"/></label>
-          <label><span>${t("theme.text", "文字色")}</span><input id="customThemeText" type="color" value="${value("text", "#28433A")}"/></label>
-          <label><span>${t("theme.urgent", "警示色")}</span><input id="customThemeUrgent" type="color" value="${value("urgent", "#C65A5A")}"/></label>
+          ${colorControl("customThemeAccent", "accent", t("theme.accent", "强调色"), "#54BAB9")}
+          ${colorControl("customThemeBG", "bg", t("theme.background", "背景色"), "#F7FAF9")}
+          ${colorControl("customThemeText", "text", t("theme.text", "文字色"), "#28433A")}
+          ${colorControl("customThemeUrgent", "urgent", t("theme.urgent", "警示色"), "#C65A5A")}
         </div>
         <label class="setting-toggle custom-theme-dark"><input id="customThemeDark" type="checkbox" ${Boolean(state.customThemeEditor.dark ?? base?.dark) ? "checked" : ""}/><span><strong>${t("theme.dark_mode", "深色主题")}</strong><small>${t("theme.dark_mode_hint", "为原生控件和滚动条启用深色模式")}</small></span></label>
       </form>
@@ -1299,6 +1305,10 @@ function bindEvents() {
         await call("SetHolidaySubscription", key, !btn.classList.contains("on"));
         await loadHolidays({preserveScroll: true});
     }));
+    document.querySelectorAll("[data-theme-alpha]").forEach((input) => input.addEventListener("input", () => {
+        const output = document.querySelector(`[data-theme-alpha-value="${input.dataset.themeAlpha}"]`);
+        if (output) output.textContent = `${input.value}%`;
+    }));
     document.querySelectorAll("[data-holiday-tab]").forEach((btn) => btn.addEventListener("click", async () => {
         state.holidayTab = btn.dataset.holidayTab;
         state.holidayDetailKey = "";
@@ -1763,10 +1773,10 @@ async function handleAction(event) {
         const saved = saveCustomTheme({
             id: document.querySelector("#customThemeID")?.value || "",
             name: document.querySelector("#customThemeName")?.value || "",
-            accent: document.querySelector("#customThemeAccent")?.value,
-            bg: document.querySelector("#customThemeBG")?.value,
-            text: document.querySelector("#customThemeText")?.value,
-            urgent: document.querySelector("#customThemeUrgent")?.value,
+            accent: withColorAlpha(document.querySelector("#customThemeAccent")?.value, document.querySelector("#customThemeAccentAlpha")?.value),
+            bg: withColorAlpha(document.querySelector("#customThemeBG")?.value, document.querySelector("#customThemeBGAlpha")?.value),
+            text: withColorAlpha(document.querySelector("#customThemeText")?.value, document.querySelector("#customThemeTextAlpha")?.value),
+            urgent: withColorAlpha(document.querySelector("#customThemeUrgent")?.value, document.querySelector("#customThemeUrgentAlpha")?.value),
             dark: Boolean(document.querySelector("#customThemeDark")?.checked),
         });
         state.customThemeEditor = null;
