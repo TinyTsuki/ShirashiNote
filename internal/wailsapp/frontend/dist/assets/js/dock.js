@@ -1,4 +1,4 @@
-import {call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge, refreshStorageRestartBadge} from "./api.js";
+import {bindF5Refresh, call, callWithTimeout, deadlineStatus, fmtDate, installFirstClickBridge, refreshStorageRestartBadge} from "./api.js";
 import {emojiIcon, icon} from "./icons.js";
 import {edgePeekMarkup, installEdgeAssist} from "./edge_assist.js";
 import {applyI18n, t} from "./i18n.js";
@@ -598,6 +598,7 @@ document.addEventListener("keydown", (event) => {
         document.querySelector(".dock-list-context-menu")?.remove();
     }
 });
+bindF5Refresh(() => reloadState());
 
 window.shirashiDockToast = showToast;
 window.shirashiDockSetAllExpanded = setDockAllExpanded;

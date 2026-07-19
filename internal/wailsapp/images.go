@@ -123,6 +123,17 @@ func (a *App) ToggleImagePreviewFullscreen() bool {
 	return true
 }
 
+// ExitImagePreviewFullscreen 供标题栏拖动手势在开始原生拖动前恢复窗口。
+func (a *App) ExitImagePreviewFullscreen() bool {
+	win, ok := application.Get().Window.GetByName("image-preview")
+	if !ok || !win.IsFullscreen() {
+		return false
+	}
+	win.UnFullscreen()
+	applySimulatedWindowFrame(win, true)
+	return false
+}
+
 // IsImagePreviewFullscreen 返回图片预览当前是否处于原生全屏。
 func (a *App) IsImagePreviewFullscreen() bool {
 	if win, ok := application.Get().Window.GetByName("image-preview"); ok {

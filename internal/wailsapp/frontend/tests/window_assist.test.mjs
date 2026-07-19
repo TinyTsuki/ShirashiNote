@@ -83,10 +83,15 @@ test("image preview supports fullscreen and independent light or dark viewing", 
     ]);
     assert.match(frontend, /data-action="fullscreen"/);
     assert.match(frontend, /ToggleImagePreviewFullscreen/);
+    assert.match(frontend, /data-image-title-drag/);
+    assert.match(frontend, /titleDrag\?\.addEventListener\("dblclick"/);
+    assert.match(frontend, /ExitImagePreviewFullscreen/);
+    assert.match(frontend, /beginWindowDrag/);
     assert.match(frontend, /data-action="preview-mode"/);
     assert.match(frontend, /dataImagePreviewMode|imagePreviewMode/);
     assert.match(html, /<html[^>]*class="image-preview-root"/);
     assert.match(backend, /func \(a \*App\) ToggleImagePreviewFullscreen\(\) bool/);
+    assert.match(backend, /func \(a \*App\) ExitImagePreviewFullscreen\(\) bool/);
     assert.match(css, /html\.image-preview-root,[\s\S]*?background:\s*transparent;/);
     assert.match(css, /\.image-preview-page\s*\{[^}]*padding:\s*12px;/s);
     assert.match(css, /\.image-preview-page \.image-preview-window\s*\{[^}]*box-shadow:\s*0 1px 2px[^}]*0 3px 8px/s);
@@ -94,6 +99,20 @@ test("image preview supports fullscreen and independent light or dark viewing", 
     assert.match(css, /data-image-preview-mode="dark"/);
     assert.match(css, /data-image-preview-mode="dark"[^}]*\.image-preview-window\s*\{[^}]*background:\s*var\(--preview-toolbar\)[^}]*border-color:/s);
     assert.match(css, /image-preview-fullscreen/);
+});
+
+test("capsule tooltip uses a dedicated monitor-clamped window instead of browser title", async () => {
+    const [controller, backend, html] = await Promise.all([
+        readFile(new URL("assets/js/edge_assist.js", distURL), "utf8"),
+        readFile(new URL("../../edge_tooltip.go", import.meta.url), "utf8"),
+        readFile(new URL("edge-tooltip.html", distURL), "utf8"),
+    ]);
+    assert.match(controller, /ShowEdgeTooltip", tooltipLabel\(\), Math\.round\(event\.screenX\), Math\.round\(event\.screenY\)/);
+    assert.match(controller, /call\("HideEdgeTooltip"\)/);
+    assert.doesNotMatch(controller, /class="edge-peek-tab"[^>]*title=/);
+    assert.match(backend, /ScreenNearestDipPoint/);
+    assert.match(backend, /clampEdgeTooltipBounds/);
+    assert.match(html, /data-edge-tooltip/);
 });
 
 test("entering capsule mode clears all application window attachments", async () => {

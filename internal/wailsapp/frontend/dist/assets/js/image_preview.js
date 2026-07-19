@@ -1,4 +1,4 @@
-import {bindWindowResizeHandles, call, installFirstClickBridge, windowResizeHandlesMarkup} from "./api.js";
+import {beginWindowDrag, bindWindowResizeHandles, call, installFirstClickBridge, windowResizeHandlesMarkup} from "./api.js";
 import {icon} from "./icons.js";
 import {applyStoredTheme} from "./themes.js";
 import {installWebErrorReporting} from "./weblog.js";
@@ -23,7 +23,7 @@ applyStoredTheme();
 document.querySelector("#imagePreviewApp").innerHTML = `
   <section class="window image-preview-window window-capture-target" data-window-capture-target>
     <header class="titlebar">
-      <div class="titlebar-left">${icon("image", 16)}<div class="titlebar-title">${escapeHtml(alt || "图片预览")}</div></div>
+      <div class="titlebar-left" data-image-title-drag title="双击切换全屏">${icon("image", 16)}<div class="titlebar-title">${escapeHtml(alt || "图片预览")}</div></div>
       <div class="titlebar-actions window-controls">
         <button class="control-btn" data-action="preview-mode" type="button"></button>
         <button class="control-btn" data-action="fullscreen" type="button"></button>
@@ -49,6 +49,7 @@ document.querySelector("#imagePreviewApp").innerHTML = `
 
 const stage = document.querySelector("[data-image-stage]");
 const media = document.querySelector("[data-image-media]");
+const titleDrag = document.querySelector("[data-image-title-drag]");
 
 function setPreviewMode(mode) {
     previewMode = mode === "light" ? "light" : "dark";
@@ -139,6 +140,31 @@ document.querySelectorAll("[data-action]").forEach((button) => button.addEventLi
     if (action === "rotate") { rotation = (rotation + 90) % 360; fitImage(); }
 }));
 stage.addEventListener("dblclick", () => call("ToggleImagePreviewFullscreen").then(syncFullscreen).catch(() => {}));
+let titlePointer = null;
+titleDrag?.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    call("ToggleImagePreviewFullscreen").then(syncFullscreen).catch(() => {});
+});
+titleDrag?.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    titlePointer = {id: event.pointerId, x: event.clientX, y: event.clientY, started: false};
+    titleDrag.setPointerCapture?.(event.pointerId);
+});
+titleDrag?.addEventListener("pointermove", async (event) => {
+    if (!titlePointer || titlePointer.id !== event.pointerId || titlePointer.started) return;
+    if (Math.hypot(event.clientX - titlePointer.x, event.clientY - titlePointer.y) < 4) return;
+    titlePointer.started = true;
+    event.preventDefault();
+    if (fullscreen) syncFullscreen(await call("ExitImagePreviewFullscreen").catch(() => false));
+    await beginWindowDrag().catch(() => {});
+});
+const clearTitlePointer = (event) => {
+    if (titlePointer?.id !== event.pointerId) return;
+    titleDrag?.releasePointerCapture?.(event.pointerId);
+    titlePointer = null;
+};
+titleDrag?.addEventListener("pointerup", clearTitlePointer);
+titleDrag?.addEventListener("pointercancel", clearTitlePointer);
 window.addEventListener("resize", () => {
     fitImage();
     window.clearTimeout(fullscreenSyncTimer);

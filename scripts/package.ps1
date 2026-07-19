@@ -3,6 +3,8 @@ param(
     [string]$Arch = "amd64",
     [ValidateSet("0", "1")]
     [string]$CgoEnabled = "1",
+    [ValidatePattern('^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$')]
+    [string]$Version = "0.1.0",
     [switch]$Clean
 )
 
@@ -14,7 +16,8 @@ $RootDir = Split-Path -Parent $ScriptDir
 $BuildDir = Join-Path $RootDir "build"
 $WindowsBuildDir = Join-Path $BuildDir "windows"
 $BinDir = Join-Path $RootDir "bin"
-$AppName = "Shirashi"
+$BuildDate = Get-Date -Format "yyyyMMdd"
+$ArtifactName = "shirashi_note-$Version-$BuildDate"
 $IconSource = Join-Path $RootDir "internal\assets\icon.png"
 $AppIconPng = Join-Path $BuildDir "appicon.png"
 $IconIco = Join-Path $WindowsBuildDir "icon.ico"
@@ -22,7 +25,7 @@ $Manifest = Join-Path $WindowsBuildDir "wails.exe.manifest"
 $InfoJson = Join-Path $WindowsBuildDir "info.json"
 $SysoPath = Join-Path $RootDir "cmd\\shirashi\\wails_windows_$Arch.syso"
 $LegacyRootSysoPath = Join-Path $RootDir "wails_windows_$Arch.syso"
-$ExePath = Join-Path $BinDir "$AppName.exe"
+$ExePath = Join-Path $BinDir "$ArtifactName.exe"
 $WailsCLI = "github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-alpha.89"
 
 function Invoke-Step {
@@ -54,7 +57,7 @@ try {
 
     if ($Clean) {
         Invoke-Step "Clean old artifacts" {
-            Remove-Item $ExePath -Force -ErrorAction SilentlyContinue
+            Get-ChildItem -LiteralPath $BinDir -Filter "shirashi_note-*.exe" -File -ErrorAction SilentlyContinue | Remove-Item -Force
             Remove-Item $SysoPath -Force -ErrorAction SilentlyContinue
             Remove-Item $LegacyRootSysoPath -Force -ErrorAction SilentlyContinue
             Remove-Item $IconIco -Force -ErrorAction SilentlyContinue
@@ -78,7 +81,8 @@ try {
         $env:GOOS = "windows"
         $env:GOARCH = $Arch
         $env:CGO_ENABLED = $CgoEnabled
-        go build -tags "release,production" -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui" -o $ExePath ./cmd/shirashi
+        $LinkerMetadata = "-X vanilla.xin/shirashi/internal/meta.Version=$Version -X vanilla.xin/shirashi/internal/meta.BuildDate=$BuildDate"
+        go build -tags "release,production" -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $LinkerMetadata" -o $ExePath ./cmd/shirashi
     }
 
     Write-Host ""

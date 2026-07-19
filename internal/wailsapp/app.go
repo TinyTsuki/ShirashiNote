@@ -22,6 +22,7 @@ import (
 	"vanilla.xin/shirashi/internal/calendarx"
 	"vanilla.xin/shirashi/internal/loc"
 	"vanilla.xin/shirashi/internal/logx"
+	"vanilla.xin/shirashi/internal/meta"
 	"vanilla.xin/shirashi/internal/model"
 	"vanilla.xin/shirashi/internal/paths"
 	"vanilla.xin/shirashi/internal/platform"
@@ -90,6 +91,8 @@ type App struct {
 	dockEdgeAutoHide     bool
 	stickyEdgeAutoHide   bool
 	edgeRevealMode       model.EdgeRevealMode
+	edgeTooltipMu        sync.Mutex
+	edgeTooltipTimer     *time.Timer
 
 	confirmMu          sync.Mutex
 	confirmSlots       map[int64]*confirmSlot
@@ -184,6 +187,7 @@ type AppState struct {
 	DockPinned      bool
 	FloatingVisible bool
 	DockFolded      bool
+	Build           meta.BuildInfo
 }
 
 type SettingsViewState struct {
@@ -363,6 +367,12 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 // ServiceShutdown 取消提醒循环上下文并关闭数据库连接。
 func (a *App) ServiceShutdown() error {
 	a.traceLogf("ServiceShutdown", "stage=start")
+	a.edgeTooltipMu.Lock()
+	if a.edgeTooltipTimer != nil {
+		a.edgeTooltipTimer.Stop()
+		a.edgeTooltipTimer = nil
+	}
+	a.edgeTooltipMu.Unlock()
 	a.flushTodoStickyWindows()
 	a.stopWindowAssistTimers()
 	if a.dockGeomFlushCancel != nil {
@@ -412,7 +422,7 @@ func (a *App) State() (AppState, error) {
 	visible := a.floatingVisible
 	folded := a.dockFolded
 	a.mu.Unlock()
-	return AppState{Todos: todos, RecurringTasks: recurringTasks, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned, FloatingVisible: visible, DockFolded: folded}, nil
+	return AppState{Todos: todos, RecurringTasks: recurringTasks, Settings: set, I18N: loc.BundleFor(string(set.UILanguage)), DockPinned: pinned, FloatingVisible: visible, DockFolded: folded, Build: meta.CurrentBuild()}, nil
 }
 
 // LocaleBundle 返回内存中的当前语言包，避免轻量子窗口为文案读取全部待办。

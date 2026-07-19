@@ -71,7 +71,7 @@ func Run() error {
 	})
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "main",
-		Title:                      "Shirashi - " + meta.ArtifactID,
+		Title:                      meta.CurrentBuild().WindowTitle,
 		URL:                        "/",
 		Width:                      920,
 		Height:                     640,
@@ -89,6 +89,7 @@ func Run() error {
 			BackdropType:                      application.None,
 		},
 	})
+	newEdgeTooltipWindow(app)
 	bindSimulatedWindowFrame(mainWindow, true)
 	platform.InstallClickActivateSubclass(platform.RootWindowHandle(uintptr(mainWindow.NativeWindow())))
 	mainWindow.OnWindowEvent(events.Common.WindowDidResize, func(_ *application.WindowEvent) {

@@ -76,8 +76,22 @@ export function callWithTimeout(name, ms, ...args) {
     return withTimeout(call(name, ...args), ms, `${name} timeout`);
 }
 
+export function bindF5Refresh(refresh, target = window) {
+    const handler = (event) => {
+        if (event.key !== "F5" || event.defaultPrevented) return;
+        event.preventDefault();
+        Promise.resolve(refresh?.()).catch(() => {});
+    };
+    target.addEventListener("keydown", handler);
+    return () => target.removeEventListener("keydown", handler);
+}
+
 export function windowAction(name) {
     return loadRuntime().then(({Window}) => Window?.[name]?.());
+}
+
+export function beginWindowDrag() {
+    return loadRuntime().then(() => window._wails?.invoke?.("wails:drag"));
 }
 
 export function windowResizeHandlesMarkup() {

@@ -13,7 +13,7 @@ let peekDragLoopToken = 0;
 
 export function edgePeekMarkup() {
     const label = tooltipLabel();
-    return `<button class="edge-peek-tab" data-no-activate="true" type="button" aria-label="${label}" title="${label}">
+    return `<button class="edge-peek-tab" data-no-activate="true" type="button" aria-label="${label}">
       <span class="edge-peek-mascot" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false">
           <path class="edge-peek-leaf-back" d="M11.8 10.2C9.2 5.7 5.3 4.4 2.9 5.2c.1 4.1 2.8 7 7.3 7.1"/>
@@ -52,10 +52,16 @@ export function installEdgeAssist(windowName) {
         document.addEventListener("pointerup", finishEdgePeekPress, true);
         document.addEventListener("pointercancel", finishEdgePeekPress, true);
         document.addEventListener("pointerover", (event) => {
-            if (revealMode !== "hover" || !assistedWindowName) return;
             const tab = edgePeekTarget(event);
             if (!tab || (event.relatedTarget && tab.contains(event.relatedTarget))) return;
+            call("ShowEdgeTooltip", tooltipLabel(), Math.round(event.screenX), Math.round(event.screenY)).catch(() => {});
+            if (revealMode !== "hover" || !assistedWindowName) return;
             call("RevealEdgeWindow", assistedWindowName).catch(() => {});
+        });
+        document.addEventListener("pointerout", (event) => {
+            const tab = edgePeekTarget(event);
+            if (!tab || (event.relatedTarget && tab.contains(event.relatedTarget))) return;
+            call("HideEdgeTooltip").catch(() => {});
         });
         window.addEventListener("shirashi-settings-change", refreshEdgeState);
     }
@@ -69,6 +75,7 @@ function edgePeekTarget(event) {
 function beginEdgePeekPress(event) {
     const tab = edgePeekTarget(event);
     if (!tab || event.button !== 0 || revealMode !== "click" || !assistedWindowName) return;
+    call("HideEdgeTooltip").catch(() => {});
     clearPeekPress();
     const token = Symbol("edge-peek-press");
     peekPress = {
@@ -144,7 +151,10 @@ function applyEdgeState(state) {
     revealMode = normalizeRevealMode(state?.RevealMode ?? state?.reveal_mode);
     document.documentElement.classList.toggle("edge-peek-active", hidden && Boolean(edge));
     if (hidden && edge) document.documentElement.dataset.edgePeek = edge;
-    else delete document.documentElement.dataset.edgePeek;
+    else {
+        delete document.documentElement.dataset.edgePeek;
+        call("HideEdgeTooltip").catch(() => {});
+    }
     updateEdgePeekLabel();
 }
 
@@ -170,6 +180,6 @@ function tooltipLabel() {
 function updateEdgePeekLabel() {
     const tab = document.querySelector(".edge-peek-tab");
     if (!tab) return;
-    tab.title = tooltipLabel();
+    tab.removeAttribute("title");
     tab.setAttribute("aria-label", peekTooltip ? `${peekTooltip} · ${revealLabel()}` : revealLabel());
 }

@@ -5,6 +5,7 @@ import {
     deadlineStatus,
     fmtDate,
     bindWindowResizeHandles,
+    bindF5Refresh,
     installFirstClickBridge,
     normalizeReminderRules,
     normalizeTodoFields,
@@ -57,6 +58,13 @@ import {bindSchedulePickers} from "./schedule_picker.mjs";
 import {normalizePageSize, pageSizeOptions, pageTokens, paginate} from "./pagination.mjs";
 import {cardExpansionStorageKey, readCardExpansion, writeCardExpansion} from "./card_expansion.mjs";
 import {colorAlphaPercent, normalizeHexColor, opaqueHexColor, withColorAlpha} from "./color_picker.mjs";
+import {
+    SIDEBAR_COLLAPSED_WIDTH,
+    SIDEBAR_MAX_WIDTH,
+    SIDEBAR_MIN_WIDTH,
+    readSidebarLayout,
+    writeSidebarLayout,
+} from "./sidebar_layout.mjs";
 
 window.__shirashiBootStarted = true;
 installWebErrorReporting("main");
@@ -67,6 +75,7 @@ const MAIN_EXPANSION_SCOPE = "main";
 const SINGLE_PAGE_PAGINATION_KEY = "shirashi.todo-single-page-pagination.v1";
 const PAGINATION_PAGE_SIZE_KEY = "shirashi.pagination-page-size.v1";
 const rememberedCardExpansion = readCardExpansion(MAIN_EXPANSION_SCOPE);
+const rememberedSidebarLayout = readSidebarLayout();
 
 const state = {
     todos: [],
@@ -99,6 +108,9 @@ const state = {
     recurringPreview: [],
     recurringPreviewLoading: false,
     mainMaximized: false,
+    build: {},
+    sidebarWidth: rememberedSidebarLayout.width,
+    sidebarCollapsed: rememberedSidebarLayout.collapsed,
 };
 
 const navIcons = {
@@ -140,13 +152,17 @@ function render(options = {}) {
     document.querySelector("#app").innerHTML = `
     <section class="window main-window window-capture-target${state.mainMaximized ? " maximized" : ""}" data-window-capture-target role="main">
       ${titlebar()}
-      <div class="body-grid">
-        <aside class="sidebar">
+      <div class="body-grid ${state.sidebarCollapsed ? "sidebar-collapsed" : ""}" style="--sidebar-width:${state.sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : state.sidebarWidth}px">
+        <aside class="sidebar" aria-label="${t("main.sidebar", "主菜单")}">
+          <div class="sidebar-controls">
+            <button class="sidebar-toggle" data-action="toggle-sidebar" type="button" title="${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}" aria-label="${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}">${icon(state.sidebarCollapsed ? "chevronRight" : "chevronLeft", 14)}</button>
+          </div>
           <div class="sidebar-scroll">
             <nav class="nav">${navTop.map(navButton).join("")}</nav>
             <nav class="nav nav-bottom nav-tools">${navBottom.map(navButton).join("")}</nav>
           </div>
           ${sidebarSticker()}
+          ${state.sidebarCollapsed ? "" : `<div class="sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" title="${t("main.sidebar_resize", "拖动调节菜单宽度")}"></div>`}
         </aside>
         <section class="content">
           <header class="content-head">
@@ -201,10 +217,11 @@ function layoutMainTodoMasonry(snapshot, scrollTop = null) {
 }
 
 function titlebar() {
+    const version = state.build.DisplayVersion ?? state.build.display_version ?? "";
     return `<header class="titlebar">
     <div class="titlebar-left">
       ${mascotIcon(20)}
-      <div class="titlebar-title">${t("main.workbench_title", "白芷笺 ShirashiNote")}</div>
+      <div class="titlebar-title main-product-title">${t("main.workbench_title", "白芷笺·ShirashiNote")}${version ? `<span class="version-tag">${escapeHtml(version)}</span>` : ""}</div>
     </div>
     <div class="titlebar-actions window-controls">
       <button class="titlebar-icon-btn ${state.floatVisible ? "active" : ""}" data-action="open-float" title="${t("main.nav.float", "浮窗模式")}">${icon("float", 16)}</button>
@@ -288,7 +305,8 @@ function pageTitle() {
 function navButton([id, label]) {
     const counts = navCounts();
     const countHtml = counts[id] !== undefined ? `<span class="nav-count">${counts[id]}</span>` : "";
-    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}"><span class="nav-btn-label">${emojiIcon(navIcons[id] || "•", 16)} ${t(`main.nav.${id}`, label)}</span>${countHtml}</button>`;
+    const text = t(`main.nav.${id}`, label);
+    return `<button class="nav-btn ${state.active === id ? "active" : ""}" data-nav="${id}" title="${escapeAttr(text)}" aria-label="${escapeAttr(text)}"><span class="nav-btn-label">${emojiIcon(navIcons[id] || "•", 16)}<span class="nav-btn-text">${text}</span></span>${countHtml}</button>`;
 }
 
 function headActions() {
@@ -1281,6 +1299,7 @@ function settingValue(source, pascalKey, snakeKey, fallback) {
 
 function bindEvents() {
     bindSchedulePickers(document, {t});
+    bindSidebarResize();
     document.querySelectorAll("[data-main-window]").forEach((btn) => {
         btn.addEventListener("click", handleMainWindowAction);
         btn.addEventListener("shirashi-direct-click", handleMainWindowAction);
@@ -1531,6 +1550,12 @@ function showCloseChoice() {
 async function handleAction(event) {
     const action = event.currentTarget.dataset.action;
     const id = Number(event.currentTarget.dataset.id || 0);
+    if (action === "toggle-sidebar") {
+        state.sidebarCollapsed = !state.sidebarCollapsed;
+        Object.assign(state, writeSidebarLayout({width: state.sidebarWidth, collapsed: state.sidebarCollapsed}));
+        render({preserveScroll: true});
+        return;
+    }
     if (action === "new") await call("OpenEditor", 0, 0);
     if (action === "recurring-detail-close") {
         state.recurringDetailID = 0;
@@ -2154,11 +2179,46 @@ function applyState(next, options = {}) {
     state.settings = next.Settings || {};
     syncAccessibilityFromSettings(state.settings);
     state.i18n = next.I18N || next.i18n || {};
+    state.build = next.Build || next.build || {};
     state.floatVisible = Boolean(next.FloatingVisible ?? next.floatingVisible);
     const expansion = readCardExpansion(MAIN_EXPANSION_SCOPE);
     state.expandedParents = expansion.subtasks;
     state.expandedDetails = expansion.details;
     render({preserveScroll: options.preserveScroll});
+}
+
+function bindSidebarResize() {
+    const handle = document.querySelector("[data-sidebar-resizer]");
+    const grid = document.querySelector(".body-grid");
+    if (!handle || !grid) return;
+    handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const startX = event.clientX;
+        const startWidth = state.sidebarWidth;
+        handle.setPointerCapture?.(event.pointerId);
+        document.documentElement.classList.add("sidebar-resizing");
+        const move = (moveEvent) => {
+            if (moveEvent.pointerId !== event.pointerId) return;
+            state.sidebarWidth = Math.round(Math.max(
+                SIDEBAR_MIN_WIDTH,
+                Math.min(SIDEBAR_MAX_WIDTH, startWidth + moveEvent.clientX - startX),
+            ));
+            grid.style.setProperty("--sidebar-width", `${state.sidebarWidth}px`);
+        };
+        const finish = (upEvent) => {
+            if (upEvent.pointerId !== event.pointerId) return;
+            handle.releasePointerCapture?.(event.pointerId);
+            handle.removeEventListener("pointermove", move);
+            handle.removeEventListener("pointerup", finish);
+            handle.removeEventListener("pointercancel", finish);
+            document.documentElement.classList.remove("sidebar-resizing");
+            Object.assign(state, writeSidebarLayout({width: state.sidebarWidth, collapsed: false}));
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", finish);
+        handle.addEventListener("pointercancel", finish);
+    });
 }
 
 async function load(options = {}) {
@@ -2262,6 +2322,9 @@ document.addEventListener("pointerdown", (event) => {
 document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") document.querySelector(".todo-context-menu")?.remove();
 });
+bindF5Refresh(() => state.active === "holidays"
+    ? loadHolidays({preserveScroll: true})
+    : load({preserveScroll: true}));
 window.addEventListener("shirashi-todos-change", () => {
     load({preserveScroll: true}).catch(() => {
     });
