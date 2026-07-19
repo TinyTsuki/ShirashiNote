@@ -34,6 +34,11 @@ test("main todo and recurring lists render configurable themed pagination withou
         /\.paged-list\.has-pagination\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\)\s+max-content;/,
         "visible pagination must occupy a fixed bottom track without reserving one when hidden",
     );
+    assert.match(
+        css,
+        /\.recurring-grid\s*\{[^}]*align-content:\s*start;[^}]*align-items:\s*start;/s,
+        "short recurring grids must not stretch cards across the available page height",
+    );
     assert.match(main, /state\.todos\.filter[\s\S]*main\.productivity_summary/);
 });
 

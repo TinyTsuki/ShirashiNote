@@ -1,10 +1,7 @@
-const PAGE_SIZE_OPTIONS = {
-    todo: [6, 12, 24, 48],
-    recurring: [6, 9, 18, 36],
-};
+const PAGE_SIZE_OPTIONS = [6, 12, 24, 48];
 
-export function pageSizeOptions(scope = "todo") {
-    return [...(PAGE_SIZE_OPTIONS[scope] || PAGE_SIZE_OPTIONS.todo)];
+export function pageSizeOptions(_scope = "todo") {
+    return [...PAGE_SIZE_OPTIONS];
 }
 
 export function normalizePageSize(scope, value) {

@@ -75,18 +75,24 @@ test("dock and sticky windows share the edge-peek controller", async () => {
 });
 
 test("image preview supports fullscreen and independent light or dark viewing", async () => {
-    const [frontend, backend, css] = await Promise.all([
+    const [frontend, backend, css, html] = await Promise.all([
         readFile(new URL("../dist/assets/js/image_preview.js", import.meta.url), "utf8"),
         readFile(new URL("../../images.go", import.meta.url), "utf8"),
         readFile(new URL("../dist/assets/css/app.css", import.meta.url), "utf8"),
+        readFile(new URL("../dist/image-preview.html", import.meta.url), "utf8"),
     ]);
     assert.match(frontend, /data-action="fullscreen"/);
     assert.match(frontend, /ToggleImagePreviewFullscreen/);
     assert.match(frontend, /data-action="preview-mode"/);
     assert.match(frontend, /dataImagePreviewMode|imagePreviewMode/);
+    assert.match(html, /<html[^>]*class="image-preview-root"/);
     assert.match(backend, /func \(a \*App\) ToggleImagePreviewFullscreen\(\) bool/);
+    assert.match(css, /html\.image-preview-root,[\s\S]*?background:\s*transparent;/);
+    assert.match(css, /\.image-preview-page\s*\{[^}]*padding:\s*12px;/s);
+    assert.match(css, /\.image-preview-page \.image-preview-window\s*\{[^}]*box-shadow:\s*0 1px 2px[^}]*0 3px 8px/s);
     assert.match(css, /data-image-preview-mode="light"/);
     assert.match(css, /data-image-preview-mode="dark"/);
+    assert.match(css, /data-image-preview-mode="dark"[^}]*\.image-preview-window\s*\{[^}]*background:\s*var\(--preview-toolbar\)[^}]*border-color:/s);
     assert.match(css, /image-preview-fullscreen/);
 });
 

@@ -2024,11 +2024,30 @@ section.window-capture-target {
     overflow: hidden;
 }
 
+html.image-preview-root,
+html.image-preview-root body,
+.image-preview-page,
+#imagePreviewApp {
+    background: transparent;
+}
+
+.image-preview-page {
+    padding: 12px;
+}
+
+.image-preview-page .image-preview-window {
+    box-shadow: 0 1px 2px rgba(24, 24, 27, .08), 0 3px 8px rgba(24, 24, 27, .18);
+    flex: 1 1 auto;
+    height: auto;
+}
+
 html[data-image-preview-mode="light"] .image-preview-window {
     --preview-stage: #f1f3f5;
     --preview-toolbar: #ffffff;
     --preview-control: #f4f4f5;
     --preview-text: #3f3f46;
+    background: var(--preview-toolbar);
+    border-color: rgba(63, 63, 70, .14);
 }
 
 html[data-image-preview-mode="dark"] .image-preview-window {
@@ -2036,6 +2055,8 @@ html[data-image-preview-mode="dark"] .image-preview-window {
     --preview-toolbar: #1d2026;
     --preview-control: #292d35;
     --preview-text: #f4f4f5;
+    background: var(--preview-toolbar);
+    border-color: rgba(255, 255, 255, .11);
 }
 
 .image-preview-window .titlebar {
@@ -3886,6 +3907,8 @@ html.sticky-root body,
 }
 
 .recurring-grid {
+    align-content: start;
+    align-items: start;
     display: grid;
     gap: 14px;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

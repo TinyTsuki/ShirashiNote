@@ -23,8 +23,8 @@ test("normalizes themed page-size choices for todo and recurring lists", () => {
     assert.equal(typeof pagination.normalizePageSize, "function");
     assert.equal(typeof pagination.pageSizeOptions, "function");
     assert.deepEqual(pagination.pageSizeOptions("todo"), [6, 12, 24, 48]);
-    assert.deepEqual(pagination.pageSizeOptions("recurring"), [6, 9, 18, 36]);
+    assert.deepEqual(pagination.pageSizeOptions("recurring"), [6, 12, 24, 48]);
     assert.equal(pagination.normalizePageSize("todo", 24), 24);
     assert.equal(pagination.normalizePageSize("todo", 9), 12);
-    assert.equal(pagination.normalizePageSize("recurring", 9), 9);
+    assert.equal(pagination.normalizePageSize("recurring", 9), 12);
 });
