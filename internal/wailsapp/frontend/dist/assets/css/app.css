@@ -2107,32 +2107,38 @@ html.edge-tooltip-root body {
 }
 
 .sidebar-controls {
+    align-items: center;
+    border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
     display: flex;
-    margin: 0;
-    position: absolute;
-    right: -14px;
-    top: 12px;
-    z-index: 12;
+    flex: 0 0 auto;
+    justify-content: center;
+    margin-top: 10px;
+    padding-top: 10px;
+    width: 100%;
 }
 
 .sidebar-toggle {
     align-items: center;
     background: color-mix(in srgb, var(--panel) 72%, transparent);
     border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
-    border-radius: 9px;
+    border-radius: 10px;
     color: var(--muted);
     display: inline-flex;
-    height: 28px;
+    font-size: calc(11px * var(--content-font-scale, 1));
+    font-weight: 700;
+    gap: 7px;
+    height: 34px;
     justify-content: center;
-    transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
-    width: 28px;
+    padding: 0 10px;
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+    width: 100%;
 }
 
-.sidebar-toggle:hover {
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
     background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
     color: var(--accent);
-    transform: translateX(-1px);
+    outline: 0;
 }
 
 .sidebar-resizer {
@@ -2174,12 +2180,16 @@ html.edge-tooltip-root body {
 }
 
 .sidebar-collapsed .sidebar-controls {
-    margin: 0;
-    right: -14px;
+    margin-top: 8px;
+    padding-top: 8px;
 }
 
-.sidebar-collapsed .sidebar-toggle:hover {
-    transform: translateX(1px);
+.sidebar-collapsed .sidebar-toggle {
+    padding: 0;
+}
+
+.sidebar-collapsed .sidebar-toggle-text {
+    display: none;
 }
 
 .sidebar-collapsed .nav-btn {

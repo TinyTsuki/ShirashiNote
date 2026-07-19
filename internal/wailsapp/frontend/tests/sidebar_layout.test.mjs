@@ -51,7 +51,11 @@ test("list pages bind F5 and the main menu exposes resizable collapsed markup", 
     assert.match(css, /grid-template-columns:\s*var\(--sidebar-width/);
     assert.match(css, /\.sidebar-collapsed \.nav-btn-text/);
     assert.match(css, /\.sidebar\s*\{[^}]*overflow:\s*visible;[^}]*position:\s*relative;/s);
-    assert.match(css, /\.sidebar-controls\s*\{[^}]*position:\s*absolute;[^}]*right:\s*-14px;/s);
+    assert.match(main, /\$\{sidebarSticker\(\)\}[\s\S]*?class="sidebar-controls"/);
+    assert.match(main, /class="sidebar-toggle-text"/);
+    assert.match(css, /\.sidebar-controls\s*\{[^}]*border-top:[^}]*flex:\s*0 0 auto;[^}]*width:\s*100%;/s);
+    assert.match(css, /\.sidebar-toggle\s*\{[^}]*border-radius:\s*10px;[^}]*width:\s*100%;/s);
+    assert.match(css, /\.sidebar-collapsed \.sidebar-toggle-text\s*\{[^}]*display:\s*none;/s);
 });
 
 test("build metadata is rendered as a titlebar tag and injected by packaging", async () => {

@@ -154,14 +154,14 @@ function render(options = {}) {
       ${titlebar()}
       <div class="body-grid ${state.sidebarCollapsed ? "sidebar-collapsed" : ""}" style="--sidebar-width:${state.sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : state.sidebarWidth}px">
         <aside class="sidebar" aria-label="${t("main.sidebar", "主菜单")}">
-          <div class="sidebar-controls">
-            <button class="sidebar-toggle" data-action="toggle-sidebar" type="button" title="${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}" aria-label="${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}">${icon(state.sidebarCollapsed ? "chevronRight" : "chevronLeft", 14)}</button>
-          </div>
           <div class="sidebar-scroll">
             <nav class="nav">${navTop.map(navButton).join("")}</nav>
             <nav class="nav nav-bottom nav-tools">${navBottom.map(navButton).join("")}</nav>
           </div>
           ${sidebarSticker()}
+          <div class="sidebar-controls">
+            <button class="sidebar-toggle" data-action="toggle-sidebar" type="button" title="${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}" aria-label="${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}">${icon(state.sidebarCollapsed ? "chevronRight" : "chevronLeft", 14)}<span class="sidebar-toggle-text">${state.sidebarCollapsed ? t("main.sidebar_expand", "展开菜单") : t("main.sidebar_collapse", "折叠菜单")}</span></button>
+          </div>
           ${state.sidebarCollapsed ? "" : `<div class="sidebar-resizer" data-sidebar-resizer role="separator" aria-orientation="vertical" title="${t("main.sidebar_resize", "拖动调节菜单宽度")}"></div>`}
         </aside>
         <section class="content">
