@@ -73,26 +73,28 @@ type App struct {
 	traceSeq        atomic.Int64
 	confirmSeq      atomic.Int64
 
-	floatingVisible      bool
-	floatingClickThrough bool
-	dockHit              platform.OverlayHitState
-	dockUninstall        func()
-	dockResizeHooked     bool
-	dockExpandedHeight   int
-	dockFolded           bool
-	dockThroughCancel    context.CancelFunc
-	dockGeomHooked       bool
-	dockPinnedOverride   *bool
-	dockGeomDirty        atomic.Bool
-	dockGeomFlushCancel  context.CancelFunc
-	assistMu             sync.Mutex
-	assistWindows        map[string]*windowAssistState
-	windowSnapEnabled    bool
-	dockEdgeAutoHide     bool
-	stickyEdgeAutoHide   bool
-	edgeRevealMode       model.EdgeRevealMode
-	edgeTooltipMu        sync.Mutex
-	edgeTooltipTimer     *time.Timer
+	floatingVisible       bool
+	floatingClickThrough  bool
+	dockHit               platform.OverlayHitState
+	dockUninstall         func()
+	dockResizeHooked      bool
+	dockExpandedHeight    int
+	dockFolded            bool
+	dockThroughCancel     context.CancelFunc
+	dockGeomHooked        bool
+	dockPinnedOverride    *bool
+	dockGeomDirty         atomic.Bool
+	dockGeomFlushCancel   context.CancelFunc
+	assistMu              sync.Mutex
+	assistWindows         map[string]*windowAssistState
+	windowSnapEnabled     bool
+	dockEdgeAutoHide      bool
+	stickyEdgeAutoHide    bool
+	edgeRevealMode        model.EdgeRevealMode
+	edgeTooltipMu         sync.Mutex
+	edgeTooltipTimer      *time.Timer
+	imagePreviewBounds    application.Rect
+	imagePreviewHasBounds bool
 
 	confirmMu          sync.Mutex
 	confirmSlots       map[int64]*confirmSlot

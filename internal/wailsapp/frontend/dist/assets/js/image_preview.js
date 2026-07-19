@@ -155,7 +155,17 @@ titleDrag?.addEventListener("pointermove", async (event) => {
     if (Math.hypot(event.clientX - titlePointer.x, event.clientY - titlePointer.y) < 4) return;
     titlePointer.started = true;
     event.preventDefault();
-    if (fullscreen) syncFullscreen(await call("ExitImagePreviewFullscreen").catch(() => false));
+    if (fullscreen) {
+        const anchorPermille = Math.round(Math.max(0, Math.min(1, event.clientX / Math.max(1, innerWidth))) * 1000);
+        syncFullscreen(await call(
+            "ExitImagePreviewFullscreenAt",
+            Math.round(event.screenX),
+            Math.round(event.screenY),
+            anchorPermille,
+            Math.round(event.clientY),
+        ).catch(() => false));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
     await beginWindowDrag().catch(() => {});
 });
 const clearTitlePointer = (event) => {

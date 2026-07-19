@@ -119,19 +119,64 @@ func (a *App) ToggleImagePreviewFullscreen() bool {
 		applySimulatedWindowFrame(win, true)
 		return false
 	}
+	bounds := win.Bounds()
+	if bounds.Width > 0 && bounds.Height > 0 {
+		a.mu.Lock()
+		a.imagePreviewBounds = bounds
+		a.imagePreviewHasBounds = true
+		a.mu.Unlock()
+	}
 	win.Fullscreen()
 	return true
 }
 
-// ExitImagePreviewFullscreen 供标题栏拖动手势在开始原生拖动前恢复窗口。
-func (a *App) ExitImagePreviewFullscreen() bool {
+// ExitImagePreviewFullscreenAt 恢复预览窗口，并保持标题栏上的鼠标锚点不跳动。
+func (a *App) ExitImagePreviewFullscreenAt(screenX, screenY, anchorPermille, anchorY int) bool {
 	win, ok := application.Get().Window.GetByName("image-preview")
 	if !ok || !win.IsFullscreen() {
 		return false
 	}
+	a.mu.Lock()
+	bounds := a.imagePreviewBounds
+	hasBounds := a.imagePreviewHasBounds
+	a.mu.Unlock()
+	if !hasBounds || bounds.Width <= 0 || bounds.Height <= 0 {
+		bounds = application.Rect{Width: 900, Height: 680}
+	}
+	if anchorPermille < 0 {
+		anchorPermille = 0
+	} else if anchorPermille > 1000 {
+		anchorPermille = 1000
+	}
+	bounds.X = screenX - bounds.Width*anchorPermille/1000
+	bounds.Y = screenY - max(0, anchorY)
+	if screen := application.ScreenNearestDipPoint(application.Point{X: screenX, Y: screenY}); screen != nil {
+		bounds = clampImagePreviewDragBounds(bounds, screen.WorkArea)
+	}
 	win.UnFullscreen()
+	win.SetBounds(bounds)
 	applySimulatedWindowFrame(win, true)
 	return false
+}
+
+func clampImagePreviewDragBounds(bounds, work application.Rect) application.Rect {
+	if bounds.Width > work.Width {
+		bounds.Width = work.Width
+	}
+	if bounds.Height > work.Height {
+		bounds.Height = work.Height
+	}
+	if bounds.X < work.X {
+		bounds.X = work.X
+	} else if bounds.X+bounds.Width > work.X+work.Width {
+		bounds.X = work.X + work.Width - bounds.Width
+	}
+	if bounds.Y < work.Y {
+		bounds.Y = work.Y
+	} else if bounds.Y+32 > work.Y+work.Height {
+		bounds.Y = work.Y + work.Height - 32
+	}
+	return bounds
 }
 
 // IsImagePreviewFullscreen 返回图片预览当前是否处于原生全屏。

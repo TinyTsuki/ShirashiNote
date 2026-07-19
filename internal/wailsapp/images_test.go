@@ -3,6 +3,8 @@ package wailsapp
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func TestImagePreviewSourceValidation(t *testing.T) {
@@ -39,5 +41,13 @@ func TestClipboardImageTypeAllowlist(t *testing.T) {
 	}
 	if got := imageExtension("image/svg+xml"); got != "" {
 		t.Fatalf("svg extension = %q", got)
+	}
+}
+
+func TestClampImagePreviewDragBoundsKeepsTitleOnPointerScreen(t *testing.T) {
+	work := application.Rect{X: 1920, Y: 80, Width: 1280, Height: 900}
+	got := clampImagePreviewDragBounds(application.Rect{X: 2500, Y: 20, Width: 900, Height: 680}, work)
+	if got.X != 2300 || got.Y != 80 {
+		t.Fatalf("clamped preview bounds = %+v", got)
 	}
 }

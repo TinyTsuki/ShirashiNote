@@ -1,24 +1,23 @@
 package wailsapp
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const (
-	edgeTooltipWidth  = 280
-	edgeTooltipHeight = 46
-)
+const edgeTooltipHeight = 46
 
 func newEdgeTooltipWindow(app *application.App) application.Window {
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "edge-tooltip",
 		Title:                      "",
 		URL:                        "/edge-tooltip.html",
-		Width:                      edgeTooltipWidth,
+		Width:                      160,
 		Height:                     edgeTooltipHeight,
 		Frameless:                  true,
 		AlwaysOnTop:                true,
@@ -50,11 +49,13 @@ func (a *App) ShowEdgeTooltip(title string, screenX, screenY int) {
 		if !ok {
 			return
 		}
-		bounds := application.Rect{X: screenX + 14, Y: screenY + 18, Width: edgeTooltipWidth, Height: edgeTooltipHeight}
+		width := edgeTooltipWidth(title)
+		bounds := application.Rect{X: screenX + 14, Y: screenY + 18, Width: width, Height: edgeTooltipHeight}
 		if screen := application.ScreenNearestDipPoint(application.Point{X: screenX, Y: screenY}); screen != nil {
-			bounds = clampEdgeTooltipBounds(screenX, screenY, edgeTooltipWidth, edgeTooltipHeight, screen.WorkArea)
+			bounds = clampEdgeTooltipBounds(screenX, screenY, width, edgeTooltipHeight, screen.WorkArea)
 		}
 		win.SetBounds(bounds)
+		win.SetURL("/edge-tooltip.html?text=" + url.QueryEscape(title))
 		win.ExecJS("window.shirashiEdgeTooltipApply?.(" + strconv.Quote(title) + ")")
 		win.SetIgnoreMouseEvents(true)
 		win.Show()
@@ -65,6 +66,25 @@ func (a *App) ShowEdgeTooltip(title string, screenX, screenY int) {
 	}
 	a.edgeTooltipTimer = time.AfterFunc(3200*time.Millisecond, a.HideEdgeTooltip)
 	a.edgeTooltipMu.Unlock()
+}
+
+func edgeTooltipWidth(title string) int {
+	units := 0
+	for _, r := range title {
+		if unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) || unicode.Is(unicode.Hangul, r) {
+			units += 2
+		} else {
+			units++
+		}
+	}
+	width := 54 + units*7
+	if width < 92 {
+		return 92
+	}
+	if width > 260 {
+		return 260
+	}
+	return width
 }
 
 func (a *App) HideEdgeTooltip() {

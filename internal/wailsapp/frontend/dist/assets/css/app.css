@@ -505,8 +505,10 @@ section.window-capture-target {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
     padding: 12px;
+    position: relative;
+    z-index: 3;
 }
 
 .sidebar-label {
@@ -653,7 +655,7 @@ html.edge-tooltip-root body {
     height: 38px;
     min-width: 0;
     padding: 0 13px;
-    width: 272px;
+    width: calc(100% - 8px);
 }
 
 .edge-tooltip-bubble [data-edge-tooltip] {
@@ -733,6 +735,8 @@ html.edge-tooltip-root body {
     min-width: 0;
     overflow: hidden;
     padding: 14px 16px 12px;
+    position: relative;
+    z-index: 1;
 }
 
 .content-head {
@@ -2104,9 +2108,11 @@ html.edge-tooltip-root body {
 
 .sidebar-controls {
     display: flex;
-    flex: 0 0 auto;
-    justify-content: flex-end;
-    margin: -3px -2px 7px;
+    margin: 0;
+    position: absolute;
+    right: -14px;
+    top: 12px;
+    z-index: 12;
 }
 
 .sidebar-toggle {
@@ -2168,8 +2174,8 @@ html.edge-tooltip-root body {
 }
 
 .sidebar-collapsed .sidebar-controls {
-    justify-content: center;
-    margin: 0 0 7px;
+    margin: 0;
+    right: -14px;
 }
 
 .sidebar-collapsed .sidebar-toggle:hover {
