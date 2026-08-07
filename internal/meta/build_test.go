@@ -1,6 +1,19 @@
 package meta
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestVersionFileIsEmbedded(t *testing.T) {
+	got := strings.TrimSpace(Version)
+	if got == "" {
+		t.Fatal("embedded Version is empty")
+	}
+	if got != strings.TrimSpace(versionFile) {
+		t.Fatalf("Version = %q, versionFile = %q", got, versionFile)
+	}
+}
 
 func TestCurrentBuildFormatsReleaseIdentity(t *testing.T) {
 	previousVersion, previousDate := Version, BuildDate

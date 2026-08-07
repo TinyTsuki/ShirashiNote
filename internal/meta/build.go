@@ -1,7 +1,10 @@
 // region 构建与发布元信息
 package meta
 
-import "strings"
+import (
+	_ "embed"
+	"strings"
+)
 
 const (
 	GroupID      = "vanilla.xin"
@@ -11,8 +14,12 @@ const (
 	AppName      = "白芷笺"
 )
 
+//go:embed version.txt
+var versionFile string
+
 var (
-	Version   = "0.1.1"
+	// Version 来自 version.txt；发布构建可用 -ldflags -X 覆盖。
+	Version   = strings.TrimSpace(versionFile)
 	BuildDate = "dev"
 )
 
