@@ -711,6 +711,51 @@ func (a *App) SaveTodo(in TodoInput) (model.Todo, error) {
 	return out, nil
 }
 
+// SetTodoParent 将待办挂到另一顶层待办下（parentID=0 表示升为顶层）。仅允许一层子任务。
+func (a *App) SetTodoParent(id, parentID int64) (model.Todo, error) {
+	if id <= 0 {
+		return model.Todo{}, errors.New("invalid todo id")
+	}
+	if parentID < 0 {
+		parentID = 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	td, err := a.store.GetTodo(ctx, id)
+	if err != nil {
+		return model.Todo{}, err
+	}
+	if td.ParentID == parentID {
+		return td, nil
+	}
+	if parentID != 0 {
+		if parentID == id {
+			return model.Todo{}, errors.New("invalid parent")
+		}
+		n, err := a.store.CountChildren(ctx, id)
+		if err != nil {
+			return model.Todo{}, err
+		}
+		if n > 0 {
+			return model.Todo{}, errors.New("cannot nest a todo that has subtasks")
+		}
+	}
+	td.ParentID = parentID
+	if err := a.validateTodoParent(ctx, td); err != nil {
+		return model.Todo{}, err
+	}
+	if err := a.store.UpdateTodo(ctx, td); err != nil {
+		return model.Todo{}, err
+	}
+	out, err := a.store.GetTodo(ctx, id)
+	if err != nil {
+		return model.Todo{}, err
+	}
+	a.notifyTodosUI()
+	a.wakeReminderLoop()
+	return out, nil
+}
+
 func (a *App) wakeReminderLoop() {
 	if a.loop == nil {
 		return
@@ -804,10 +849,17 @@ func (a *App) DeleteTodo(id int64) error {
 
 // notifyTodosUI 在待办增删改后通知主窗口与浮窗刷新列表。
 func (a *App) notifyTodosUI() {
+	app := application.Get()
+	if app == nil {
+		return
+	}
 	const js = `window.dispatchEvent(new Event('shirashi-todos-change'))`
 	application.InvokeAsync(func() {
 		defer logx.RecoverPanic("notifyTodosUI")
 		app := application.Get()
+		if app == nil {
+			return
+		}
 		if win, ok := app.Window.GetByName("main"); ok {
 			win.ExecJS(js)
 		}

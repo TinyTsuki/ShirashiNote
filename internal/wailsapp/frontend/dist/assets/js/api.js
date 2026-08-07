@@ -976,6 +976,24 @@ async function mockCall(fullName, ...args) {
         else mockTodos.unshift(todo);
         return todo;
     }
+    if (name === "SetTodoParent") {
+        const id = Number(args[0] || 0);
+        const parentID = Math.max(0, Number(args[1] || 0));
+        const todo = mockTodos.find((item) => item.ID === id);
+        if (!todo) throw new Error("todo not found");
+        if (parentID === id) throw new Error("invalid parent");
+        if (parentID > 0) {
+            const parent = mockTodos.find((item) => item.ID === parentID);
+            if (!parent) throw new Error("parent todo not found");
+            if ((parent.ParentID ?? parent.parent_id ?? 0) !== 0) throw new Error("subtasks can only attach to a top-level todo");
+            if (mockTodos.some((item) => (item.ParentID ?? item.parent_id) === id)) {
+                throw new Error("cannot nest a todo that has subtasks");
+            }
+        }
+        todo.ParentID = parentID;
+        todo.parent_id = parentID;
+        return todo;
+    }
     if (name === "SaveSettings") return Object.assign(mockSettings, args[0]);
     if (name === "LogWebError") {
         console.warn("[shirashi web mock]", args[0], args[1], args[2]);

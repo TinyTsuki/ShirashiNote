@@ -1396,6 +1396,17 @@ function bindEvents() {
         el.addEventListener("dragstart", handleTodoDragStart);
         el.addEventListener("dragend", handleTodoDragEnd);
     });
+    document.querySelectorAll(".todo-card.todo-parent").forEach((el) => {
+        el.addEventListener("dragover", handleTodoDragOver);
+        el.addEventListener("dragleave", handleTodoDragLeave);
+        el.addEventListener("drop", handleTodoDrop);
+    });
+    const listDropZone = document.querySelector(".scroll-area:has(.todo-list)");
+    if (listDropZone) {
+        listDropZone.addEventListener("dragover", handleTodoListDragOver);
+        listDropZone.addEventListener("dragleave", handleTodoListDragLeave);
+        listDropZone.addEventListener("drop", handleTodoListDrop);
+    }
     document.querySelectorAll(".recurring-card").forEach((card) => card.addEventListener("dblclick", (event) => {
         if (event.target.closest("button,a,input,select,textarea,[data-action]")) return;
         openRecurringDetail(Number(card.dataset.recurringId || 0)).catch(() => {});
@@ -1974,6 +1985,54 @@ function openTodoContextMenu(id, clientX, clientY, hasChildren = false) {
     menu.querySelector("button")?.focus();
 }
 
+const TODO_UNNEST_TARGET = -1;
+
+const todoDrag = {
+    sourceId: 0,
+    dropped: false,
+    targetId: 0,
+};
+
+function clearTodoDropTargets() {
+    document.querySelectorAll(".todo-drop-target").forEach((el) => el.classList.remove("todo-drop-target"));
+    document.querySelectorAll(".todo-unnest-target").forEach((el) => el.classList.remove("todo-unnest-target"));
+    todoDrag.targetId = 0;
+}
+
+function dragSourceTodoId(event) {
+    return todoDrag.sourceId || Number(event?.dataTransfer?.getData?.("application/x-shirashi-todo") || event?.dataTransfer?.getData?.("text/plain") || 0);
+}
+
+function canNestTodoUnder(sourceId, parentID) {
+    sourceId = Number(sourceId || 0);
+    parentID = Number(parentID || 0);
+    if (!sourceId || !parentID || sourceId === parentID) return false;
+    const source = findTodoById(sourceId);
+    const parent = findTodoById(parentID);
+    if (!source || !parent) return false;
+    if (parentId(parent) !== 0) return false;
+    if (parentId(source) === parentID) return false;
+    if (childrenOf(source).length > 0) return false;
+    return true;
+}
+
+function canUnnestTodo(sourceId) {
+    const source = findTodoById(Number(sourceId || 0));
+    return Boolean(source && parentId(source) > 0);
+}
+
+function nestDropTargetCard(event) {
+    const card = event.target.closest?.(".todo-card.todo-parent");
+    if (!card || card.classList.contains("todo-dragging")) return null;
+    const parentID = Number(card.dataset.todoId || 0);
+    if (!canNestTodoUnder(todoDrag.sourceId, parentID)) return null;
+    return card;
+}
+
+function isTodoListBlankDrop(event) {
+    return !event.target.closest?.(".todo-card, .todo-group, .todo-sub-row, .cute-pagination, .empty-state");
+}
+
 function handleTodoDragStart(event) {
     const source = event.target.closest?.('[draggable="true"]');
     if (source !== event.currentTarget) return;
@@ -1987,16 +2046,116 @@ function handleTodoDragStart(event) {
         return;
     }
     event.stopPropagation();
+    todoDrag.sourceId = id;
+    todoDrag.dropped = false;
+    todoDrag.targetId = 0;
     event.currentTarget.classList.add("todo-dragging");
-    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData("text/plain", String(id));
+    event.dataTransfer.setData("application/x-shirashi-todo", String(id));
+}
+
+function handleTodoDragOver(event) {
+    const card = nestDropTargetCard(event);
+    if (!card) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    const parentID = Number(card.dataset.todoId || 0);
+    if (todoDrag.targetId === parentID) return;
+    clearTodoDropTargets();
+    card.classList.add("todo-drop-target");
+    todoDrag.targetId = parentID;
+}
+
+function handleTodoDragLeave(event) {
+    const card = event.currentTarget;
+    if (!card.classList.contains("todo-drop-target")) return;
+    const related = event.relatedTarget;
+    if (related && card.contains(related)) return;
+    card.classList.remove("todo-drop-target");
+    if (todoDrag.targetId === Number(card.dataset.todoId || 0)) todoDrag.targetId = 0;
+}
+
+async function handleTodoDrop(event) {
+    const card = nestDropTargetCard(event);
+    if (!card) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const parentID = Number(card.dataset.todoId || 0);
+    const sourceId = dragSourceTodoId(event);
+    if (!canNestTodoUnder(sourceId, parentID)) {
+        clearTodoDropTargets();
+        return;
+    }
+    todoDrag.dropped = true;
+    clearTodoDropTargets();
+    try {
+        await call("SetTodoParent", sourceId, parentID);
+        state.expandedParents.add(parentID);
+        writeCardExpansion(MAIN_EXPANSION_SCOPE, {subtasks: state.expandedParents, details: state.expandedDetails});
+        await load({preserveScroll: true});
+        showToast(t("todo.nest_ok", "已设为子项"));
+    } catch (err) {
+        todoDrag.dropped = false;
+        const msg = String(err?.message || err || "");
+        if (msg.includes("has subtasks")) {
+            showToast(t("todo.nest_has_children", "已有子项的待办不能再挂到其他待办下"));
+        } else {
+            showToast(t("todo.nest_failed", "无法设为子项"));
+        }
+        console.error("nest todo from drag failed", err);
+    }
+}
+
+function handleTodoListDragOver(event) {
+    if (!isTodoListBlankDrop(event) || !canUnnestTodo(todoDrag.sourceId)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (todoDrag.targetId === TODO_UNNEST_TARGET) return;
+    clearTodoDropTargets();
+    event.currentTarget.classList.add("todo-unnest-target");
+    todoDrag.targetId = TODO_UNNEST_TARGET;
+}
+
+function handleTodoListDragLeave(event) {
+    const zone = event.currentTarget;
+    if (!zone.classList.contains("todo-unnest-target")) return;
+    const related = event.relatedTarget;
+    if (related && zone.contains(related)) return;
+    zone.classList.remove("todo-unnest-target");
+    if (todoDrag.targetId === TODO_UNNEST_TARGET) todoDrag.targetId = 0;
+}
+
+async function handleTodoListDrop(event) {
+    if (!isTodoListBlankDrop(event)) return;
+    const sourceId = dragSourceTodoId(event);
+    if (!canUnnestTodo(sourceId)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    todoDrag.dropped = true;
+    clearTodoDropTargets();
+    try {
+        await call("SetTodoParent", sourceId, 0);
+        await load({preserveScroll: true});
+        showToast(t("todo.unnest_ok", "已取消子项关系"));
+    } catch (err) {
+        todoDrag.dropped = false;
+        showToast(t("todo.unnest_failed", "无法取消子项关系"));
+        console.error("unnest todo from drag failed", err);
+    }
 }
 
 function handleTodoDragEnd(event) {
     if (!event.currentTarget.classList.contains("todo-dragging")) return;
     event.stopPropagation();
     event.currentTarget.classList.remove("todo-dragging");
-    const id = Number(event.currentTarget.dataset.todoId || 0);
+    const id = Number(event.currentTarget.dataset.todoId || todoDrag.sourceId || 0);
+    const dropped = todoDrag.dropped;
+    clearTodoDropTargets();
+    todoDrag.sourceId = 0;
+    todoDrag.dropped = false;
+    if (dropped || !id) return;
     const point = {x: event.screenX, y: event.screenY};
     const bounds = {
         x: window.screenX ?? window.screenLeft,
@@ -2004,7 +2163,7 @@ function handleTodoDragEnd(event) {
         width: window.outerWidth,
         height: window.outerHeight,
     };
-    if (id && shouldOpenStickyFromDrag(point, bounds)) {
+    if (shouldOpenStickyFromDrag(point, bounds)) {
         call("OpenTodoStickyAt", id, Math.round(point.x), Math.round(point.y)).catch((err) => {
             console.error("open sticky from drag failed", err);
         });

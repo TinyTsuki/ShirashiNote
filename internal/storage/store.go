@@ -1142,6 +1142,16 @@ func (s *Store) UpdateTodo(ctx context.Context, t model.Todo) error {
 	return tx.Commit()
 }
 
+// CountChildren 统计父项下子待办数量（含已完成）。
+func (s *Store) CountChildren(ctx context.Context, parentID int64) (int, error) {
+	if parentID <= 0 {
+		return 0, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM todos WHERE parent_id=?`, parentID).Scan(&n)
+	return n, err
+}
+
 // CountUndoneChildren 统计父项下未完成子待办数量。
 func (s *Store) CountUndoneChildren(ctx context.Context, parentID int64) (int, error) {
 	if parentID <= 0 {
