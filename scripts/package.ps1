@@ -1,9 +1,9 @@
-param(
+﻿param(
     [ValidateSet("amd64", "arm64")]
     [string]$Arch = "amd64",
     [ValidateSet("0", "1")]
     [string]$CgoEnabled = "1",
-    # 默认从 internal/meta/version.txt 读取；仅在临时覆盖时传入。
+    # Default: read internal/meta/version.txt. Pass -Version only to override temporarily.
     [ValidatePattern('^$|^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$')]
     [string]$Version = "",
     [switch]$Clean
@@ -110,13 +110,13 @@ try {
         go run $WailsCLI generate syso -arch $Arch -icon $IconIco -manifest $Manifest -info $InfoGeneratedJson -out $SysoPath
     }
 
+    # BuildDate injected here; Version comes from internal/meta/version.txt
+    $LdFlags = "-w -s -H windowsgui -X vanilla.xin/shirashi/internal/meta.Version=$Version -X vanilla.xin/shirashi/internal/meta.BuildDate=$BuildDate"
     Invoke-Step "Build executable" {
         $env:GOOS = "windows"
         $env:GOARCH = $Arch
         $env:CGO_ENABLED = $CgoEnabled
-        # Version 与 version.txt 一致；BuildDate 仅在此注入发布时间。
-        $LinkerMetadata = "-X vanilla.xin/shirashi/internal/meta.Version=$Version -X vanilla.xin/shirashi/internal/meta.BuildDate=$BuildDate"
-        go build -tags "release,production" -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui $LinkerMetadata" -o $ExePath ./cmd/shirashi
+        go build -tags "release,production" -trimpath -buildvcs=false -ldflags $LdFlags -o $ExePath ./cmd/shirashi
     }
 
     Write-Host ""
